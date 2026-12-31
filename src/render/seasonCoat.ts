@@ -63,7 +63,7 @@ const PLANTS: readonly [Coat, RegExp][] = [
   // of the desert and the shore, where no snow falls, and of the water; shades and foam
   [
     'none',
-    /^(cactus|palm|acacia|dryshrub|agave|sandstone|seakale|dunegrass|driftwood|rocks_weed|run_|buoy|ducks|swan|heron|fish_weir|lighthouse|mooring|raft$|pebbles|old_snow)|_(shade|foam|under)$/,
+    /^(cactus|palm|acacia|dryshrub|agave|sandstone|seakale|dunegrass|driftwood|rocks_weed|run_|buoy|ducks|swan|heron|fish_weir|lighthouse|mooring|raft$|pebbles|old_snow)|_(shade|foam|under|wet)$/,
   ],
   // the grassland's own (tools/land-sprites.mjs plains)
   ['none', /^(sheep|cow|horse|butterfly|lark|molehills)/],
@@ -83,6 +83,12 @@ const PLANTS: readonly [Coat, RegExp][] = [
     'flower',
     /^(flowers|heather|alpine|gentian|moss_flowers|anemones|bluebells|clover|cluster|cornflowers|edelweiss|foxgloves|lupins|oxeyes|poppies)/,
   ],
+  // the marsh's own (tools/land-sprites.mjs swamp)
+  ['leaf', /^(alder|cypress)/],
+  ['gone', /^(duckweed|frog|dragonfly)/],
+  ['grass', /^(cattail|sedge)/],
+  ['flower', /^(iris|marigold)/],
+  ['stone', /^(roots|nest|boat|traps|lantern|hut|walk_)/],
   [
     'stone',
     /^(boulder|rock|coal|log|stump|deadtree|dead_pine|crag|blocks|scree|mossy|adit|spring|fold|stone_hut|summit_cross|trail_mark|cairn|ledge|outcrop|slab|split|trio|pair|stones)/,
@@ -331,8 +337,8 @@ export interface CoatFrame {
 
 /** An autumn colour of its own for each picture, the same every time. */
 export function hueOf(key: string) {
-  // one shape in three of a wood's trees turns late
-  if (/^land_forest\/(oak|beech|maple)_[cg]$/.test(key)) return LATE;
+  // some of a wood's oaks and maples turn late; a pale beech half green would stand in summer
+  if (/^land_forest\/(oak|maple)_[cg]$/.test(key)) return LATE;
   let n = 7;
   for (let i = 0; i < key.length; i++) n = (n * 31 + key.charCodeAt(i)) >>> 0;
   return (n >>> 3) % 4;

@@ -85,6 +85,7 @@ describe('the ground of the open land', () => {
         high: 0,
       },
       ...{ sand: 0, wood: 0, cold: 0, marsh: 0, stone: 0, water: 0, grass: 1, mesa: 0, glade: 0 },
+      ...{ shore: 0, grove: 0, well: 0, slope: 0 },
     };
     for (const [material, book] of LANDS)
       for (const season of SEASONS) {

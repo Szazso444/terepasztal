@@ -48,6 +48,12 @@ export interface Spot {
   marsh: number;
   stone: number;
   water: number;
+  /** how near real water is: 1 on it, a half on the tile beside it, 0 from the second on */
+  shore: number;
+  /** 1 on a tile of wood, 0 off it */
+  grove: number;
+  /** how far into the pool under a thing of the marsh it lies, 0 to 1 (wells.ts) */
+  well: number;
   /** grassland, the red country, and of the grassland what lies open in a forest country */
   grass: number;
   mesa: number;
@@ -62,6 +68,8 @@ export interface Spot {
   trod: number;
   /** 1 on level open land, down to 0 at the edge of a terrace: keep bare or dark patches off it */
   calm: number;
+  /** how steep it is: 0 on the flat, 1 in the middle of a bank of one level */
+  slope: number;
   /** levels it lies above the lowland */
   high: number;
 }
@@ -83,10 +91,14 @@ export interface StrokeUse {
 
 /** One ground of a biome. */
 export interface Layer {
+  /** water: the colour of its bank that shows in it, broken, just below that bank */
+  mirror?: RGB;
   /** the painted picture its matter comes from (`Material`) */
   surface: number;
   /** its colour */
   tone: RGB;
+  /** its colour well inside, where `lies` has come to 1: water that darkens away from its bank */
+  deep?: RGB;
   /** how much of the picture's own light and dark shows; 1 when left out */
   grain?: number;
   /**
@@ -111,6 +123,14 @@ export interface Land {
   layers: readonly Layer[];
   /** how strong the light of the form is, 1 when left out */
   light?: number;
+  /** broad light over it, -1 to 1: wide stretches that lie to the sun and others that lie away */
+  sun?: (s: Spot) => number;
+  /** what stands up out of the form in its light, in the form's own measure: hummocks, say */
+  raise?: (s: Spot) => number;
+  /** how much of the shade of a bank turned from the light it takes, 1 when left out */
+  shade?: number;
+  /** it is snow of its own: the painter lays none of winter's on it, and keeps its colours as snow's */
+  snow?: boolean;
   /** what its edges and its light break up into; `tongues` when left out */
   edge?: Edge;
 }
@@ -189,6 +209,18 @@ const BODY = [8, 4] as const,
 /** How far (tiles) a stroke may take the ground of a point beside its foot, across an edge. */
 const STRAY = 0.34;
 
+/** How far into the nearest of `wells` (x, y, half width) world point (wx, wy) lies: 1 in its middle, 0 outside. */
+export function wellOf(wells: ArrayLike<number>, wx: number, wy: number) {
+  let most = 0;
+  for (let k = 0; k < wells.length; k += 3) {
+    const dx = wx - wells[k],
+      dy = wy - wells[k + 1],
+      d = (dx * dx + dy * dy) / (2.25 * wells[k + 2] * wells[k + 2]);
+    if (d < 1) most = Math.max(most, 1 - d);
+  }
+  return most;
+}
+
 const unit = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
 /** The mean colour of each painted picture, by the sheet it was read from. */
@@ -217,9 +249,10 @@ function meanOf(sheet: Uint8ClampedArray, surface: number) {
  *  - `tongues`: tufts and leaves, for ground that grows
  *  - `drifts`: long flat streaks, as the wind lays sand and snow
  *  - `blades`: narrow blades of grass, for a meadow
+ *  - `crumbs`: small rounded crumbs without a step between them, for moss and mud by still water
  *  - `grit`: broken crumbs, for stone and earth
  */
-export type Edge = 'tongues' | 'drifts' | 'blades' | 'grit';
+export type Edge = 'tongues' | 'drifts' | 'blades' | 'grit' | 'crumbs';
 const FRAY = 512;
 /** Per edge: how many shapes, their half width and how much that varies, their height to it, and their lean. */
 const EDGES: Record<Edge, readonly [number, number, number, number, number]> = {
@@ -227,6 +260,7 @@ const EDGES: Record<Edge, readonly [number, number, number, number, number]> = {
   drifts: [5200, 9, 22, 0.16, -0.22],
   blades: [22000, 1.1, 1.5, 2.7, 0.9],
   grit: [12000, 2.4, 4.5, 0.62, 0],
+  crumbs: [15000, 2.2, 3.4, 0.8, 0.8],
 };
 const fraySheets: Partial<Record<Edge, Float32Array>> = {};
 export function frayOf(edge: Edge) {
@@ -260,6 +294,19 @@ export function frayOf(edge: Edge) {
         if (cover > 0) out[k] += (v - out[k]) * cover;
       }
   }
+  // crumbs run into each other, so that an edge winds round them and has no steps
+  if (edge === 'crumbs')
+    for (let pass = 0; pass < 2; pass++) {
+      const from = out.slice();
+      for (let y = 0; y < FRAY; y++)
+        for (let x = 0; x < FRAY; x++) {
+          let sum = 0;
+          for (let b = -1; b <= 1; b++)
+            for (let a = -1; a <= 1; a++)
+              sum += from[((y + b) & (FRAY - 1)) * FRAY + ((x + a) & (FRAY - 1))];
+          out[y * FRAY + x] = sum / 9;
+        }
+    }
   return (fraySheets[edge] = out);
 }
 
@@ -349,12 +396,25 @@ export class LandPainter {
     this.cols = Math.ceil((area.w + 2 * MARGIN) * NODES) + 2;
     this.rows = Math.ceil((area.h + 2 * MARGIN) * NODES) + 2;
     this.laid.clear();
-    this.survey();
+    this.survey(lift);
     this.stroke(area, picture, lift, shows);
   }
 
+  /** The map's wells (wells.ts) that reach into the lattice, or none. */
+  private wellsNear() {
+    const { wells } = this.map,
+      out: number[] = [];
+    for (let k = 0; wells && k < wells.length; k += 3) {
+      const [x, y, r] = [wells[k], wells[k + 1], wells[k + 2] * 1.5];
+      if (x + r < this.i0 / NODES || y + r < this.j0 / NODES) continue;
+      if (x - r > (this.i0 + this.cols) / NODES || y - r > (this.j0 + this.rows) / NODES) continue;
+      out.push(wells[k], wells[k + 1], wells[k + 2]);
+    }
+    return out.length ? out : null;
+  }
+
   /** Works out the form, the surroundings and the ground of every lattice point. */
-  private survey() {
+  private survey(lift: ((x: number, y: number) => number) | null) {
     onLand(this.map);
     const { map, cols, rows, levels } = this,
       { w: mw, h: mh, originX: ox, originY: oy } = map,
@@ -379,6 +439,7 @@ export class LandPainter {
           high: 0,
         },
         ...{ sand: 0, wood: 0, cold: 0, marsh: 0, stone: 0, water: 0, grass: 0, mesa: 0, glade: 0 },
+        ...{ shore: 0, grove: 0, well: 0, slope: 0 },
       }));
     }
     // the kinds of land by tile, wide enough for the borders' wander and the look around
@@ -411,6 +472,23 @@ export class LandPainter {
             if (levels[j] !== levels[i]) calm[y * tw + x] = 0;
           }
       }
+    // past the edge of the map lies the sea that is drawn round it
+    const banks = new Float32Array(tw * th),
+      sea = (k: number) => {
+        const x = (k % tw) + tx0,
+          y = Math.floor(k / tw) + ty0;
+        return kinds[k] === 5 || x < 0 || y < 0 || x >= mw || y >= mh;
+      };
+    for (let k = 0; k < tw * th; k++)
+      banks[k] = sea(k) ? 1 : [k - 1, k + 1, k - tw, k + tw].some(sea) ? 0.5 : 0;
+    const groves = new Float32Array(tw * th),
+      wells = this.wellsNear();
+    for (let k = 0; k < tw * th; k++) {
+      const x = (k % tw) + tx0,
+        y = Math.floor(k / tw) + ty0;
+      if (x >= 0 && y >= 0 && x < mw && y < mh && map.terrain[y * mw + x] === Terrain.Forest)
+        groves[k] = 1;
+    }
     const shares = around(kinds, tw, th, KINDS.length, AROUND),
       read = (plane: Float32Array, x: number, y: number) => {
         const fx = Math.max(0, Math.min(tw - 1.001, x - tx0)),
@@ -452,6 +530,19 @@ export class LandPainter {
         s.wy = wy;
         Object.assign(s, swells(wx, wy));
         s.calm = read(calm, x, y);
+        s.shore = read(banks, x, y);
+        s.grove = read(groves, x, y);
+        s.well = wells ? wellOf(wells, wx, wy) : 0;
+        s.slope =
+          lift && s.calm < 0.99
+            ? Math.min(
+                1,
+                Math.hypot(
+                  lift(x + 0.2, y) - lift(x - 0.2, y),
+                  lift(x, y + 0.2) - lift(x, y - 0.2),
+                ) / 6,
+              )
+            : 0;
         s.high = read(high, x, y);
         // the land around, read where the borders' wander leads to, so it follows the painted border
         const [bx, by] = surfaceLocation(map, x, y);
@@ -473,6 +564,8 @@ export class LandPainter {
             share < 0.02
               ? -1
               : share +
+                // between the marsh and a beach no sliver of a third country shows
+                (m === Material.Swamp ? s.sand * 1.2 : 0) +
                 (surfaceNoise(wx / 2.3 + m * 7.1, wy / 2.3 - m * 3.3, 2993) - 0.5) * TANGLE +
                 (surfaceNoise(wx / 0.8 + m * 2.9, wy / 0.8 + m * 5.7, 2999) - 0.5) * TANGLE * 0.5;
           if (plane[k] > best) {
@@ -483,19 +576,31 @@ export class LandPainter {
         if (to >= 0 && this.claims.has(this.owner[k])) this.owner[k] = to;
       }
     this.tread();
+    const lifted = new Float32Array(n);
+    for (let k = 0; k < n; k++)
+      lifted[k] = this.spots[k].form + (this.lands.get(this.owner[k])?.raise?.(this.spots[k]) ?? 0);
     this.strewLeaves();
     // lit from the left and a little from above: a slope that climbs to the right faces the light
     for (let j = 0; j < rows; j++)
       for (let i = 0; i < cols; i++) {
         const at = (di: number, dj: number) =>
-            this.spots[
+            lifted[
               Math.max(0, Math.min(rows - 1, j + dj)) * cols +
                 Math.max(0, Math.min(cols - 1, i + di))
-            ].form,
+            ],
           climb = (at(2, 0) - at(-2, 0)) * 1.0 - (at(0, 2) - at(0, -2)) * 0.45,
           s = this.spots[j * cols + i];
         this.light[j * cols + i] =
-          Math.max(-1, Math.min(1, climb * 2.1 + s.form * 0.22)) * (0.35 + 0.65 * s.calm);
+          Math.max(
+            -1,
+            Math.min(
+              1,
+              climb * 2.1 +
+                s.form * 0.22 +
+                (this.lands.get(this.owner[j * cols + i])?.sun?.(s) ?? 0),
+            ),
+          ) *
+          (0.35 + 0.65 * s.calm);
       }
   }
 
@@ -654,11 +759,13 @@ export class LandPainter {
     if (!this.claims.has(material)) {
       this.layers(sheet, material, wx, wy, out);
       this.sandy = SANDY.has(material) ? 1 : 0;
+      this.snowy = this.lands.get(material)!.snow ? 1 : 0;
       return;
     }
     if (this.first < 0) this.contest();
     this.layers(sheet, this.first, wx, wy, out);
     this.sandy = SANDY.has(this.first) ? 1 : 0;
+    this.snowy = this.lands.get(this.first)!.snow ? 1 : 0;
     if (this.lead > 0.16 || this.second < 0) return;
     // the two mesh along the same tongues as the layers; the first has at least half
     const t = this.lead + this.fray * 0.3,
@@ -667,7 +774,15 @@ export class LandPainter {
     this.layers(sheet, this.second, wx, wy, guest);
     for (let c = 0; c < 3; c++) out[c] += (guest[c] - out[c]) * other;
     this.sandy += ((SANDY.has(this.second) ? 1 : 0) - this.sandy) * other;
+    this.snowy += ((this.lands.get(this.second)!.snow ? 1 : 0) - this.snowy) * other;
   }
+  /** How much of the shade of a bank the ground last coloured takes. */
+  get shade() {
+    return this.shades;
+  }
+  private shades = 1;
+  /** How much of the ground last coloured is a winter ground, its snow laid already, 0 to 1. */
+  snowy = 0;
   /** The colour of plain turf at the point, whatever the ground there is: what grows on bare rock. */
   turf(sheet: Uint8ClampedArray, wx: number, wy: number, out: number[]) {
     this.layers(sheet, Material.Grass, wx, wy, out);
@@ -711,6 +826,7 @@ export class LandPainter {
       some = shows[this.k];
     this.fray = frayOf(land.edge ?? 'tongues')[this.texel] - 0.5;
     this.strong = land.light ?? 1;
+    this.shades = land.shade ?? 1;
     let left = 1,
       r = 0,
       g = 0,
@@ -720,7 +836,9 @@ export class LandPainter {
     for (let q = layers.length - 1; q >= 0 && left > 0.01; q--) {
       if (!(some & (1 << q))) continue;
       const layer = layers[q];
-      let a = 1;
+      let a = 1,
+        far = 0,
+        shine = 0;
       if (q) {
         const at = this.read(lies[q]) + this.fray * RAGGED * (layer.fray ?? 1);
         a = unit(at * 5 + 0.5);
@@ -733,16 +851,35 @@ export class LandPainter {
           rim += (a - to) * left * (layer.rim ?? 1);
         }
         if (a <= 0) continue;
+        if (layer.deep) far = unit(at);
+        if (layer.mirror && this.k > this.cols) {
+          // the bank a little up the screen shows in it upside down, in broken flat streaks
+          const over = this.read(lies[q], this.k - this.cols - 1);
+          if (over < 0.35)
+            shine =
+              unit((0.35 - over) * 1.6) *
+              unit((frayOf('drifts')[this.texel] - 0.42) * 6) *
+              unit(at * 5) *
+              0.55;
+        }
       }
       // the layers of one ground mostly share its picture: it is read once a point
       if (layer.surface !== read)
         sampleSurface(sheet, (read = layer.surface), wx - this.back, wy - this.back, texel);
       const mean = meanOf(sheet, layer.surface),
         grain = layer.grain ?? 1,
+        tone = layer.tone,
+        deep = layer.deep ?? tone,
         w = left * a;
-      r += w * (layer.tone[0] + (texel[0] - mean[0]) * grain);
-      g += w * (layer.tone[1] + (texel[1] - mean[1]) * grain);
-      b += w * (layer.tone[2] + (texel[2] - mean[2]) * grain);
+      r += w * (tone[0] + (deep[0] - tone[0]) * far + (texel[0] - mean[0]) * grain);
+      g += w * (tone[1] + (deep[1] - tone[1]) * far + (texel[1] - mean[1]) * grain);
+      b += w * (tone[2] + (deep[2] - tone[2]) * far + (texel[2] - mean[2]) * grain);
+      if (shine > 0) {
+        const tint = layer.mirror!;
+        r += w * shine * (tint[0] - tone[0]);
+        g += w * shine * (tint[1] - tone[1]);
+        b += w * shine * (tint[2] - tone[2]);
+      }
       left -= w;
     }
     const tones = rim > 0 ? RIM_LIT : RIM_DARK;
@@ -829,6 +966,11 @@ export class LandPainter {
       (spots[k].form * (1 - u) + spots[k + 1].form * u) * (1 - v) +
       (spots[k + cols].form * (1 - u) + spots[k + cols + 1].form * u) * v
     );
+  }
+
+  /** How much of the land round the point is marsh, 0 to 1. */
+  marsh() {
+    return this.spots[this.k].marsh;
   }
 
   /** The nearest lattice point to world point (wx, wy). */
@@ -1040,7 +1182,7 @@ function kindOf(map: LandscapeMap, i: number) {
   const climate: number = climateAtIndex(map, i);
   if (climate === Biome.Mesa) return 7;
   if (climate === Biome.Desert || t === Terrain.Sand) return 0;
-  if (climate === Biome.Taiga) return 2;
+  if (climate === Biome.Taiga) return t === Terrain.Forest ? 1 : 2;
   if (climate === Biome.Swamp) return 3;
   return t === Terrain.Forest ? 1 : climate === Biome.Forest ? 8 : 6;
 }

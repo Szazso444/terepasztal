@@ -366,8 +366,11 @@ self.onmessage = async (event: MessageEvent) => {
           // how much of it is the high country's
           stony = 0,
           beach = 0,
-          // how much of it is ground laid by land/ground.ts, less the rock that shows in it
-          open = 0;
+          // how much of it is ground laid by land/ground.ts, less the rock that shows in it, how much
+          // of a bank's shade that takes, and how much of it is a winter ground of its own
+          open = 0,
+          shades = 1,
+          snowy = 0;
         if (!solid) land.at(wx, wy, z);
         for (let m = 0; m < SLOTS && !solid; m++) {
           const weight = blend[m + SLOT_WEIGHT];
@@ -410,6 +413,8 @@ self.onmessage = async (event: MessageEvent) => {
               for (let c = 0; c < 3; c++) part[c] += (wet[c] - part[c]) * bare;
             }
             open += weight * (1 - bare);
+            shades += (land.shade - 1) * weight * (1 - bare);
+            snowy += land.snowy * weight * (1 - channel) * (1 - bare);
             sand += weight * land.sandy * (1 - channel) * (1 - bare);
           } else surfaceColor(source, material, wx, wy, part, bare, own);
           if (map.terrain[tile] === Terrain.Ice) {
@@ -514,7 +519,10 @@ self.onmessage = async (event: MessageEvent) => {
         }
         // The green of an island comes over its sand, and any green ground ends on the sand in a rim.
         const shore = shoreOf(map);
+        const near = open > 0 ? land.marsh() : 0;
         if (!solid && !paved && (beach > 0.004 || shore.beach(tx, ty, 0.5) > 0.01)) {
+          // near a marsh its own ground runs down to the sand, whatever land the tile between them is
+          const boggy = blend[0] === Material.Swamp || near > 0.05;
           const over = shore.green(tx, ty),
             // the land's green here and a step toward the sun; stone and desert have no such rim
             land = SOFT.has(blend[0]) ? 1 : 0,
@@ -522,7 +530,8 @@ self.onmessage = async (event: MessageEvent) => {
             green = 1 - bare * (1 - over),
             sunward = 1 - shore.beach(tx - RIM_STEP, ty) * (1 - shore.green(tx - RIM_STEP, ty));
           // dry grass between the sand and the ground behind it, whatever that is
-          const verge = shore.isle[tileIndex] || !land ? 0 : vergeAt(shore, wx, wy, tx, ty, bare);
+          const verge =
+            shore.isle[tileIndex] || !land || boggy ? 0 : vergeAt(shore, wx, wy, tx, ty, bare);
           if (over > 0 || verge > 0.01) {
             surfaceColor(source, Material.Grass, wx, wy, wet);
             if (verge > 0.01) layGreen(color, wet, verge * (1 - waterWeight), 1, wx, wy);
@@ -532,7 +541,18 @@ self.onmessage = async (event: MessageEvent) => {
             sand *= 1 - over;
             beach *= 1 - over;
           }
-          if (land || over > 0 || sunward > green) paintRim(color, green, sunward);
+          // the marsh's own tussocks end in blades there: a rim under them is a stain on the sand
+          if (boggy) {
+            // the sand is wet and dark where it begins, drier in a broken line farther out
+            const damp =
+              0.3 *
+              unit(1 - Math.abs(bare - 0.55) * 2.2) *
+              unit(0.4 + (surfaceNoise(wx * 5, wy * 5, 1649) - 0.4) * 3) *
+              (1 - waterWeight);
+            color[0] *= 1 - damp;
+            color[1] *= 1 - damp * 0.96;
+            color[2] *= 1 - damp * 0.8;
+          } else if (land || over > 0 || sunward > green) paintRim(color, green, sunward);
         }
         // Patches of warmer and cooler ground over about twelve tiles, a few per cent, so a plain is
         // not one carpet (render only: the terrain and biome planes are untouched)
@@ -589,7 +609,9 @@ self.onmessage = async (event: MessageEvent) => {
             torn = open > 0 ? land.breaks() * open * 0.3 : 0,
             // and more of it the higher the ground
             deep = Math.min(1, winter * (1 + (0.07 * z) / relief.style.step)),
-            cover = winterSnow(wx, wy, deep, lie, torn),
+            // beside the marsh's own snow, which has no bare grass, it lies whole
+            whole = open > 0 ? unit(land.marsh() * 12 - 0.5 + torn) * unit(winter * 2) * open : 0,
+            cover = Math.max(winterSnow(wx, wy, deep, lie, torn), whole),
             own = winterRim;
           // it has a thickness: a cool shade lies on the ground along its lower side
           if (cover < 0.99)
@@ -601,6 +623,7 @@ self.onmessage = async (event: MessageEvent) => {
           fallen =
             cover *
             (1 - sand + dryBeach) *
+            (1 - snowy) *
             (1 - 0.7 * road) *
             // blades stand through it here and there, in clumps
             // the grass at its rim stands through it, blade by blade
@@ -614,7 +637,7 @@ self.onmessage = async (event: MessageEvent) => {
           // a stone keeps its cap where the turf beside it has thawed
           if (block && outcrops.flat(py * width + px))
             fallen = Math.max(fallen, 0.92 * unit(winter * 1.7));
-          const dry = 0.5 * (1 - Math.max(waterWeight, sand, ice, steep ?? 0)),
+          const dry = 0.5 * (1 - Math.max(waterWeight, sand, ice, snowy, steep ?? 0)),
             luma = lumaOf(color);
           for (let c = 0; c < 3; c++) color[c] += (luma * WINTER_GRASS[c] - color[c]) * dry;
         }
@@ -624,12 +647,14 @@ self.onmessage = async (event: MessageEvent) => {
           // the light of the ground before a bank's, and what share that left of it
           unshaded = 0,
           banked = 1;
-        if (raised && !solid) takes = groundShade(color, terrain === Terrain.Forest, steep ?? 0);
+        if (raised && !solid)
+          takes = shades * groundShade(color, terrain === Terrain.Forest, steep ?? 0);
         // a grassy bank has a light of its own (land/bank.ts), and little of the broad one
         const turned = raised && !solid && red < 1 && relief.tiles !== undefined;
         if (turned) {
+          // no grass stands in the snow's edge: it runs on, and is little broken
           if (!block && nearEdge(tileIndex))
-            bankAt(map, relief, heightAt, tx, ty, land.breaks(), bank);
+            bankAt(map, relief, heightAt, tx, ty, land.breaks() * (1 - 0.7 * snowy), bank);
           else bank.on = bank.face = bank.crest = bank.foot = 0;
           unshaded = lumaOf(color);
           if (grown > 0) {
@@ -646,18 +671,19 @@ self.onmessage = async (event: MessageEvent) => {
           lightBank(
             color,
             bank,
-            (1 - red) * (1 - (steep ?? 0)) * (1 - Math.max(waterWeight, ice, rubble)),
+            (1 - red) * (1 - (steep ?? 0)) * (1 - Math.max(waterWeight, ice, rubble, snowy)),
             sand,
           );
           // the paving takes the broad light whole, and the ground does toward its edge
           takes *= BROAD + (1 - BROAD) * unit(1 + pave / PAVING_FRINGE);
-          banked = bank.on > 0 || bank.foot > 0 ? lumaOf(color) / Math.max(1, unshaded) : 1;
           // a stone has the light of its sides in its own colour
           if (block) takes = 0;
           else if (blocks) takes *= 1 - 0.5 * (steep ?? 0);
+          banked = bank.on > 0 || bank.foot > 0 ? lumaOf(color) / Math.max(1, unshaded) : 1;
           // the shade at the foot of the rock
-          if (veg > 0) for (let c = 0; c < 3; c++) color[c] *= veg;
-          if (grown > 0) verdure.lay(py * width + px, color, turf, 1);
+          // the shade at the foot of the rock; under a land's own snow neither it nor a blade shows
+          if (veg > 0) for (let c = 0; c < 3; c++) color[c] *= 1 + (veg - 1) * (1 - snowy);
+          if (grown > 0) verdure.lay(py * width + px, color, turf, 1 - snowy);
         }
         let rock = 0;
         if (red > 0) {
@@ -732,6 +758,11 @@ self.onmessage = async (event: MessageEvent) => {
             shade +=
               (bankShade(banked * shade) / banked - shade) *
               (1 - Math.max(steep ?? 0, sand, snowed));
+          if (snowy > 0) {
+            snowed = Math.max(snowed, snowy);
+            for (let c = 0; c < 3; c++)
+              color[c] *= 1 + (snowChannelLight(shade, c) / shade - 1) * snowy;
+          }
           // the light of a slope lies on the ground in tongues, on sand in streaks, not as a haze
           if (open > 0) shade = 1 + (shade - 1) * (1 + 1.1 * land.breaks() * open);
           shade = duneLight(color, shade, sand * (1 - Math.max(waterWeight, ice, snowed)));
@@ -746,6 +777,7 @@ self.onmessage = async (event: MessageEvent) => {
           for (let c = 0; c < 3; c++)
             color[c] = color[c] * (1 - red) + ((stone[c] * rock) / shade) * red;
         }
+        if (snowy > 0) snowed = Math.max(snowed, snowy);
         if (pave > -PAVING_FRINGE) {
           // The ground under the season's tint, then the paving, or the packed earth just outside
           // it, over its land: neither reaches into water.
@@ -778,7 +810,8 @@ self.onmessage = async (event: MessageEvent) => {
         }
         if (turned && snowed > 0) lightSnow(color, bank, snowed * (1 - (steep ?? 0)));
         if (edge > 0 && sand < 0.5)
-          for (let c = 0; c < 3; c++) color[c] *= 1 - EDGE_SHADE[c] * edge * (1 - waterWeight);
+          for (let c = 0; c < 3; c++)
+            color[c] *= 1 - EDGE_SHADE[c] * edge * (1 - waterWeight) * (1 - snowy);
         // A fall's cascade and an ice front go over the lit ground: they are water and ice, the
         // light is their own.
         if (channels.any) {
@@ -851,7 +884,9 @@ self.onmessage = async (event: MessageEvent) => {
         let material = surfaceMaterial(map, tx, ty);
         if (material === Material.Beach && shoreOf(map).green(tx, ty) > 0.7) material = 0;
         if (![0, 1, 3, 4, 7].includes(material)) continue;
-        if (land.has(material) && hash2(ix, iy, 241) > land.blades(tx, ty)) continue;
+        // the turf of a hill is that of the land round it
+        if ((land.has(material) || material === 7) && hash2(ix, iy, 241) > land.blades(tx, ty))
+          continue;
         // short ones on open grass are marks laid over its own blades
         if (
           land.has(material) &&

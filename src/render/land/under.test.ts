@@ -112,4 +112,17 @@ describe('the trees of open grassland', () => {
     map.biome.fill(Biome.Taiga);
     expect(fieldTree(map, 6, 6, oak)).toBeNull();
   });
+
+  it('leaves a dead tree of a marsh beside sand as it is, and has none where the desert begins', () => {
+    const map = field(),
+      dead = { kind: 'deadtree', variant: 0, ox: 0, oy: 0 } as const;
+    map.biome.fill(Biome.Swamp);
+    for (let y = 0; y < 30; y++)
+      for (let x = 15; x < 30; x++) {
+        map.terrain[y * 30 + x] = Terrain.Sand;
+        map.biome[y * 30 + x] = Biome.Desert;
+      }
+    expect(fieldTree(map, 13, 9, dead)?.kind).not.toBe('dryshrub');
+    expect(fieldTree(map, 16, 9, dead)?.kind).toBe('dryshrub');
+  });
 });

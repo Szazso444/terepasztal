@@ -27,7 +27,7 @@ const PLANTS: Readonly<Record<number, readonly string[]>> = {
     'land_forest/shrub_hazel_b',
   ],
   [Biome.Taiga]: ['banks/juniper', 'props/fern_1', 'banks/heather', 'banks/grass_tall'],
-  [Biome.Swamp]: ['banks/grass_tall', 'banks/ferns', 'props/bush_2'],
+  [Biome.Swamp]: ['land_swamp/sedge', 'land_swamp/sedge_small', 'land_swamp/cattail'],
 };
 /** Those of the high country. */
 const HIGH = ['land_stone/dwarf_pine', 'land_stone/pale_grass', 'land_stone/alpine_rose'];

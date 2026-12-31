@@ -62,7 +62,9 @@ import { ReefView } from './reefs';
 import { RiverBanks } from './riverBankView';
 import { palmAt } from './isle';
 import { fieldTree } from './land/fieldTrees';
-import { lonely, placeNear } from './land/places';
+import { MarshAir } from './land/marshAir';
+import { HIDE_REACH, lonely, placeNear } from './land/places';
+import { beforeHut, marshPicture, wellsOf } from './land/wells';
 import { Undergrowth } from './land/undergrowth';
 import { WOOD_TREES, atRim, crowded, woodlandAt } from './land/woods';
 import type { Harbour } from '../sim/harbour';
@@ -363,6 +365,8 @@ function multiplyColour(a: number, b: number): number {
  */
 /** The frames of a line on a beam (`onBeam`): they stand over the ground. */
 const STANDING_TRACK = /_maglev(_|$)/;
+/** The marsh's own trees: they fade before a train as the map's do. */
+const MARSH_TREE = /^land_swamp\/(alder|cypress|deadtree|willow|nest)/;
 /** Rows of tiles from a far edge that a crest over the sea lies in, and its height, world px. */
 const CREST_TILES = 1.6,
   CREST_DROP = 14;
@@ -436,6 +440,8 @@ export class WorldRenderer {
   readonly iceLife: IceLife;
   /** the birds and the wild animals */
   readonly wildlife: Wildlife;
+  /** mist, frogs' rings, dragonflies and will-o'-the-wisps of the marsh */
+  readonly marshAir: MarshAir;
   /** the puddles the rain leaves */
   readonly puddles: Puddles;
   /** tumbleweeds and drifting sand */
@@ -691,6 +697,7 @@ export class WorldRenderer {
       undefined,
       this.water !== null,
     );
+    this.landscape.wells = () => wellsOf(map);
     this.harvest = new HarvestHighlight(map, (x, y) => this.surfacePoint(x, y));
     this.buildingLife = new BuildingLife(this.atlas, this.objects, this.surfaces);
     this.ambient = new AmbientLife(this.atlas, this.objects, map, (x, y) => {
@@ -723,6 +730,16 @@ export class WorldRenderer {
       people: (x, y) => placeNear(map, x, y),
       town: (x, y) => x >= 0 && y >= 0 && x < map.w && y < map.h && this.city.has(idx(map, x, y)),
       elevation: (x, y) => this.elevationOf(x, y),
+    });
+    this.marshAir = new MarshAir({
+      atlas: this.atlas,
+      map,
+      objects: this.objects,
+      ground: this.contactGround,
+      lights: this.lights,
+      surface: (x, y) => this.surfacePoint(x, y),
+      clear: (x, y) =>
+        this.isBuilt(x, y) && !this.tileTaken(x, y) && !this.city.has(idx(map, x, y)),
     });
     this.desertWind = new DesertWind(
       this.objects,
@@ -894,8 +911,10 @@ export class WorldRenderer {
       frost: () => this.frostSeen,
       // an island's palm fades before a train too, as the map's own trees do
       sway: (s, kind, key) =>
-        key.startsWith('isle/palm')
-          ? this.treeSway.add(s, 'palm', (level) => this.surfaces.faded(key, atlas.get(key), level))
+        key.startsWith('isle/palm') || MARSH_TREE.test(key)
+          ? this.treeSway.add(s, key.startsWith('isle/') ? 'palm' : kind, (level) =>
+              this.surfaces.faded(key, atlas.get(key), level),
+            )
           : this.treeSway.add(s, kind, null, key),
     });
     this.iceLife = new IceLife({
@@ -1591,19 +1610,28 @@ export class WorldRenderer {
   private readonly depositMarks = new Graphics();
   private propSprite(x: number, y: number, p: PropInstance) {
     if (p.kind === 'oil' && !this.seepShown(x, y)) return null;
+    // no tree of the wood hides a hut of the marsh
+    if (
+      isTree(p.kind) &&
+      this.atlas.has('land_swamp/hut') &&
+      beforeHut(this.map, x + p.ox, y + p.oy)
+    )
+      return null;
     // a palm has the islands' picture, which leans out over the water it stands by (isle.ts)
     const isle = p.kind === 'palm' && this.atlas.has('isle/hut'),
+      marsh = this.atlas.has('land_swamp/alder') ? marshPicture(this.map, x, y, p) : null,
       // a tree of a wood is one of its wood's (land/woods.ts); a picture that is not there leaves the map's own
-      wood = this.atlas.has(WOOD_TREES[0]) ? woodlandAt(this.map, x, y, p) : null,
-      other = wood ? null : fieldTree(this.map, x, y, p),
+      wood = !marsh && this.atlas.has(WOOD_TREES[0]) ? woodlandAt(this.map, x, y, p) : null,
+      other = wood || marsh ? null : fieldTree(this.map, x, y, p),
       field = other && this.atlas.has(other.key) ? other : null,
       key = isle
         ? `isle/${palmAt(this.map, x + p.ox, y + p.oy)}`
-        : (field?.key ?? wood?.key ?? `props/${p.kind}_${p.variant}`);
+        : (marsh?.key ?? field?.key ?? wood?.key ?? `props/${p.kind}_${p.variant}`);
     if (!this.atlas.has(key)) return null;
     const f = this.atlas.get(key);
     const s = standing(f);
     if (field) s.scale.set(field.sx, field.sy);
+    else if (marsh) s.scale.set(marsh.scale);
     else if (isTree(p.kind) && !isle) s.scale.set(TREE_SCALE);
     if (wood) s.scale.set(s.scale.x * wood.size * (wood.flip ? -1 : 1), s.scale.y * wood.size);
     // a seep is mirrored and sized by its place, so a field of them is not a lattice of one stamp
@@ -1722,6 +1750,15 @@ export class WorldRenderer {
             for (const s of this.propSprites.get(idx(this.map, xx, yy)) ?? []) this.lay(s, xx, yy);
           }
       }
+    // a tall tree of the marsh further before it gives way too, or comes back
+    for (let yy = y + 1; yy <= Math.min(this.map.h - 1, y + HIDE_REACH); yy++)
+      for (let xx = x + 1; xx <= Math.min(this.map.w - 1, x + HIDE_REACH); xx++)
+        if (
+          Math.max(xx - x, yy - y) > radius &&
+          this.isBuilt(xx, yy) &&
+          this.map.biome[idx(this.map, xx, yy)] === Biome.Swamp
+        )
+          this.banks.build(xx, yy);
   }
 
   removeProps(x: number, y: number) {

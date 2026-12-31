@@ -1,5 +1,5 @@
 import { hash2 } from '../engine/rng';
-import { Terrain } from '../world/tiles';
+import { Biome, Terrain } from '../world/tiles';
 import {
   FIRST_WILD,
   Material,
@@ -435,6 +435,27 @@ export const SLOTS = 6,
   BLEND_SIZE = SLOTS * 3;
 export const WATER_SLOT = 4;
 const BEACH_SLOT = 5;
+/** Per map, whether marsh lies within two tiles of a tile: 0 not yet asked, 1 no, 2 yes. */
+const bogs = new WeakMap<object, Uint8Array>();
+/** Whether tile `i` lies in the marsh or by it, so that its ground runs down to the sand there. */
+function boggy(map: LandscapeMap, i: number) {
+  let list = bogs.get(map.terrain);
+  if (!list) bogs.set(map.terrain, (list = new Uint8Array(map.w * map.h)));
+  if (!list[i]) {
+    const x = i % map.w,
+      y = Math.floor(i / map.w);
+    list[i] = 1;
+    for (let b = Math.max(0, y - 2); b <= Math.min(map.h - 1, y + 2); b++)
+      for (let a = Math.max(0, x - 2); a <= Math.min(map.w - 1, x + 2); a++)
+        if (
+          map.terrain[b * map.w + a] !== Terrain.Water &&
+          (map.climate?.[b * map.w + a] ?? map.biome[b * map.w + a]) === Biome.Swamp
+        )
+          list[i] = 2;
+  }
+  return list[i] === 2;
+}
+
 /**
  * What is painted at map point (x, y), in `out`: the materials of the four tiles the borders'
  * wander leads to, feathered over a 0.06-tile strip that follows their irregular interlock; over
@@ -522,6 +543,25 @@ export function surfaceBlend(map: LandscapeMap, x: number, y: number, out: numbe
     out[m] = isLand(kind[ground])
       ? materialAt(map, ground % map.w, Math.floor(ground / map.w))
       : groundMaterial(map.climate?.[ground] ?? map.biome[ground]);
+  }
+  // moss and tussocks end on sand in a broken line, not in a haze
+  if (beach > 0 && beach < 1 && boggy(map, own)) {
+    const wx = (x + map.originX) / 0.16,
+      wy = (y + map.originY) / 0.16;
+    beach = Math.max(
+      0,
+      Math.min(
+        1,
+        (beach -
+          0.5 +
+          (surfaceNoise(wx, wy, 2957) * 0.55 +
+            surfaceNoise(wx * 2.7, wy * 2.7, 2963) * 0.45 -
+            0.5) *
+            1.15) *
+          8 +
+          0.5,
+      ),
+    );
   }
   const land = 1 - still;
   if (beach > 0) {

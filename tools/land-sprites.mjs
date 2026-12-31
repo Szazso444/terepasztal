@@ -21,6 +21,23 @@
  *   node tools/land-sprites.mjs <biome>            # writes the atlas
  *   node tools/land-sprites.mjs <biome> --check    # exits 1 if the shipped atlas differs
  *
+ * A sheet whose pieces reach over the lines between its cells says where each of them is:
+ * `"boxes": { "hut": [x0, y0, x1, y1] }`, in the sheet's pixels.
+ *
+ * `"light": [red, green, blue]` brightens a sheet that was painted darker than the others.
+ *
+ * `"sunlit": { "alder": 1 }` lights a crown that was painted flat: bright at its upper left, dark at its
+ * lower right, by so much; `[strength, height]` for a crown that ends at that share of the picture.
+ *
+ * `"sunk": { "alder": [0.3, 0.04] }` sinks a foot, half so wide and deep (shares of the picture's width), to
+ * the waterline and adds `<id>_wet`, and one `ripple` for them all; `"clumps"` cuts a clump out of a painted belt (waterline.mjs).
+ *
+ * `"mirrored": ["walk_x"]` adds `<id>_wet` to what stands over the water on posts: its shade and reflection.
+ *
+ * `"legs": { "elk": [[0.39, 0.51, 0.66], ...] }` in pieces.json gives an animal its steps, `<id>_walk0` to
+ * `_walk3`: per leg where it stands in the picture (from, to across, and where it begins from the top,
+ * as shares of the picture), and each leg swings about that height.
+ *
  * Then: a line `{ name: 'land_<biome>', generate: emptyAtlas }` in src/art/index.ts, and the pieces
  * by `land_<biome>/<id>` in src/render/land/places/<biome>.ts. The season comes over a picture by
  * its name (PLANTS, src/render/seasonCoat.ts).
@@ -33,6 +50,7 @@ import { packFrames } from './illustrated-sprites.mjs';
 import { cell, mirror } from './interface-icons.mjs';
 import { isMain } from './is-main.mjs';
 import { finishSheet, RESOLUTION } from './isle-sprites.mjs';
+import { clumpOf, mirroredOf, ripple, sunk } from './waterline.mjs';
 
 const KINDS = ['small', 'tall', 'trunk', 'tree', 'part', 'beast', 'post', 'sod'];
 
@@ -400,6 +418,54 @@ function framesOf(path, cells, pieces, group, biome) {
   });
 }
 
+/** Clear texels finishSheet leaves round a picture, and how far a foot swings, a share of the width. */
+const PAD = 12,
+  SWING = 0.045;
+/** The four steps of an animal's walk, out of the one picture `f` of it: its legs swing in turn. */
+export function stepsOf(f, legs) {
+  const { width, height, data } = f.png,
+    w = width - 2 * PAD,
+    h = height - 2 * PAD;
+  return [0, 1, 2, 3].map((n) => {
+    const png = new PNG({ width, height });
+    data.copy(png.data);
+    const boxes = legs.map(([x0, x1, top], q) => ({
+        x0: Math.round(PAD + x0 * w),
+        x1: Math.round(PAD + x1 * w),
+        top: Math.round(PAD + top * h),
+        // the legs of a pair go against each other, and so do the fore and the hind pair
+        swing: Math.sin(((n + (q % 4 === 0 || q % 4 === 3 ? 0 : 2)) / 4) * Math.PI * 2 + 0.6) * w,
+      })),
+      solid = (k) => data[k + 3] > 150;
+    for (const { x0, x1, top } of boxes)
+      for (let y = top; y < height; y++)
+        for (let x = x0; x < x1; x++) {
+          // where a leg was, its shadow on the ground is left
+          const k = (y * width + x) * 4;
+          if (solid(k)) png.data.set([62, 50, 48, y > height - PAD - 0.12 * h ? 70 : 0], k);
+        }
+    for (const { x0, x1, top, swing } of boxes)
+      for (let y = top; y < height; y++) {
+        const by = Math.round(((y - top) / (height - PAD - top)) * SWING * swing);
+        for (let x = x0; x < x1; x++) {
+          const to = x + by,
+            k = (y * width + x) * 4;
+          if (to < 0 || to >= width || !solid(k)) continue;
+          data.copy(png.data, (y * width + to) * 4, k, k + 4);
+        }
+      }
+    return { ...f, key: `${f.key}_walk${n}`, png };
+  });
+}
+
+/** The sheet with its red, green and blue brightened by `light`, for one that was painted too dark. */
+function lit(png, light) {
+  if (light)
+    for (let i = 0; i < png.data.length; i++)
+      if (i % 4 < 3) png.data[i] = Math.min(255, Math.round(png.data[i] * light[i % 4]));
+  return png;
+}
+
 /** Bands a picture is cut out in, and the share of its frame that has to go for it to be worth it. */
 const BANDS = 7,
   WORTH = 0.12;
@@ -435,6 +501,41 @@ export function cutOf({ width: w, height: h, data }) {
     .map((x, q) => (q % 2 ? Math.ceil((x / w) * 1e4) : Math.floor((x / w) * 1e4)) / 1e4);
 }
 
+/** The picture of a tree with one lit and one dark side; `high` is the share of it that is crown. */
+function sunlit({ png, ...frame }, [much, high]) {
+  const { width: w, height: h } = png,
+    out = new PNG({ width: w, height: h });
+  png.data.copy(out.data);
+  const light = (x, y) => {
+    let sum = 0,
+      n = 0;
+    for (let b = -2; b <= 2; b++)
+      for (let a = -2; a <= 2; a++) {
+        const k =
+          (Math.max(0, Math.min(h - 1, y + b)) * w + Math.max(0, Math.min(w - 1, x + a))) * 4;
+        if (png.data[k + 3] < 128) continue;
+        sum += png.data[k] * 0.3 + png.data[k + 1] * 0.6 + png.data[k + 2] * 0.1;
+        n++;
+      }
+    return n ? sum / n : 0;
+  };
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const k = (y * w + x) * 4;
+      if (!png.data[k + 3]) continue;
+      // the clumps of leaves break the line between the two sides
+      const down = Math.min(1, y / (h * high)),
+        away = (x / w - 0.42) * 1.15 + (down - 0.42) * 1.25 - (light(x, y) - 78) / 150,
+        t = Math.max(0, Math.min(1, 0.5 - away * 1.15)),
+        soft = t * t * (3 - 2 * t),
+        crown = y < h * high ? 1 : 0.45,
+        tone = [0.6 + 0.82 * soft, 0.7 + 0.73 * soft, 0.76 + 0.4 * soft];
+      for (let c = 0; c < 3; c++)
+        out.data[k + c] = Math.min(255, png.data[k + c] * (1 + (tone[c] - 1) * much * crown));
+    }
+  return { ...frame, png: capPng(out).png };
+}
+
 /** The biomes that have a folder of their own. */
 export const biomes = (source = 'assets/source') =>
   readdirSync(source)
@@ -448,10 +549,49 @@ export function run(
 ) {
   const dir = join(source, `land-${biome}`),
     group = `land_${biome}`,
-    { sheets } = JSON.parse(readFileSync(join(dir, 'pieces.json'), 'utf8'));
-  const items = sheets.flatMap(({ file, cells, pieces }) =>
-    framesOf(join(dir, file), cells, pieces, group, biome).map(snug),
-  );
+    {
+      sheets,
+      legs = {},
+      sunk: feet = {},
+      sunlit: suns = {},
+      mirrored = [],
+    } = JSON.parse(readFileSync(join(dir, 'pieces.json'), 'utf8'));
+  const whole = sheets.flatMap(({ file, cells, boxes = {}, clumps = {}, light, pieces }) => {
+    const painted = lit(PNG.sync.read(readFileSync(join(dir, file))), light),
+      all = pieces.map((piece) => {
+        const [id, width, foot, kind] = piece ?? [];
+        if (piece && !KINDS.includes(kind)) throw Error(`${biome}/${id}: no kind '${kind}'`);
+        return { id, width, foot, kind };
+      });
+    if (!all.some((p) => boxes[p.id] || clumps[p.id]))
+      return framesOf(join(dir, file), cells, pieces, group, biome);
+    return all.flatMap((piece) => {
+      if (clumps[piece.id])
+        return finishSheet(clumpOf(painted, clumps[piece.id]), 1, [piece], group);
+      const [x0, y0, x1, y1] = boxes[piece.id],
+        own = new PNG({ width: x1 - x0, height: y1 - y0 });
+      PNG.bitblt(painted, own, x0, y0, x1 - x0, y1 - y0, 0, 0);
+      return finishSheet(own, 1, [piece], group);
+    });
+  });
+  for (const [id, sun] of Object.entries(suns)) {
+    const i = whole.findIndex((f) => f.key === `${group}/${id}`);
+    whole[i] = sunlit(whole[i], sun);
+  }
+  for (const [id, foot] of Object.entries(feet)) {
+    const i = whole.findIndex((f) => f.key === `${group}/${id}`);
+    whole.splice(i, 1, ...sunk(whole[i], foot));
+  }
+  if (Object.keys(feet).length) whole.push(ripple(`${group}/ripple`, 80));
+  for (const id of mirrored) whole.push(mirroredOf(whole.find((f) => f.key === `${group}/${id}`)));
+  for (const [id, of] of Object.entries(legs))
+    whole.push(
+      ...stepsOf(
+        whole.find((f) => f.key === `${group}/${id}`),
+        of,
+      ),
+    );
+  const items = whole.map(snug);
   const { sheet, frames } = packFrames(items, 2048);
   for (const { key, png } of items) {
     const cut = cutOf(png);

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import banks from '../../../public/assets/banks.json';
 import dressing from '../../../public/assets/dressing.json';
 import isle from '../../../public/assets/isle.json';
+import landSwamp from '../../../public/assets/land_swamp.json';
 import wood from '../../../public/assets/land_forest.json';
 import landPlains from '../../../public/assets/land_plains.json';
 import landUnder from '../../../public/assets/land_under.json';
@@ -39,6 +40,7 @@ describe('the places and drifts of open land', () => {
       ...banks.frames,
       ...dressing.frames,
       ...isle.frames,
+      ...landSwamp.frames,
       ...wood.frames,
       ...props.frames,
       ...landPlains.frames,

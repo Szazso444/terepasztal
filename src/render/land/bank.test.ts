@@ -279,6 +279,18 @@ describe('the light of a one-level bank', () => {
     expect(luma(c) / luma([150, 168, 38])).toBeLessThan(1.4);
   });
 
+  it('has no even line of light along its crest', () => {
+    const run = Array.from({ length: 200 }, (_, n) => {
+      let most = 0;
+      for (let d = -0.35; d <= 0.1; d += 0.05)
+        most = Math.max(most, at(15.5 + d, 9 + n * 0.03).crest);
+      return most;
+    });
+    const mean = run.reduce((a, b) => a + b, 0) / run.length,
+      spread = Math.sqrt(run.reduce((a, b) => a + (b - mean) ** 2, 0) / run.length);
+    expect(spread / mean).toBeGreaterThan(0.25);
+  });
+
   it('shows under snow too, blue and not grey', () => {
     const c = [214, 220, 228];
     lightSnow(c, { ...noBank(), on: 1, face: -1, crest: 0, foot: 0 }, 1);

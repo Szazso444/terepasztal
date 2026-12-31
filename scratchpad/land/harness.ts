@@ -14,6 +14,7 @@ import { isleFor, clearOfSpots, onIsle, palmAt } from '@src/render/isle';
 import * as model from '@src/render/landscapeModel';
 import { isTree, TREE_SCALE } from '@src/render/assetScale';
 import * as places from '@src/render/land/places';
+import * as wells from '@src/render/land/wells';
 import * as woods from '@src/render/land/woods';
 import * as under from '@src/render/land/under';
 import * as fieldTrees from '@src/render/land/fieldTrees';
@@ -106,7 +107,8 @@ class Ctx {
 const sheets: Record<string, PNG> = {
   terrain: read('terrain-surfaces.png'),
   wild: read('wild-surfaces.png'),
-  stone: read('land_stone.png'),
+  // a tree from before the hills has none
+  stone: fs.existsSync(`${ASSETS}/land_stone.png`) ? read('land_stone.png') : null,
 };
 let loading = sheets.terrain;
 const g = globalThis as Any;
@@ -186,7 +188,7 @@ async function world(seed: number, season: keyof typeof SEASON_FX, flat: number[
   shown = key;
   const fx = SEASON_FX[season];
   await send({
-    map: { ...m, props: undefined },
+    map: { ...m, props: undefined, wells: (wells as Any).wellsOf?.(m) },
     relief,
     version: ++version,
     tint: fx.ground,
@@ -227,7 +229,7 @@ const TUFT: Record<number, number[]> = {
   0: [172, 175, 84],
   1: [131, 145, 70],
   3: [139, 157, 116],
-  4: [128, 144, 88],
+  4: [112, 122, 56],
   7: [150, 156, 112],
 };
 
@@ -357,6 +359,7 @@ async function picture(args: string[]) {
           continue;
         const grownAt = (p: Any) => (woods as Any).woodlandAt?.(map, x, y, p) ?? null;
         for (const p of map.props.get(y * map.w + x) ?? []) {
+          if (isTree(p.kind) && (wells as Any).beforeHut?.(map, x + p.ox, y + p.oy)) continue;
           if (
             (places as Any).lonely?.(map, x, y, p) ||
             (woods as Any).crowded?.(map, x, y, p) ||
@@ -364,21 +367,27 @@ async function picture(args: string[]) {
           )
             continue;
           const palm = p.kind === 'palm',
-            wood = palm ? null : grownAt(p),
-            field = wood ? null : (fieldTrees as Any).fieldTree?.(map, x, y, p);
+            own = palm ? null : (wells as Any).marshPicture?.(map, x, y, p),
+            wood = palm || own ? null : grownAt(p),
+            field = wood || own ? null : (fieldTrees as Any).fieldTree?.(map, x, y, p);
           things.push({
             key:
+              own?.key ??
               field?.key ??
               wood?.key ??
               (palm ? `isle/${palmAt(map, x + p.ox, y + p.oy)}` : `props/${p.kind}_${p.variant}`),
             x: x + p.ox,
             y: y + p.oy,
-            s: field?.sy ?? (isTree(p.kind) && !palm ? TREE_SCALE : 1) * (wood?.size ?? 1),
+            s:
+              own?.scale ??
+              field?.sy ??
+              (isTree(p.kind) && !palm ? TREE_SCALE : 1) * (wood?.size ?? 1),
             flip: wood?.flip,
           });
         }
         for (const p of scatterFor(map, x, y, ctx)) {
           if ((places as Any).lonely?.(map, x, y, p)) continue;
+          if (isTree(p.kind) && (wells as Any).beforeHut?.(map, x + p.ox, y + p.oy)) continue;
           const wood = grownAt(p),
             field = wood ? null : (fieldTrees as Any).fieldTree?.(map, x, y, p);
           things.push({
@@ -498,7 +507,12 @@ async function picture(args: string[]) {
     things.push(...grown.map((t) => ({ ...t, x: t.x + 1e-4 })));
     for (const q of things) {
       if (q.key.startsWith('land_under')) continue;
-      if (!/lime|_forest.(oak|beech|birch|maple)/.test(q.key)) draw(`${q.key}_shade`, q);
+      const wet =
+        (/hut|walk|boat/.test(q.key) || !(wells as Any).wetFooted
+          ? (wells as Any).wetAt
+          : (wells as Any).wetFooted)?.(map, q.x, q.y) && frame(`${q.key}_wet`);
+      if (!/lime|_forest.(oak|beech|birch|maple)/.test(q.key))
+        draw(`${q.key}${wet ? '_wet' : '_shade'}`, q);
       if (q.key.startsWith('dressing/') && frame(q.key))
         draw('dressing/shadow_soft', { ...q, s: frame(q.key).w / frame('dressing/shadow_soft').w });
     }

@@ -11,6 +11,8 @@ export type LandscapeMap = Pick<
      * level 0 is painted as grass. Without it every tile is painted as its terrain says.
      */
     levels?: Uint8Array;
+    /** the pools under what stands in the marsh (land/wells.ts) */
+    wells?: Float32Array;
   };
 /**
  * The cells of the packed surface sheet, by material index (names in tools/terrain-surfaces.mjs),

@@ -62,6 +62,13 @@ const OVERGROWN = ['stones_flower', 'stones_reed', 'stones_fern'];
 const SINGLES = ['rock_s', 'rock_m', 'boulder', 'pebbles'];
 /** Blocks at the foot of a bridge: none tall enough to hide what crosses it. */
 const FOOTING = ['trio', 'pair', 'cluster', 'boulder', 'rock_m'];
+/** What grows on the marsh's own banks: a stand of reeds, and the sedge round it. */
+const MARSH_STAND = ['reeds_a', 'reeds_b', 'reeds_d', 'reeds_e', 'cattail_wide', 'reeds_c'].map(
+    (id) => `land_swamp/${id}`,
+  ),
+  MARSH_RIM = ['sedge', 'sedge_small', 'sedge', 'cattail', 'sedge_small', 'iris'].map(
+    (id) => `land_swamp/${id}`,
+  );
 const AFLOAT = ['rock_s', 'rock_s', 'boulder', 'pair', 'slab', 'pebbles'];
 const pick = (list: readonly string[], r: number) => list[Math.floor(r * list.length)];
 
@@ -234,7 +241,8 @@ export function bankFor(map: GameMap, x: number, y: number, ctx: BankContext): B
   const free = (px: number, py: number, gap: number) =>
     out.every((o) => Math.hypot(o.x - px, o.y - py) >= (o.gap + gap) / 2);
   const add = (id: string, px: number, py: number, gap: number, foam: boolean) => {
-    if ((TALL.has(id) || id.startsWith('shrub')) && frontOfDeck(px, py)) return false;
+    if ((TALL.has(id) || id.startsWith('shrub') || MARSH_STAND.includes(id)) && frontOfDeck(px, py))
+      return false;
     const r = reach(id);
     const [rx, ry] = id.startsWith('run_x')
       ? [r, 0.18]
@@ -352,15 +360,44 @@ export function bankFor(map: GameMap, x: number, y: number, ctx: BankContext): B
       if (afloat) add(id, px, py, 0.6, true);
     }
     if (desert || (sand && !swamp)) continue;
+    if (swamp) {
+      // the marsh comes down to the water in stands, sedge running back from them, with gaps between
+      const stand = surfaceNoise(PX * 0.36, PY * 0.36, map.seed + 2119);
+      // and in the gaps a tuft here and there, so that no bank is a ruled line
+      if (plants < 7 && (stand > (sand ? 0.6 : 0.5) || (!sand && roll(p.x, p.y, 8) < 0.14))) {
+        const q = roll(p.x, p.y, 4),
+          back = 0.02 + 0.5 * roll(p.x, p.y, 5) ** 1.3,
+          // up a bank that runs up the screen reeds would stand on each other's heads, as a post
+          upright = Math.abs(p.nx - p.ny) > 1.15,
+          tall = stand > 0.6 && back < 0.4 && q < (upright ? 0.12 : 0.6) && shrubs < 3,
+          list = tall ? MARSH_STAND : MARSH_RIM,
+          i = Math.round(p.y + p.ny * back) * map.w + Math.round(p.x + p.nx * back);
+        if (
+          // not over into the next country
+          (map.climate?.[i] ?? map.biome[i]) === Biome.Swamp &&
+          add(
+            pick(list, tall ? (q / 0.12) % 1 : (q * 7) % 1),
+            p.x + p.nx * back,
+            p.y + p.ny * back,
+            tall ? 0.24 : 0.2,
+            false,
+          )
+        ) {
+          plants++;
+          if (tall) shrubs++;
+        }
+      }
+      continue;
+    }
     // reeds and ferns at the water's edge
-    if (green > (swamp ? 0.3 : taiga ? 0.62 : 0.47) && plants < 3) {
+    if (green > (taiga ? 0.62 : 0.47) && plants < 3) {
       const q = roll(p.x, p.y, 4),
         id = q < 0.3 ? 'reed_grass' : q < (taiga ? 0.6 : 0.72) ? 'reed_cattail' : 'fern',
         d = id === 'fern' ? 0.14 : 0.04;
       if (add(id, p.x + p.nx * d, p.y + p.ny * d, 0.36, false)) plants++;
     }
     // flowering shrubs a little up the bank
-    if (!taiga && !swamp && shrubs < 1 && green < 0.56 && roll(p.x, p.y, 5) < 0.2) {
+    if (!taiga && shrubs < 1 && green < 0.56 && roll(p.x, p.y, 5) < 0.2) {
       const px = p.x + p.nx * 0.34,
         py = p.y + p.ny * 0.34;
       const id = hash2(wx, wy, map.seed + 2131) < 0.5 ? 'shrub_white' : ('shrub_pink' as const);

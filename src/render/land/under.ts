@@ -13,6 +13,7 @@ import { levelAt } from '../../world/elevation';
 import { Biome, Terrain, climateAtIndex, type GameMap } from '../../world/tiles';
 import { onLand, parcelAt } from './meadows';
 import { CAST_FOOT } from './shade';
+import { wetAt } from './wells';
 
 export interface UnderTone {
   /** the grass in the shade, and how much of it covers */
@@ -33,6 +34,12 @@ export const UNDER: Readonly<Partial<Record<number, UnderBook>>> = {
     autumn: { pool: 0x5a5a2c, cover: 0.76, blades: 0xdcc068, cast: true },
     winter: { pool: 0x8c9cb8, cover: 0.46, blades: 0xd2c490, cast: true },
   },
+  [Biome.Swamp]: {
+    spring: { pool: 0x2e3f24, cover: 0.6, blades: 0x8f9444 },
+    summer: { pool: 0x2f3d22, cover: 0.6, blades: 0x9a9140 },
+    autumn: { pool: 0x3a3620, cover: 0.58, blades: 0xa88a40 },
+    winter: { pool: 0x5a6c80, cover: 0.4, blades: 0xb39a62 },
+  },
   // a wood's shade is cool, and what grows over a foot there is dark
   [Biome.Forest]: {
     spring: { pool: 0x3f5230, cover: 0.66, blades: 0x627238 },
@@ -51,6 +58,8 @@ interface Foot {
   skirt?: true;
   /** one of a row: its shade is a length of a band along the foot of all of them */
   band?: true;
+  /** none of it where it stands in the marsh's water */
+  dry?: true;
 }
 const ROOTED: readonly Foot[] = [
   { of: /^props\/poplar/, pool: 1.5, blades: 0.95 },
@@ -58,6 +67,11 @@ const ROOTED: readonly Foot[] = [
   { of: /^props\/(pine|spruce|larch)/, pool: 1.1, blades: 0.45 },
   { of: /^props\/(oak|tree|beech|maple|apple)/, pool: 1.02, blades: 0.56 },
   { of: /^props\/bush/, pool: 1.45, blades: 0.95, skirt: true },
+  // of the marsh: the roots of its trees stand open in the water
+  { of: /^land_swamp\/(alder|cypress|deadtree)/, pool: 1.05, blades: 0.75, dry: true },
+  { of: /^land_swamp\/willow_grey/, pool: 1.2, blades: 0.8, skirt: true },
+  { of: /^land_swamp\/(nest|stump_fungi)/, pool: 1.2, blades: 0.7, dry: true },
+  { of: /^land_swamp\/hut$/, pool: 1.15, blades: 0, dry: true },
   // the seat round it has worn earth under it
   { of: /^land_plains\/lime/, pool: 1.05, blades: 0 },
   { of: /^land_plains\/tree_young/, pool: 1.1, blades: 0.45 },
@@ -145,7 +159,7 @@ export function underOf(
   const i = ty * map.w + tx,
     tone = UNDER[climateAtIndex(map, i)]?.[season],
     foot = tone && ROOTED.find((f) => f.of.test(key));
-  if (!tone || !foot) return [];
+  if (!tone || !foot || (foot.dry && wetAt(map, x, y))) return [];
   let wood = 0,
     even = true;
   const level = levelAt(map, tx, ty);

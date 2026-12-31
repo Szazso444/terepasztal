@@ -38,6 +38,7 @@ import { PLAINS_PLACES } from './places/plains';
 import { STONE_PLACES } from './places/stone';
 import { SWAMP_PLACES } from './places/swamp';
 import { TAIGA_PLACES } from './places/taiga';
+import { beforeHut, inWell, marshPicture, rockBehind, wetAt } from './wells';
 
 /** What a table's rules are told of a tile. */
 export interface PlaceSpot {
@@ -116,6 +117,8 @@ export interface Place {
   /** whether it fits a tile */
   fits: (s: PlaceSpot) => boolean;
   pieces: readonly PlacePiece[];
+  /** its first so many pieces belong together: it stands only where all of them have room */
+  whole?: number;
 }
 /** What a biome's table gives. */
 export interface PlaceBook {
@@ -162,12 +165,15 @@ export const PLACE_BOOKS: Readonly<Record<string, PlaceBook>> = {
 /** The level from which the high country's table holds on a hill. */
 const HIGH = 4;
 
+/** What stands tall in a drift. */
+const UPRIGHT = /^land_swamp\/(alder|willow_grey)/;
+/** What is tall and broad enough to hide a track behind it. */
+const HIDES = /^land_swamp\/(hut|alder|cypress|deadtree|willow|nest)/;
 /** What lies low: a plant or a stone of a drift; behind rails it lies on the ground (riverBankView.ts). */
 export const LOW_LAND: ReadonlySet<string> = new Set(
-  Object.values(PLACE_BOOKS).flatMap((b) => [
-    ...b.drifts.flatMap((d) => d.of),
-    ...(b.planned ?? []),
-  ]),
+  Object.values(PLACE_BOOKS)
+    .flatMap((b) => [...b.drifts.flatMap((d) => d.of), ...(b.planned ?? [])])
+    .filter((id) => !UPRIGHT.test(id)),
 );
 
 /** What stands out from far off: drawn in the far view too (riverBankView.ts). */
@@ -175,8 +181,8 @@ export const FAR_LAND = /^land_plains\/(hedge|lime|willow|tree_young|fold)/;
 
 /** Every picture a table uses. */
 export const LAND_PICTURES: ReadonlySet<string> = new Set([
+  ...Object.values(PLACE_BOOKS).flatMap((b) => b.drifts.flatMap((d) => d.of)),
   'land_under/uncut',
-  ...LOW_LAND,
   ...Object.values(PLACE_BOOKS).flatMap((b) => b.places.flatMap((p) => p.pieces.map((q) => q.id))),
 ]);
 
@@ -316,6 +322,34 @@ export function placeAt(map: GameMap, x: number, y: number): readonly IslePiece[
   if (place === undefined) list.set(i, (place = layOut(map, x, y)));
   return place;
 }
+/** What of the marsh has plants gathered at its foot, and which. */
+const SEATED = /^land_swamp\/(alder|cypress|deadtree|willow|nest|stump|log_|boat)/;
+const AT_FOOT = ['sedge_small', 'iris', 'sedge', 'marigold', 'cattail', 'sedge_small', 'marigold'];
+/** The plants at the foot of `p`, most of them on the camera's side. */
+function seated(p: IslePiece, roll: (n: number) => number): IslePiece[] {
+  if (!SEATED.test(p.id)) return [];
+  const out: IslePiece[] = [],
+    wide = 0.3 * (p.scale ?? 1);
+  [
+    [1, 0.15],
+    [0.1, 1.05],
+    [0.75, 0.75],
+    [-0.75, 0.6],
+    [0.55, -0.7],
+  ].forEach(([a, b], n) => {
+    if (roll(n) > 0.68) return;
+    const r = roll(n + 5);
+    out.push({
+      id: `land_swamp/${AT_FOOT[Math.floor(r * AT_FOOT.length)]}`,
+      x: p.x + a * wide + (((r * 13) % 1) - 0.5) * 0.12,
+      y: p.y + b * wide + (((r * 29) % 1) - 0.5) * 0.12,
+      foam: false,
+      scale: 0.6 + 0.4 * ((r * 41) % 1),
+      ...((r * 7) % 1 < 0.5 && { flip: true }),
+    });
+  });
+  return out;
+}
 function layOut(map: GameMap, x: number, y: number): readonly IslePiece[] | null {
   const mine = rankOf(map, x, y);
   if (mine < 0) return null;
@@ -332,7 +366,7 @@ function layOut(map: GameMap, x: number, y: number): readonly IslePiece[] | null
   if (roll(1) < book.empty) return null;
   const s = spotOf(map, x, y);
   // none on the edge of a level, where a hut would hang over it, but for what needs no room
-  const fit = book.places.filter((p) => (p.edge || !s.bank) && p.fits(s));
+  const fit = book.places.filter((p) => (p.edge || !s.bank) && p.fits(s) && hasRoom(map, x, y, p));
   // in a `varied` table two places side by side are never drawn alike: the draw steps on by a fifth
   // from one stretch of five tiles to the next
   const step = (v: number) => Math.floor(v / 5),
@@ -342,7 +376,7 @@ function layOut(map: GameMap, x: number, y: number): readonly IslePiece[] | null
   let r = draw * fit.reduce((sum, p) => sum + p.weight, 0);
   const place = fit.find((p) => (r -= p.weight) < 0);
   if (!place) return null;
-  return place.pieces
+  const laid = place.pieces
     .filter((_, k) => roll(10 + k) < (place.pieces[k].odds ?? 1))
     .map((p) => ({
       id: p.id,
@@ -353,6 +387,7 @@ function layOut(map: GameMap, x: number, y: number): readonly IslePiece[] | null
       ...(p.flip && { flip: true }),
       ...(p.flat && { flat: true }),
     }));
+  return laid.flatMap((p, k) => [p, ...seated(p, (n) => roll(60 + k * 9 + n))]);
 }
 
 /** Whether tile (x, y) lies before a place, toward the camera, near enough for a tree on it to hide it. */
@@ -375,7 +410,8 @@ export function dryEdge(map: GameMap, x: number, y: number) {
   return false;
 }
 /** What belongs to the open desert, and what stands on that strip in its place. */
-const DESERTS = /cactus|acacia|agave|deadtree|dead_|snag/;
+const DESERTS =
+  /cactus|acacia|agave|^(?!land_swamp).*deadtree|^(?!land_(swamp|taiga|forest)).*(dead_|snag)/;
 const edged = (p: IslePiece): IslePiece =>
   DESERTS.test(p.id) ? { ...p, id: 'isle/dunegrass_tuft', scale: 0.8 } : p;
 
@@ -421,6 +457,75 @@ export function placeNear(map: GameMap, x: number, y: number) {
   return list[i] === 2;
 }
 
+/** What reaches over a second tile as well (worldRenderer.ts looks two tiles on for it: `HIDE_REACH`). */
+const TOWERS = /^land_swamp\/(hut|alder|cypress|deadtree)/;
+const BEHIND = [
+    [-1, 0],
+    [0, -1],
+    [-1, -1],
+  ] as const,
+  FURTHER = [
+    [-2, -1],
+    [-1, -2],
+    [-2, -2],
+  ] as const;
+/** How many tiles before a building or a track something stands that may have to give way to it. */
+export const HIDE_REACH = 2;
+
+/** Whether the pieces of place `p` that belong together have room round tile (x, y). */
+function hasRoom(map: GameMap, x: number, y: number, p: Place) {
+  const level = levelAt(map, x, y);
+  return p.pieces.slice(0, p.whole ?? 0).every((q) => {
+    const px = x + q.x,
+      py = y + q.y,
+      tx = Math.round(px),
+      ty = Math.round(py);
+    if (!bookAt(map, tx, ty) || levelAt(map, tx, ty) !== level) return false;
+    return (map.props.get(ty * map.w + tx) ?? []).every(
+      (o) =>
+        lonely(map, tx, ty, o) ||
+        Math.hypot(tx + o.ox - px, ty + o.oy - py) >= roomOf(q.id) + (isTree(o.kind) ? 0.16 : 0.08),
+    );
+  });
+}
+
+/** Whether a tree of the map's own stands so near (px, py) that the two would be one tangle. */
+function byTree(map: GameMap, px: number, py: number, apart: number, tall: boolean) {
+  const x = Math.round(px),
+    y = Math.round(py);
+  for (let dy = -1; dy <= 1; dy++)
+    for (let dx = -1; dx <= 1; dx++) {
+      if (!inside(map, x + dx, y + dy)) continue;
+      for (const p of map.props.get((y + dy) * map.w + x + dx) ?? [])
+        if (
+          (p.kind === 'deadtree' ? !tall : isTree(p.kind)) &&
+          Math.hypot(x + dx + p.ox - px, y + dy + p.oy - py) < apart
+        )
+          return true;
+    }
+  return false;
+}
+/** The marsh's own things keep clear of the trees of the map: the tall ones farther than the low. */
+const FLOATING = /^land_swamp\/(duckweed|frog)/,
+  /** what would stand before a step of rock behind it */
+  SCREENS = /^land_swamp\/(alder|cypress|deadtree|willow|nest|reeds|cattail_wide)/;
+const CROWN =
+  /^(props\/(oak|tree|beech|birch|maple|spruce|pine)|land_forest\/(oak|beech|birch|maple|hollow))/;
+const misplaced = (map: GameMap, id: string, px: number, py: number) =>
+  (CROWN.test(id) && beforeHut(map, px, py)) ||
+  // nothing of the next country grows in the pool under a hut
+  (!id.startsWith('land_swamp/') && inWell(map, px, py)) ||
+  (FLOATING.test(id) && !wetAt(map, px, py)) ||
+  (SCREENS.test(id) && rockBehind(map, Math.round(px), Math.round(py)));
+const tangled = (map: GameMap, id: string, px: number, py: number) =>
+  id.startsWith('land_swamp/') &&
+  byTree(
+    map,
+    px,
+    py,
+    /hut/.test(id) ? 0.6 : HIDES.test(id) || /stump|log_|roots/.test(id) ? 0.95 : 0.4,
+    HIDES.test(id),
+  );
 /** The grass a plough leaves round a field, with stalks of grain gone astray in it. */
 const BALK = 'land_under/uncut',
   /** what else comes up in it, now and then */
@@ -521,6 +626,50 @@ function cliffPlants(map: GameMap, x: number, y: number): IslePiece[] {
     }
   return out;
 }
+
+/** Sparse sedge where the marsh ends on sand by tile (x, y), smaller the farther out on it. */
+function strandAt(map: GameMap, x: number, y: number): IslePiece[] {
+  const out: IslePiece[] = [],
+    wx = x + map.originX,
+    wy = y + map.originY;
+  if (map.terrain[y * map.w + x] !== Terrain.Grass || !marshNear(map, x, y)) return out;
+  [
+    [1, 0],
+    [0, 1],
+    [-1, 0],
+    [0, -1],
+  ].forEach(([dx, dy], side) => {
+    if (!inside(map, x + dx, y + dy)) return;
+    if (map.terrain[(y + dy) * map.w + x + dx] !== Terrain.Sand) return;
+    const roll = (k: number) => hash2(wx * 5 + k, wy * 5 - k, map.seed + 3097 + side);
+    for (let k = 0; k < 4; k++) {
+      if (roll(k) < 0.3) continue;
+      const off = 0.1 + 0.38 * roll(4 + k),
+        along = (k - 1.5) * 0.25 + (roll(8 + k) - 0.5) * 0.18;
+      out.push({
+        id: STRAND[Math.floor(roll(12 + k) * STRAND.length)],
+        x: x + dx * off + (dx ? 0 : along),
+        y: y + dy * off + (dy ? 0 : along),
+        foam: false,
+        scale: (0.95 - 0.8 * (off - 0.1)) * (0.75 + 0.4 * roll(16 + k)),
+        ...(roll(20 + k) < 0.5 && { flip: true }),
+      });
+    }
+  });
+  return out;
+}
+/** Whether the marsh's ground may reach tile (x, y): some of it lies beside it. */
+function marshNear(map: GameMap, x: number, y: number) {
+  for (let dy = -1; dy <= 1; dy++)
+    for (let dx = -1; dx <= 1; dx++)
+      if (
+        inside(map, x + dx, y + dy) &&
+        climateAtIndex(map, (y + dy) * map.w + x + dx) === Biome.Swamp
+      )
+        return true;
+  return false;
+}
+const STRAND = ['sedge_small', 'sedge', 'sedge_small', 'cattail'].map((id) => `land_swamp/${id}`);
 
 /** What the drifts and places set on tile (x, y). */
 export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[] {
@@ -640,6 +789,7 @@ function setOn(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[
       const stone = stoneOf(map, x, y, p);
       if (stone) green.push({ ...stone, x: x + p.ox, y: y + p.oy, foam: false });
     }
+  green.push(...strandAt(map, x, y));
   const i = y * map.w + x,
     level = levelAt(map, x, y),
     out: IslePiece[] = green,
@@ -696,8 +846,19 @@ function setOn(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[
       if (place && !(reach && place.some((p) => crowded(Math.round(p.x), Math.round(p.y)))))
         near.push(...place);
     }
+  // what is built or laid on a tile just behind would be hidden by something tall here
+  const built = (list: readonly (readonly [number, number])[]) =>
+      list.some(([dx, dy]) => ctx.occupied(x + dx, y + dy)),
+    behind = built(BEHIND),
+    hides = (id: string) => (behind && HIDES.test(id)) || (TOWERS.test(id) && built(FURTHER));
   for (const p of near)
-    if (Math.round(p.x) === x && Math.round(p.y) === y)
+    if (
+      !hides(p.id) &&
+      !tangled(map, p.id, p.x, p.y) &&
+      !misplaced(map, p.id, p.x, p.y) &&
+      Math.round(p.x) === x &&
+      Math.round(p.y) === y
+    )
       if (free(p.x, p.y, Math.min(0.24, roomOf(p.id))) && clear(p.id, p.x, p.y, [])) out.push(p);
   const plan = book.plan?.(map.seed, x + map.originX, y + map.originY);
   if (plan?.length && !crowded(x, y)) {
@@ -766,6 +927,15 @@ function setOn(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[
       });
     }
   }
+  // what the marsh shows for a reed or a dead tree of the map's own has its shadow or its reflection
+  for (const p of props) {
+    const own = lonely(map, x, y, p) ? null : marshPicture(map, x, y, p);
+    if (own)
+      out.push({
+        ...{ id: own.key, x: x + p.ox, y: y + p.oy },
+        ...{ foam: false, shadow: true, scale: own.scale },
+      });
+  }
   for (const p of balkAt(map, x, y)) if (free(p.x, p.y, 0.02)) out.push(p);
   // a tile the map itself has something on takes the pieces of a place, and no drift
   const seen = (list: IslePiece[]) =>
@@ -776,7 +946,7 @@ function setOn(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[
     wx = x + map.originX,
     wy = y + map.originY,
     roll = (k: number) => hash2(wx * 7 + k, wy * 7 - k * 3, map.seed + 3041 + k),
-    taken = [...near, ...out, ...green];
+    taken = [...near, ...out];
   book.drifts.forEach((d, q) => {
     const own = map.seed + 3061 + q * 17,
       n =
@@ -804,13 +974,19 @@ function setOn(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[
       // they stand in clumps within the stretch, not each as far from the next
       if (surfaceNoise((px + map.originX) / 1.25, (py + map.originY) / 1.25, own + 3) < 0.46)
         continue;
+      if (hides(id) || tangled(map, id, px, py) || misplaced(map, id, px, py)) continue;
       if (!clear(id, px, py, taken) || !free(px, py, 0.08)) continue;
       // no bush before a hut or a fold
       if (book === PLAINS_PLACES && TALL.test(id) && hidesPlace(map, x, y)) continue;
       const [lo, hi] = d.size ?? [0.8, 1.15],
         piece: IslePiece = { id, x: px, y: py, foam: false, scale: lo + (hi - lo) * roll(at + 4) };
       if (!MADE.test(id) && !STONY.test(id) && roll(at + 5) < 0.5) piece.flip = true;
-      out.push(piece);
+      out.push(
+        piece,
+        ...seated(piece, (n) => roll(at + 300 + n)).filter(
+          (f) => Math.round(f.x) === x && Math.round(f.y) === y && free(f.x, f.y, 0.08),
+        ),
+      );
       taken.push(piece);
     }
   });
