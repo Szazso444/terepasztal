@@ -352,14 +352,9 @@ export class MesaWalls {
       wx = x + map.originX,
       wy = y + map.originY,
       bends = bendsOf(relief, w, map.h);
-    return insideOf(
-      ...([l, t[k], t[k + 1], t[k + w], t[k + w + 1], u, v, wx, wy] as const),
-      ...([
-        bends.tall(k, u, v) === 1 ? 0 : wornShare(relief, k, w, u, v, wx, wy),
-        bends,
-        k,
-      ] as const),
-    );
+    const worn = bends.tall(k, u, v) === 1 ? 0 : wornShare(relief, k, w, u, v, wx, wy);
+    // prettier-ignore
+    return insideOf(l, t[k], t[k + 1], t[k + w], t[k + w + 1], u, v, wx, wy, worn, bends, k);
   }
 
   private readonly field = new Float32Array((GRID + 1) ** 2);
@@ -427,14 +422,15 @@ export class MesaWalls {
       for (let b = 0; b < GRID; b++)
         for (let a = 0; a < GRID; a++) {
           const o = b * N + a,
-            // two triangles to a square: no doubt how a line runs through
-            c = [o, o + 1, o + N + 1, o + N].map((q) => field[q]);
-          if (Number.isNaN(c[0] + c[1] + c[2] + c[3])) continue;
-          if (
-            (c[0] > 0 ? 1 : 0) + (c[1] > 0 ? 1 : 0) + (c[2] > 0 ? 1 : 0) + (c[3] > 0 ? 1 : 0) in
-            EVEN
-          )
-            continue;
+            c0 = field[o],
+            c1 = field[o + 1],
+            c2 = field[o + N + 1],
+            c3 = field[o + N];
+          if (Number.isNaN(c0 + c1 + c2 + c3)) continue;
+          // all of it rock, or none
+          if (c0 > 0 === c1 > 0 && c1 > 0 === c2 > 0 && c2 > 0 === c3 > 0) continue;
+          // two triangles to a square: no doubt how a line runs through
+          const c = [c0, c1, c2, c3];
           for (const tri of TRIANGLES) {
             const ends: number[] = [],
               names: number[] = [];
@@ -1581,6 +1577,4 @@ const NOTHING: Stretch[] = [],
   TRIANGLES = [
     [0, 1, 2],
     [0, 2, 3],
-  ] as const,
-  /** all four corners inside, or none */
-  EVEN: Readonly<Record<number, true>> = { 0: true, 4: true };
+  ] as const;

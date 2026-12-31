@@ -149,7 +149,7 @@ function inBlock(x: number, y: number, { n, at, most }: Blocks, reach: number) {
         dx = x - at[o] - (i + p - ci) * cell,
         dy = y - at[o + 1] - (j + q - cj) * cell;
       // too far off to be one of the two, whatever its shape
-      const least = 0.7 * Math.hypot(dx, dy) - most;
+      const least = 0.7 * Math.sqrt(dx * dx + dy * dy) - most;
       if (least > 0 && least > block.d2) continue;
       let d = -99,
         side = 0;
@@ -188,8 +188,10 @@ export const CLIFF = {
 } as const;
 const PER = 2;
 let sheet: Float32Array | null = null;
-/** The sheet is drawn a tile at a time, when something first asks for that tile. */
-const drawn = new Uint8Array(TILES * TILES);
+/** The sheet is drawn a small square at a time, `PART` texels wide, when something first asks for it. */
+const PART = 4,
+  PARTS = SIDE / PART,
+  drawn = new Uint8Array(PARTS * PARTS);
 let hewn: Record<'rock' | 'faces', Blocks> | null = null;
 
 /** How far the smaller faces turn the wall, against `turn` of the buttresses. */
@@ -216,16 +218,16 @@ function hewnAt(out: Float32Array, k: number, x: number, y: number) {
   out[k + CLIFF.Cleft] = Math.max(cleft, crease);
 }
 
-function draw(out: Float32Array, tile: number) {
-  const i0 = (tile % TILES) * FINE,
-    j0 = Math.floor(tile / TILES) * FINE;
+function draw(out: Float32Array, part: number) {
+  const i0 = (part % PARTS) * PART,
+    j0 = Math.floor(part / PARTS) * PART;
   hewn ??= {
     rock: hew(FORM.count, FORM.least, FORM.most, 4071),
     faces: hew(34, 0.06, 0.5, 4075),
   };
-  drawn[tile] = 1;
-  for (let j = j0; j < j0 + FINE; j++)
-    for (let i = i0; i < i0 + FINE; i++) hewnAt(out, (j * SIDE + i) * PER, i / FINE, j / FINE);
+  drawn[part] = 1;
+  for (let j = j0; j < j0 + PART; j++)
+    for (let i = i0; i < i0 + PART; i++) hewnAt(out, (j * SIDE + i) * PER, i / FINE, j / FINE);
 }
 
 /** Reads channel `c` of the wall's shape at world point (wx, wy). */
@@ -242,8 +244,8 @@ export function cliffSheet(wx: number, wy: number, c: number) {
     i1 = (i + 1) & MASK,
     j1 = (j + 1) & MASK;
   need(at, i0, j0);
-  // the next texel may be the next tile's
-  if (i1 % FINE === 0 || j1 % FINE === 0) {
+  // the next texel may be the next square's
+  if (i1 % PART === 0 || j1 % PART === 0) {
     need(at, i1, j0);
     need(at, i0, j1);
     need(at, i1, j1);
@@ -256,8 +258,8 @@ export function cliffSheet(wx: number, wy: number, c: number) {
   );
 }
 function need(at: Float32Array, i: number, j: number) {
-  const tile = ((j / FINE) | 0) * TILES + ((i / FINE) | 0);
-  if (!drawn[tile]) draw(at, tile);
+  const part = ((j / PART) | 0) * PARTS + ((i / PART) | 0);
+  if (!drawn[part]) draw(at, part);
 }
 
 /** World px an even ramp has to stand over the ground before fallen stone lies there: its skirt frays. */
