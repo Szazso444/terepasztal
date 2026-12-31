@@ -120,5 +120,9 @@ const here = newSpot(),
 export function onSlipFace(wx: number, wy: number, way: number) {
   const [a, b] = alongWind(wx, wy);
   duneAt(GREAT, a + bendAt(wx, wy), b, desertAt(wx, wy, way, here).dunes, dune);
-  return dune.crest < 9 && dune.crest > -0.18 && dune.height > 0.12;
+  return (
+    (dune.crest < 9 && dune.crest > -0.18 && dune.height > 0.12) ||
+    // nor in what slides down from it
+    (dune.foot < 1.1 && dune.above > 0.2)
+  );
 }

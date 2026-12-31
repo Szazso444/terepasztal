@@ -1,20 +1,25 @@
 /**
- * Rock in the steps of the sand desert. Where a step runs through stone (`stoneAt`, slipface.ts) the
- * desert's painted sandstone (`land_desert/crag_*`, `ledge_mound`) stands in it: pieces of many sizes,
- * one over the other along the crest's line, their backs in the higher ground and their feet sunk in the
- * sand below, low where a run begins and ends and higher in its middle, with gaps where sand has run
- * down between. Rubble lies before them. Where the step turns away from the camera only a lit lip of
- * stone is seen, and a little shade on the ground beyond it.
+ * The edge of a step of the sand desert as it is seen. All of it hangs on the line of the crest, which is
+ * worked out by columns of the picture:
+ *
+ *  - The slide (`slide`): sand that has run down from the crest and out over the lower ground. It is long
+ *    where the crest is clean, a fan where it has given way, and close under it nearly nothing; its foot
+ *    wanders. A narrow shade under the crest stays everywhere, so the step can always be told.
+ *  - Rock (`body`): where a step runs through stone (`stoneAt`, slipface.ts) the desert's painted sandstone
+ *    stands in it, a few pieces of many sizes one over the other, the upper sand over their backs and
+ *    their feet in the sand below. A piece stands only where all of it finds room: none is ever cut.
+ *  - Where the step turns away from the camera, a lit lip and a little shade on the ground beyond it.
  *
  * They are laid into the plane of the picture before the chunk's pixels are painted, so a frame costs
- * nothing more. Everything is a function of the seed, the position and the levels a few tiles round.
+ * nothing more. Everything is a function of the seed, the world's position and the levels a few tiles
+ * round, and does not ask which chunk is painted.
  */
 import { hash2 } from '../../engine/rng';
 import type { LandscapeMap } from '../landscapeModel';
 import { surfaceNoise } from '../terrainMaterials';
-import { slipOf, type TerrainRelief } from '../terrainRelief';
+import { slipOf, surfaceAlongRay, type TerrainRelief } from '../terrainRelief';
 import type { StoneSheet } from './laid';
-import { stoneAt } from './slipface';
+import { faceTone, stoneAt } from './slipface';
 
 type RGB = readonly [number, number, number];
 const COLD: RGB = [0.76, 0.86, 1.06],
@@ -43,8 +48,12 @@ const PARTS = [
 ] as const;
 
 /** Points a tile the crest's line is worked out by, and columns of it to a world px. */
-const GRID = 12,
+const GRID = 8,
   FINE = 2;
+/** Columns a crest's line may be missing and still go on. */
+const GAP = 26;
+/** Columns to either side over which it is told how a crest looks. */
+const BROAD = 22;
 /** World px from one body of rock to the next, on the average: sand has run down between them. */
 const PITCH = 138;
 
@@ -59,6 +68,24 @@ interface Column {
   lo: number;
   /** how much stone there is */
   stone: number;
+  /** whether rock may stand there: nothing is built */
+  free: boolean;
+}
+/** A piece of rock that is laid: its frame, its foot, its size, how it leans, and the ground it stands on. */
+interface Piece {
+  id: string;
+  X: number;
+  Y: number;
+  size: number;
+  flip: boolean;
+  sunk: number;
+  lean: number;
+  d: number;
+  lo: number;
+  hi: number;
+  /** the crest over each world px of it from `from` on; none: it lies free on the ground */
+  back: readonly number[] | null;
+  from: number;
 }
 interface Picture {
   left: number;
@@ -74,8 +101,17 @@ export class SandWalls {
   any = false;
   sheet: StoneSheet | null = null;
   private px = new Float32Array(0);
-  /** per pixel: the depth of its rim, the heights of its foot and its rim */
+  /** per pixel: how deep the ground may lie that still shows it, and the heights it lies between */
   private at = new Float32Array(0);
+  /** the same of the sand that has slid */
+  private slid = new Float32Array(0);
+  private slidAt = new Float32Array(0);
+  /** the rocks laid last, from the back to the front */
+  pieces: readonly Piece[] = [];
+  /** the world's place of the picture's own: columns of it, and rows */
+  private shift = 0;
+  private down = 0;
+  private readonly fits = new Map<string, boolean>();
   /** the crests' lines by cell, as long as the land stays: column, then a `Column` by its order */
   private readonly lines = new Map<number, readonly (readonly [number, Column])[]>();
   private map!: LandscapeMap;
@@ -93,42 +129,85 @@ export class SandWalls {
     cold: boolean,
   ) {
     this.any = false;
-    if (!relief.sandy || !relief.tiles || !this.sheet) return;
-    if (this.relief !== relief || this.map !== map) this.lines.clear();
+    this.pieces = [];
+    if (!relief.sandy || !relief.tiles) return;
+    if (this.relief !== relief || this.map !== map) {
+      this.lines.clear();
+      this.fits.clear();
+    }
     this.map = map;
     this.relief = relief;
     this.cold = cold;
+    this.shift = (map.originX - map.originY) * 32;
+    this.down = map.originX + map.originY;
     const columns = new Map<number, Column[]>(),
       { w, h } = map;
-    for (let y = Math.max(1, area.y - 4); y < Math.min(h - 2, area.y + area.h + 4); y++)
-      for (let x = Math.max(1, area.x - 4); x < Math.min(w - 2, area.x + area.w + 4); x++) {
+    for (let y = Math.max(1, area.y - 5); y < Math.min(h - 2, area.y + area.h + 5); y++)
+      for (let x = Math.max(1, area.x - 5); x < Math.min(w - 2, area.x + area.w + 5); x++) {
         const k = y * w + x;
-        if (!(free(k) && free(k + 1) && free(k + w) && free(k + w + 1))) continue;
         let own = this.lines.get(k);
         if (!own) this.lines.set(k, (own = this.trace(x, y)));
+        if (!own.length) continue;
+        const open = free(k) && free(k + 1) && free(k + w) && free(k + w + 1);
         for (const [c, column] of own) {
+          column.free = open;
           const list = columns.get(c);
           if (list) list.push(column);
           else columns.set(c, [column]);
         }
       }
     if (!columns.size) return;
-    this.data = this.sheet.data;
     this.any = true;
     const size = pic.width * pic.height;
     if (this.px.length < size * 4) {
       this.px = new Float32Array(size * 4);
       this.at = new Float32Array(size * 3);
+      this.slid = new Float32Array(size * 4);
+      this.slidAt = new Float32Array(size * 3);
     } else {
       this.px.fill(0, 0, size * 4);
       this.at.fill(0, 0, size * 3);
+      this.slid.fill(0, 0, size * 4);
+      this.slidAt.fill(0, 0, size * 3);
     }
-    const runs = this.runs(columns);
-    const back = (r: { list: readonly Column[] }) => r.list[r.list.length >> 1].d;
+    const back = (r: { list: readonly Column[] }) => r.list[r.list.length >> 1].d,
+      runs = this.runs(columns, true),
+      lines = this.runs(columns, false);
+    // the further ones first: what is nearer lies over them
+    lines.sort((a, b) => back(a) - back(b) || a.first - b.first);
+    for (const { first, list } of lines) {
+      // (how a crest looks is told by a stretch of it, and not by one column)
+      let sum = 0,
+        turn = 0,
+        n0 = 0,
+        n1 = 0;
+      for (let n = 0; n < list.length; n++) {
+        for (; n1 < list.length && n1 <= n + BROAD; n1++) {
+          sum += list[n1].front;
+          turn += list[n1].side;
+        }
+        for (; n0 < n - BROAD; n0++) {
+          sum -= list[n0].front;
+          turn -= list[n0].side;
+        }
+        const end = Math.min(n, list.length - 1 - n) + 0.5;
+        // it runs no further than the next crest below
+        let room = Infinity;
+        for (const o of columns.get(first + n) ?? [])
+          if (o.Y > list[n].Y + 1) room = Math.min(room, o.Y - list[n].Y);
+        this.slide(first + n, list[n], sum / (n1 - n0), turn / (n1 - n0), end / FINE, room, pic);
+      }
+    }
     runs.sort((a, b) => back(a) - back(b) || a.first - b.first);
     // (a scrap of a line is where two of them meet)
     for (const r of runs) if (r.list.length > 16) this.lip(r.first, r.list, pic);
-    for (const r of runs) this.wall(r.first, r.list, pic);
+    if (!this.sheet) return;
+    this.data = this.sheet.data;
+    const pieces: Piece[] = [];
+    for (const r of runs) this.wall(r.first, r.list, pieces);
+    pieces.sort((a, b) => a.d - b.d || a.X - b.X || a.size - b.size);
+    this.pieces = pieces;
+    for (const p of pieces) this.lay(p, pic);
   }
 
   private readonly field = new Float32Array((GRID + 1) ** 2);
@@ -143,18 +222,22 @@ export class SandWalls {
       low = Math.min(...four),
       high = Math.max(...four),
       out: [number, Column][] = [];
-    if (low === high) return out;
+    // the crest swings, and may run through a cell that is all of one level
+    if (low === high && !relief.uneven?.[k]) return out;
+    let from = low,
+      to = high;
+    for (let b = -1; b < 3; b++)
+      for (let a = -1; a < 3; a++) {
+        const v = t[Math.max(0, Math.min(h - 1, j + b)) * w + Math.max(0, Math.min(w - 1, i + a))];
+        from = Math.min(from, v);
+        to = Math.max(to, v);
+      }
     const { sandy } = relief;
-    if (!(sandy![k] && sandy![k + 1] && sandy![k + w] && sandy![k + w + 1])) return out;
-    if (stoneAt(i + 0.5 + map.originX, j + 0.5 + map.originY, 2) <= 0.02) {
-      const ends = [0, 1, 2, 3].map((q) =>
-        stoneAt(i + (q & 1) + map.originX, j + (q >> 1) + map.originY, 2),
-      );
-      if (Math.max(...ends) <= 0) return out;
-    }
+    if (!(sandy![k] || sandy![k + 1] || sandy![k + w] || sandy![k + w + 1])) return out;
+    const all = sandy![k] && sandy![k + 1] && sandy![k + w] && sandy![k + w + 1];
     const { step } = relief.style,
       N = GRID + 1;
-    for (let l = low + 1; l <= high; l++) {
+    for (let l = from + 1; l <= to; l++) {
       // tiles inside the crest of level `l`, below 0 outside
       for (let b = 0; b < N; b++)
         for (let a = 0; a < N; a++) {
@@ -194,12 +277,13 @@ export class SandWalls {
               g = Math.hypot(gx, gy) || 1,
               nx = -gx / g,
               ny = -gy / g,
-              stone = stoneAt(
-                (ends[0] + ends[2]) / 2 + map.originX,
-                (ends[1] + ends[3]) / 2 + map.originY,
-                l,
-              );
-            if (stone <= 0) continue;
+              stone = all
+                ? stoneAt(
+                    (ends[0] + ends[2]) / 2 + map.originX,
+                    (ends[1] + ends[3]) / 2 + map.originY,
+                    l,
+                  )
+                : 0;
             let [X0, D0, X1, D1] = [
               (ends[0] - ends[1]) * 32 * FINE,
               ends[0] + ends[1],
@@ -213,7 +297,7 @@ export class SandWalls {
                 n,
                 {
                   ...{ Y: d * 16 - l * step, d, front: nx + ny, side: ny - nx },
-                  ...{ hi: l * step, lo: (l - 1) * step, stone },
+                  ...{ hi: l * step, lo: (l - 1) * step, stone, free: true },
                 },
               ]);
             }
@@ -224,7 +308,7 @@ export class SandWalls {
   }
 
   /** The columns that hang together, from left to right. */
-  private runs(columns: ReadonlyMap<number, Column[]>) {
+  private runs(columns: ReadonlyMap<number, Column[]>, turns: boolean) {
     const open: { first: number; list: Column[] }[] = [];
     for (const c of [...columns.keys()].sort((a, b) => a - b))
       for (const own of columns.get(c)!) {
@@ -233,126 +317,285 @@ export class SandWalls {
           return (
             first + list.length === c &&
             last.hi === own.hi &&
-            Math.abs(last.Y - own.Y) < 2.5 &&
+            Math.abs(last.Y - own.Y) < 4 &&
             // where the line turns back at a corner another begins
-            last.front > 0 === own.front > 0
+            (!turns || last.front > 0 === own.front > 0)
           );
         });
         if (run) run.list.push(own);
         else open.push({ first: c, list: [own] });
       }
+    // where the line slips through between two cells the runs are one
+    for (let k = 0; k < open.length; k++) {
+      const own = open[k];
+      for (;;) {
+        const last = own.list[own.list.length - 1],
+          next = own.first + own.list.length,
+          far = (o: (typeof open)[number]) => o.first - next,
+          on = open.findIndex(
+            (o) =>
+              o !== own &&
+              far(o) >= 0 &&
+              far(o) <= GAP &&
+              o.list[0].hi === last.hi &&
+              Math.abs(o.list[0].Y - last.Y) < 5 + far(o) * 0.5 &&
+              last.front > 0 === o.list[0].front > 0,
+          );
+        if (on < 0) break;
+        const other = open[on],
+          to = other.list[0],
+          many = far(other);
+        for (let n = 1; n <= many; n++) {
+          const t = n / (many + 1);
+          own.list.push({
+            ...last,
+            Y: last.Y + (to.Y - last.Y) * t,
+            d: last.d + (to.d - last.d) * t,
+            free: last.free && to.free,
+          });
+        }
+        own.list.push(...other.list);
+        open.splice(on, 1);
+        if (on < k) k--;
+      }
+    }
     return open;
   }
 
-  /** The wall along the run `list`: its bodies are set out by the world's columns, so they stay whatever part is painted. */
-  private wall(first: number, list: readonly Column[], pic: Picture) {
-    const from = first / FINE,
-      to = (first + list.length) / FINE,
+  /**
+   * The sand that has slid from the crest in column `c` of the picture: how far, how thick and how dark is
+   * read along the crest, so that no stretch of it is like the next. `end` world px from there the line
+   * ends, and the slide has run out; `looks` and `side` are how far it faces the camera and the sun there.
+   */
+  private slide(
+    c: number,
+    own: Column,
+    looks: number,
+    side: number,
+    end: number,
+    room: number,
+    pic: Picture,
+  ) {
+    const X = (c + 0.5) / FINE,
+      i = Math.floor((X - pic.left) * pic.scale),
+      front = unit((looks - 0.02) / 0.4);
+    if (i < 0 || i >= pic.width || front <= 0) return;
+    const part = (pic.scale / FINE) * front * unit(end / 5),
+      out = unit(end / 26),
+      along = X + this.shift,
+      d = own.d + this.down,
+      rise = own.hi - own.lo,
+      // long bows of clean crest and of slumped sand, and the lobes a fan ends in
+      bow = unit((surfaceNoise(along / 47 + own.hi, d * 0.06, 5461) - 0.28) / 0.4),
+      lobe = surfaceNoise(along / 12.5, d * 0.05 + own.hi, 5463),
+      fine = surfaceNoise(along / 4.6, d * 0.08 + own.hi, 5465),
+      far = (rise + 5 + 40 * bow * (0.3 + 1.4 * lobe) + 6 * fine) * (0.35 + 0.65 * out),
+      reach = Math.min(far, room + 1),
+      // sand that has given way lies loose and light, a clean slip is deep in shade
+      steep = unit((surfaceNoise(along / 38 - 7, d * 0.06 + own.hi, 5467) - 0.32) / 0.3),
+      away = 0.45 + 0.55 * unit(0.5 - side * 0.5),
+      thick = (0.56 + 0.42 * steep) * (0.7 + 0.3 * away) * (1 - 0.3 * own.stone) * out,
+      // no two slides come down one way
+      lean = 1.5 * (surfaceNoise(along / 26 + 3, d * 0.06, 5473) - 0.5),
+      y0 = own.Y - 0.5 / pic.scale,
+      j1 = Math.min(pic.height, Math.ceil((own.Y + reach - pic.top) * pic.scale));
+    for (let j = Math.max(0, Math.floor((y0 - pic.top) * pic.scale)); j < j1; j++) {
+      const y = pic.top + (j + 0.5) / pic.scale - own.Y,
+        q = Math.max(0, y) / reach,
+        // the crest is as sharp as a pixel lets it be, and no stair
+        edge = Math.min(1, Math.max(0, y * pic.scale + 0.5)),
+        // it has come down a little aslant, in streaks that end one after the other
+        streak = surfaceNoise((along - y * lean) / 3.3, d * 0.1 + y / 17 + own.hi, 5469),
+        broad = surfaceNoise((along - y * lean) / 10, d * 0.1 + y / 34, 5471),
+        g = q * (0.72 + 0.4 * streak + 0.34 * broad),
+        left = 1 - unit((g - 0.28) / 0.72),
+        // the shade right under the crest is there whatever lies below it
+        contact = 0.72 * (1 - unit((y - 1) / 7));
+      faceTone(Math.min(1, 0.06 + g * 1.05 + 0.24 * (1 - steep)), away, this.cold ? 1 : 0, tone);
+      const light = (streak - 0.5) * 12 * left + (broad - 0.5) * 12 * left;
+      for (let n = 0; n < 3; n++) tone[n] += light;
+      lay(
+        ...([this.slid, this.slidAt, j * pic.width + i, tone] as const),
+        ...([
+          Math.min(1, part * edge * Math.max(thick * left, contact)),
+          own.d + reach / 16 + 0.6,
+        ] as const),
+        ...([own.lo, own.hi] as const),
+      );
+    }
+  }
+  /** Lays the slid sand at pixel `p` over `color`; the rest as for `over`. */
+  slideOver(p: number, depth: number, z: number, color: number[], share: number) {
+    const a = this.slid[p * 4 + 3] * share;
+    if (a <= 0) return;
+    const { slid, slidAt } = this;
+    // on the slope and on the ground before it, and nowhere else
+    if (z < slidAt[p * 3 + 1] - 1 || z > slidAt[p * 3 + 2] + 0.5 || depth > slidAt[p * 3]) return;
+    for (let c = 0; c < 3; c++) color[c] = color[c] * (1 - a) + slid[p * 4 + c] * share;
+  }
+
+  /** The rocks along the run `list`: they are set out by the world's columns, so they stay whatever part is painted. */
+  private wall(first: number, list: readonly Column[], out: Piece[]) {
+    const from = first / FINE + this.shift,
+      to = (first + list.length) / FINE + this.shift,
       at = (X: number): Column | undefined => list[Math.floor(X * FINE - first)];
     for (let n = Math.floor(from / PITCH) - 1; n * PITCH < to + PITCH; n++) {
       const roll = (q: number) => this.roll(n, q, list[0]),
-        middle = PITCH * (n + 0.5 + 0.45 * (roll(0) - 0.5)),
+        middle = PITCH * (n + 0.5 + 0.45 * (roll(0) - 0.5)) - this.shift,
         way = roll(1) < 0.5 ? 1 : -1,
         // one in some is a landmark that stands over the rim
         tall = roll(2) < 0.09,
-        whole = 0.86 + 0.3 * roll(3),
-        parts: (() => void)[] = [];
+        whole = 0.86 + 0.3 * roll(3);
       PARTS.forEach(([off, part, buried], q) => {
         const X = middle + way * off * whole,
           c = at(X);
-        if (!c || c.front < 0.12 || c.stone < 0.25 || (q > 2 && roll(4 + q) < 0.25)) return;
+        if (!c || c.stone < 0.25 || (q > 2 && roll(4 + q) < 0.25)) return;
         const names = PIECES[c.side > 0.4 ? 'lit' : c.side < -0.4 ? 'shaded' : 'front'],
           from = part < 0.4 ? SMALL : names,
-          id = from[Math.floor(roll(8 + q) * from.length)],
-          f = this.sheet!.frames[id];
-        if (!f) return;
-        const size = ((52 * part * whole * this.sheet!.resolution) / f.w) * (tall && !q ? 1.2 : 1),
-          high = (f.h / this.sheet!.resolution) * size;
-        parts.unshift(() =>
-          this.lay(
-            f,
-            ...([X, c.Y + high * (tall && !q ? 0.66 : 0.86 - buried), size] as const),
-            ...([
-              roll(12 + q) < 0.5 && !id.includes('run_'),
-              0.1 + 0.1 * roll(17 + q),
-              c,
-              pic,
-            ] as const),
-            tall && !q ? undefined : at,
-          ),
+          id = from[Math.floor(roll(8 + q) * from.length)];
+        this.stand(
+          ...([id, X, 52 * part * whole * (tall && !q ? 1.2 : 1)] as const),
+          ...([
+            tall && !q ? 0.66 : 0.86 - buried,
+            roll(12 + q) < 0.5 && !id.includes('run_'),
+          ] as const),
+          ...([0.1 + 0.1 * roll(17 + q), at, tall && !q, out] as const),
         );
       });
-      // the largest last, before the others
-      for (const draw of parts) draw();
-      for (let q = 0; q < 6; q++) this.rubble(n, q, middle + (roll(23 + q) - 0.5) * 110, at, pic);
+      for (let q = 0; q < 7; q++) this.rubble(n, q, middle + (roll(23 + q) - 0.5) * 122, at, out);
     }
   }
   private roll(n: number, q: number, { hi }: Column) {
     return hash2(n * 41 + q, Math.round(hi) + q * 3, this.map.seed + 5601 + q);
+  }
+  /**
+   * Stands piece `id`, `wide` world px across, in the crest at `X`, or as near and as large as all of it finds
+   * room: the crest runs on over its whole width, and no ground stands before it.
+   */
+  private stand(
+    id: string,
+    X: number,
+    wide: number,
+    under: number,
+    flip: boolean,
+    sunk: number,
+    at: (X: number) => Column | undefined,
+    tall: boolean,
+    out: Piece[],
+  ) {
+    const f = this.sheet!.frames[id];
+    if (!f) return;
+    for (const size of [1, 0.78, 0.6])
+      for (const step of [0, 0.2, -0.2, 0.4, -0.4]) {
+        const w = wide * size,
+          x = X + step * w,
+          c = at(x);
+        if (!c || !c.free || c.front < 0.1 || c.stone < 0.15) continue;
+        const from = Math.floor(x - w / 2) - 1,
+          back: number[] = [];
+        let whole = true;
+        for (let n = 0; n <= Math.ceil(w) + 2 && whole; n++) {
+          const own = at(from + n + 0.5);
+          whole = !!own && own.free && own.front > 0.03;
+          if (own) back.push(own.Y);
+        }
+        if (!whole) continue;
+        const high = (f.h * w) / f.w,
+          l = at(x - w * 0.32)!,
+          m = at(x + w * 0.32)!,
+          lean = Math.max(-0.5, Math.min(0.5, ((m.Y - l.Y) / (w * 0.64)) * 0.4)),
+          p: Piece = {
+            ...{ id, X: x, Y: c.Y + high * under, size: (w * this.sheet!.resolution) / f.w },
+            ...{ flip, sunk, lean, d: c.d + 0.3, lo: c.lo, hi: c.hi },
+            ...{ back: tall ? null : back, from },
+          };
+        if (!this.seen(p, w, high)) continue;
+        out.push(p);
+        return;
+      }
   }
   private rubble(
     n: number,
     q: number,
     X: number,
     at: (X: number) => Column | undefined,
-    pic: Picture,
+    out: Piece[],
   ) {
     const c = at(X);
-    if (!c || c.front < 0.2 || c.stone < 0.3) return;
+    if (!c || !c.free || c.front < 0.2 || c.stone < 0.3) return;
     const roll = (k: number) => this.roll(n, 30 + q * 5 + k, c),
-      f = this.sheet!.frames[RUBBLE[Math.floor(roll(1) * RUBBLE.length)]];
+      id = RUBBLE[Math.floor(roll(1) * RUBBLE.length)],
+      f = this.sheet!.frames[id];
     if (!f || roll(0) < 0.3) return;
-    const down = 7 + 9 * roll(2);
-    this.lay(
-      f,
-      ...([X, c.Y + c.hi - c.lo + 5 + down, 0.36 + 0.34 * roll(3), roll(4) < 0.5, 0.12] as const),
-      { ...c, d: c.d + down / 16, hi: c.lo },
-      pic,
-    );
+    const down = 7 + 9 * roll(2),
+      size = 0.36 + 0.34 * roll(3),
+      w = (f.w / this.sheet!.resolution) * size,
+      p: Piece = {
+        ...{ id, X, Y: c.Y + c.hi - c.lo + 5 + down, size, flip: roll(4) < 0.5, sunk: 0.12 },
+        ...{ lean: 0, d: c.d + down / 16 + 0.3, lo: c.lo, hi: c.lo, back: null, from: 0 },
+      };
+    if (this.seen(p, w, (f.h * w) / f.w)) out.push(p);
   }
-  /** Lays frame `f` with its foot at (X, Y), `sunk` of it in the sand, its shade to the right. */
-  private lay(
-    f: StoneSheet['frames'][string],
-    X: number,
-    Y: number,
-    size: number,
-    flip: boolean,
-    sunk: number,
-    c: Column,
-    pic: Picture,
-    /** the crest over it: the piece follows it, and the upper sand lies over its back edge */
-    rim?: (X: number) => Column | undefined,
-  ) {
-    const s = this.sheet!.resolution / size,
+  /** Whether nothing stands before piece `p`, `w` by `h` world px, and it stands on its own ground. */
+  private seen(p: Piece, w: number, h: number) {
+    const key = `${Math.round(p.X * 4)} ${Math.round(p.Y * 4)} ${Math.round(w * 4)}`;
+    let known = this.fits.get(key);
+    if (known !== undefined) return known;
+    known = true;
+    const { map, relief } = this;
+    for (let q = 0; q < 15 && known; q++) {
+      const X = p.X + ((q % 5) / 4 - 0.5) * w,
+        Y = p.Y - h * p.sunk * 0.5 - (Math.floor(q / 5) / 2) * h * (1 - p.sunk),
+        bx = X / 64 + Y / 32,
+        by = Y / 32 - X / 64,
+        z = surfaceAlongRay(map, relief!, bx, by, 4),
+        depth = bx + by + z / 16;
+      // its foot is on the lower ground, and what is seen about it lies behind it
+      if (z > p.lo + 1.5 && depth > p.d + 0.45) known = false;
+      if (q < 5 && Math.abs(z - p.lo) > 3 && p.back === null && p.hi === p.lo) known = false;
+      if (z < p.lo - 2) known = false;
+    }
+    this.fits.set(key, known);
+    return known;
+  }
+  /** Lays piece `p` with its foot in the sand, and the shade it throws from there to the right. */
+  private lay(p: Piece, pic: Picture) {
+    const f = this.sheet!.frames[p.id],
+      { X, Y, size, lean, back, from } = p,
+      s = this.sheet!.resolution / size,
       wide = f.w / s,
       high = f.h / s,
       x0 = X - wide / 2,
-      y0 = Y - high * (1 - sunk),
+      y0 = Y - high * (1 - p.sunk),
       r = (0.5 * s) / pic.scale,
-      depth = c.d + 0.3;
-    // the shade it throws on the sand, flat and away from the sun
-    const [a, b] = [wide * 0.5, high * 0.17];
+      // the line the sand lies up to at its foot
+      foot = (at: number) =>
+        Y + lean * (at - X) - 4.4 * surfaceNoise((at + this.shift) / 7, p.lo + size, 5607) - 0.5;
+    // one shade: it begins under the foot and thins out to the lee
+    const a = wide * 0.56,
+      b = Math.max(1.6, high * 0.15);
     for (
-      let j = Math.max(0, Math.floor((Y - b * 2 - pic.top) * pic.scale));
-      j < Math.min(pic.height, (Y + b * 1.6 - pic.top) * pic.scale);
-      j++
-    )
+      let i = Math.max(0, Math.floor((X - a - pic.left) * pic.scale));
+      i < Math.min(pic.width, (X + a * 1.7 - pic.left) * pic.scale);
+      i++
+    ) {
+      const at = pic.left + (i + 0.5) / pic.scale,
+        u = (at - X - a * 0.3) / (a * 1.3),
+        line = foot(Math.min(at, X + wide * 0.4)) - 1.2;
+      if (u * u >= 1) continue;
+      const deep = b * Math.sqrt(1 - u * u);
       for (
-        let i = Math.max(0, Math.floor((X - a - pic.left) * pic.scale));
-        i < Math.min(pic.width, (X + a * 1.9 - pic.left) * pic.scale);
-        i++
+        let j = Math.max(0, Math.floor((line - deep - pic.top) * pic.scale));
+        j < Math.min(pic.height, (line + deep - pic.top) * pic.scale);
+        j++
       ) {
-        const u = (pic.left + (i + 0.5) / pic.scale - X - a * 0.42) / (a * 1.3),
-          v = (pic.top + (j + 0.5) / pic.scale - Y + b * 0.5) / b,
+        const v = (pic.top + (j + 0.5) / pic.scale - line) / b,
           far = Math.hypot(u, v);
         if (far < 1)
-          this.put(j * pic.width + i, SHADE, 0.36 * unit((1 - far) / 0.6), depth, c.lo, c.hi);
+          this.put(j * pic.width + i, SHADE, 0.42 * unit((1 - far) / 0.75), p.d + 0.5, p.lo, p.hi);
       }
-    // how the rim falls along it
-    const l = rim?.(X - wide * 0.32),
-      m = rim?.(X + wide * 0.32),
-      lean = l && m ? Math.max(-0.5, Math.min(0.5, ((m.Y - l.Y) / (wide * 0.64)) * 0.4)) : 0,
-      reach = Math.abs(lean) * wide * 0.5;
+    }
+    const reach = Math.abs(lean) * wide * 0.5;
     for (
       let j = Math.max(0, Math.floor((y0 - reach - pic.top) * pic.scale));
       j < Math.min(pic.height, (Y + 2 + reach - pic.top) * pic.scale);
@@ -365,25 +608,23 @@ export class SandWalls {
       ) {
         const at = pic.left + (i + 0.5) / pic.scale,
           across = (at - x0) * s,
-          bent = lean * (at - X),
-          v = (pic.top + (j + 0.5) / pic.scale - y0 - bent) * s;
-        this.read(f, f.x + (flip ? f.w - across : across), r, v, r);
+          v = (pic.top + (j + 0.5) / pic.scale - y0 - lean * (at - X)) * s;
+        this.read(f, f.x + (p.flip ? f.w - across : across), r, v, r);
         if (got[3] <= 0.02) continue;
-        // the sand lies up its foot in a line that swings
-        const y = pic.top + (j + 0.5) / pic.scale,
-          sand = Y + bent - 5 * surfaceNoise(at / 7, c.d + size, 5607) - 0.5,
-          over = rim?.(at),
-          // and over its back in another
-          // (past the end of the rim there is only the upper ground)
-          back = over
-            ? over.Y - 3.4 * surfaceNoise(at / 5 + 7, c.d, 5609) + 0.6
-            : rim
-              ? Infinity
-              : -Infinity,
-          a = got[3] * unit((sand - y) / 1.6 + 0.5) * unit((y - back) / 1.4 + 0.5);
+        const y = pic.top + (j + 0.5) / pic.scale;
+        // the sand lies up its foot, and over its back
+        let a = got[3] * unit((foot(at) - y) / 1.6 + 0.5);
+        if (back) {
+          const rim =
+            back[Math.max(0, Math.min(back.length - 1, Math.floor(at - from)))] +
+            0.6 -
+            3.4 * surfaceNoise((at + this.shift) / 5 + 7, p.lo, 5609);
+          a *= unit((y - rim) / 1.4 + 0.5);
+        }
         if (a <= 0) continue;
         for (let n = 0; n < 3; n++) tone[n] = (got[n] / got[3]) * (this.cold ? COLD[n] : 1);
-        this.put(j * pic.width + i, tone, a, depth, c.lo, c.hi + high * 0.4);
+        // it was looked at whether it is seen (`seen`): nothing cuts it here
+        this.put(j * pic.width + i, tone, a, a > 0.3 ? 1e6 : p.d + 0.5, a > 0.3 ? -9 : p.lo, 1e6);
       }
   }
   /** The mean of a piece about (u, v), `du` and `dv` texels to every side, into `got`: colour times cover, and cover. */
@@ -404,16 +645,7 @@ export class SandWalls {
     if (n) for (let c = 0; c < 4; c++) got[c] /= n;
   }
   private put(p: number, color: readonly number[], a: number, d: number, lo: number, hi: number) {
-    if (a <= 0) return;
-    const { px, at } = this,
-      o = p * 4;
-    for (let c = 0; c < 3; c++) px[o + c] = px[o + c] * (1 - a) + color[c] * a;
-    px[o + 3] = px[o + 3] * (1 - a) + a;
-    if (a > 0.3 || !at[p * 3]) {
-      at[p * 3] = Math.max(at[p * 3], d);
-      at[p * 3 + 1] = lo;
-      at[p * 3 + 2] = hi;
-    }
+    lay(this.px, this.at, p, color, a, d, lo, hi);
   }
   /** The lit lip of a step that turns away, and the shade it throws on the lower ground beyond. */
   private lip(first: number, list: readonly Column[], pic: Picture) {
@@ -423,8 +655,11 @@ export class SandWalls {
         i = Math.floor((X - pic.left) * pic.scale),
         away = unit((0.1 - c.front) / 0.4);
       if (i < 0 || i >= pic.width || away <= 0) continue;
-      const worn = unit((surfaceNoise(X / 6 + 9, c.d * 0.8 + c.hi, 5615) - 0.42) / 0.2),
-        part = (pic.scale / FINE) * unit(c.stone * 1.6) * away,
+      const worn = unit(
+          (surfaceNoise((X + this.shift) / 60 + 9, (c.d + this.down) * 0.12 + c.hi, 5615) - 0.36) /
+            0.3,
+        ),
+        part = (pic.scale / FINE) * away,
         band = (from: number, to: number, k: RGB, a: number, end = a) => {
           const v0 = (c.Y + from - pic.top) * pic.scale,
             v1 = (c.Y + to - pic.top) * pic.scale;
@@ -446,16 +681,36 @@ export class SandWalls {
   }
 
   /**
-   * Lays the wall at pixel `p` over `color`, unless the ground there, at map depth `depth` (x + y) and
-   * height `z`, lies nearer the camera than the wall's foot.
+   * Lays the rock and the lips at pixel `p` over `color`, unless the ground there, at map depth `depth`
+   * (x + y) and height `z`, lies nearer the camera.
    */
   over(p: number, depth: number, z: number, color: number[], share: number) {
     const a = this.px[p * 4 + 3];
     if (a <= 0) return;
-    const { at, px } = this,
-      [d, lo, hi] = [at[p * 3], at[p * 3 + 1], at[p * 3 + 2]];
-    if (z < lo - 2 || z > hi + 2 || depth > d + (z < lo + 6 ? 1.6 : 0.6)) return;
+    const { at, px } = this;
+    if (z < at[p * 3 + 1] - 2 || z > at[p * 3 + 2] + 2 || depth > at[p * 3]) return;
     for (let c = 0; c < 3; c++) color[c] = color[c] * (1 - a * share) + px[p * 4 + c] * share;
+  }
+}
+/** Lays `color` over pixel `p` of `px`; what covers most says between which heights and how near it is seen. */
+function lay(
+  px: Float32Array,
+  at: Float32Array,
+  p: number,
+  color: readonly number[],
+  a: number,
+  d: number,
+  lo: number,
+  hi: number,
+) {
+  if (a <= 0) return;
+  const o = p * 4;
+  for (let c = 0; c < 3; c++) px[o + c] = px[o + c] * (1 - a) + color[c] * a;
+  px[o + 3] = px[o + 3] * (1 - a) + a;
+  if (a > 0.3 || !at[p * 3]) {
+    at[p * 3] = Math.max(at[p * 3], d);
+    at[p * 3 + 1] = lo;
+    at[p * 3 + 2] = hi;
   }
 }
 const got = [0, 0, 0, 0],

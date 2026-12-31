@@ -61,36 +61,14 @@ describe('a slip face', () => {
     for (let k = 1; k < at.length; k++) expect(Math.abs(at[k] - at[k - 1])).toBeLessThan(0.09);
   });
 
-  for (const cold of [0, 1])
-    it(`is dark under its crest on both sides the camera sees${cold ? ', in winter too' : ''}`, () => {
-      const { relief } = desert(FORMS.plateau),
-        ground = [226, 186, 126],
-        luma = (c: number[]) => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
-      for (const axis of [0, 1]) {
-        let least = 999;
-        // somewhere along the side: a stretch of it may be a ramp (below)
-        for (let n = 0; n < 9 * 90; n++) {
-          const d = 26.6 + (n % 90) * 0.02,
-            along = 15.3 + Math.floor(n / 90) * 1.1,
-            [x, y] = axis ? [along, d] : [d, along],
-            slip = slipOf(relief, 40, 40, x, y),
-            color = ground.slice();
-          if (slip) lightSlip(color, slip, 1, x, y, 0.02, 0, cold);
-          for (const c of color) expect(c >= 0 && c <= 270).toBe(true);
-          least = Math.min(least, luma(color));
-        }
-        expect(luma(ground) - least).toBeGreaterThan(18);
-      }
-    });
-
-  it('tells every step by its tone, a ramp and the rear of a hill too', () => {
+  it('tells the rear of a hill by its tone (its front is in sandWalls.test.ts)', () => {
     const { map, relief } = desert(FORMS.plateau),
       ground = [226, 186, 126],
       luma = (c: number[]) => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
     let least = 999;
     for (const seed of [5, 71, 9]) {
       map.seed = seed;
-      for (const at of [12, 27])
+      for (const at of [12])
         for (const axis of [0, 1])
           for (let along = 14; along < 26; along += 0.5) {
             let low = 999,

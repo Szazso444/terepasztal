@@ -112,7 +112,7 @@ function swing(wx: number, wy: number) {
 const STONE = 0.26;
 /** Where the desert's own rock is near: it lasts for some tiles. */
 const rockNear = (wx: number, wy: number) =>
-  surfaceNoise(wx / 5.2 + 2.6, wy / 5.2 - 7.4, 5441) * 0.8 +
+  surfaceNoise(wx / 5.2 + 30.03, wy / 5.2 - 24.07, 5441) * 0.8 +
   surfaceNoise(wx / 1.6, wy / 1.6, 5447) * 0.2;
 /** One bed of the rock is harder than the next, so of two steps close by one is stone and one sand. */
 const firmAt = (near: number, level: number) => unit((near - (level & 1 ? 0.57 : 0.5)) / 0.06);
@@ -611,14 +611,16 @@ function lightSide(
       ? 0.72
       : 0.34 + 0.84 * unit((surfaceNoise(f.cx / 1.5 + 5, f.cy / 1.5, 5453) - 0.3) / 0.4);
   // (the slope itself is short, as every tile's middle lies level; the sand that has slid runs on)
-  f.wide = s.mound ? wide * 1.6 : wide * 0.7 + 0.12 + 1.1 * long;
+  f.wide = s.mound ? wide * 1.6 : wide * 0.7 + 0.12 + 0.8 * long;
   f.tx = -ny;
   f.ty = nx;
   f.away = s.mound ? 1 : 0.3 + 0.7 * unit(0.5 - toSun * 0.62);
   // of a face behind a hill only the ground beyond it is seen, in a little shade
   const behind = unit((nx + ny - 0.35) / 0.5);
+  // (what looks to the camera has its slide from sandWalls.ts, which knows how far the sand has run)
   f.share =
     share *
+    (s.mound ? 1 : 0.72 * (1 - unit((-nx - ny + 0.25) / 0.65))) *
     (s.mound ? s.horn : 1) *
     (1 - behind) *
     (1 - 0.34 * s.ramp) *

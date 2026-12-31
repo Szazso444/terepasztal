@@ -239,7 +239,8 @@ const DUNES = 0,
   SWELL = 9,
   LOWS = 10,
   TRAIL = 11,
-  RILL = 12;
+  RILL = 12,
+  WARP = 13;
 
 /** Grains and pebbles on the sand at world point (wx, wy): each pebble lit from the left and with its shade at its right. */
 function grit(wx: number, wy: number, share: number, color: number[]) {
@@ -266,7 +267,7 @@ function grit(wx: number, wy: number, share: number, color: number[]) {
 function forms(season: Season): Forms {
   const sand = sandOf(season);
   return {
-    planes: 13,
+    planes: 14,
     under: 3,
     survey(s, out) {
       const d = at(s),
@@ -302,8 +303,15 @@ function forms(season: Season): Forms {
         (0.6 + 0.9 * surfaceNoise(s.wx / 0.9, s.wy / 0.9, 4153)) *
         // they run thin over the stony ground, and do not stop at its edge
         unit(1.1 - d.stony * 0.45) *
+        // and stop where a step or its slide begins
+        (0.12 + 0.88 * step((s.calm - 0.1) / 0.7)) *
         unit(bare(s) * 2);
       // how the land climbs away from the sun, over some six tiles and some three
+      // they lie closer here and wider there, and bend about whatever rises
+      out[WARP] =
+        (surfaceNoise(s.wx / 2.7 + 6.1, s.wy / 2.7 - 1.3, 4187) - 0.5) * 1.5 +
+        (surfaceNoise(s.wx / 1.1 - 2.6, s.wy / 1.1 + 4.4, 4189) - 0.5) * 0.36 +
+        s.high * 0.9;
       out[SWELL] =
         ((surfaceNoise(s.wx / 6.3 + 0.13, s.wy / 6.3 - 0.13, 4147) -
           surfaceNoise(s.wx / 6.3 - 0.13, s.wy / 6.3 + 0.13, 4147)) *
@@ -313,7 +321,7 @@ function forms(season: Season): Forms {
             1.3) *
         unit(free * 1.6);
       out[TONE] = s.mid * 0.75 + s.small * 0.35 + (s.big > 0 ? 0.1 : -0.05);
-      out[SWAY] = (surfaceNoise(s.wx / 1.5, s.wy / 1.5, 4145) - 0.5) * 0.9 + s.high * 0.8;
+      out[SWAY] = (surfaceNoise(s.wx / 1.5, s.wy / 1.5, 4145) - 0.5) * 0.9;
     },
     paint(v, wx, wy, fray, sheet, color, soft) {
       const [a, b] = alongWind(wx, wy),
@@ -355,14 +363,18 @@ function forms(season: Season): Forms {
         if (off < half) {
           const deep = step((half - off) / 0.12) * beds,
             thread = Math.sin(v[WADI] * 34 + v[SWAY] * 9);
-          toward(color, SILT, deep * (0.62 + 0.2 * thread * unit(thread + fray)));
+          toward(color, SILT, deep * (0.6 + 0.1 * thread * unit(thread + fray)));
           // the shade the near bank throws into it
-          if (facing > 0.2)
-            toward(color, sand.frost ? COLD_CUT : CUT, 0.45 * beds * unit(1 - (half - off) / 0.07));
+          const near = step((facing + 0.45) / 0.5);
+          toward(
+            color,
+            sand.frost ? COLD_CUT : CUT,
+            0.45 * near * beds * unit(1 - (half - off) / 0.05),
+          );
         } else {
           // both edges of the cut are soft by a pixel or two, so that neither is a stair
           const far = step((facing + 0.45) / 0.5),
-            inside = unit((off - half) / 0.022) * unit((half + cut - off) / 0.022 + 0.5);
+            inside = unit((half + cut - off) / 0.022 + 0.5);
           // on the side to the sun its rim is a low swell of sand, not a line
           const swell = step(
             1 - Math.abs(off - half - cut - 0.05 + 0.03 * far) / (0.2 - 0.11 * far),
@@ -387,7 +399,7 @@ function forms(season: Season): Forms {
       // broad backs and hollows give the wide sand its light, in streaks and not as a haze
       const light =
         (lee ? 0 : great.light * tall) +
-        Math.max(-0.34, v[SWELL] * 0.62) +
+        Math.max(-0.46, v[SWELL] * 0.9) +
         (v[SWELL] ? fray * 0.34 : 0);
       let matterAt = 0;
       if (thin > 0) {
@@ -407,14 +419,15 @@ function forms(season: Season): Forms {
       }
       // ripples across the wind, under what slides down over them
       if (v[RIPPLES] > 0.02) {
-        // all across one wind: they waver, and do not turn
-        const p = (a + 0.1 * v[BEND] + v[SWAY] * 0.32) * 5.4,
+        // all across one wind, but none is ruled and none runs through
+        const p = (a + 0.2 * v[BEND] + v[WARP]) * 5,
           t = p - Math.floor(p),
           // a line of them is strong here and lost there
           k =
             v[RIPPLES] *
             (0.75 + fray) *
-            (0.35 + 1.1 * surfaceNoise(wx * 1.3 + Math.floor(p) * 3.7, wy * 1.3, 4185));
+            unit(1.7 * surfaceNoise(wx * 0.9 + Math.floor(p) * 3.7, wy * 0.9, 4185) - 0.35) *
+            1.25;
         // each climbs slowly into the light and falls off at once, with a thin shade behind it
         if (t < 0.72) toward(color, sand.crest, 0.36 * k * (t / 0.72) ** 2);
         else

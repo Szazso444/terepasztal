@@ -63,7 +63,9 @@ const STONES: readonly LaidId[] = ['dark_boulders', 'carved_rock', 'dark_boulder
 const COLD = 0xd8d0c8,
   COLD_STONE = 0xbcc8dc,
   /** and the sun bleaches the grass to straw */
-  DRIED = 0xffe2ac;
+  DRIED = 0xffe2ac,
+  /** dead wood is as brown as it is grey */
+  WEATHERED = 0xd2b48e;
 /** World px a heap of sand is wide at size 1, and its colours to the lee and to the wind. */
 const HEAP = 58,
   HEAP_SHADE = [214, 164, 106],
@@ -277,7 +279,9 @@ export class LaidPictures {
                   : COLD
                 : /grass|thorn/.test(s.id)
                   ? DRIED
-                  : 0xffffff,
+                  : s.id === 'branch'
+                    ? WEATHERED
+                    : 0xffffff,
             });
     if (pools)
       for (let q = 0; q + POOL_SIZE <= pools.length; q += POOL_SIZE)

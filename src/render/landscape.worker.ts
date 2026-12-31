@@ -589,6 +589,8 @@ self.onmessage = async (event: MessageEvent) => {
           const near = nearEdge(tileIndex);
           if (near && dry < 1) bankAt(map, relief, heightAt, tx, ty, land.breaks(), bank);
           else bank.on = bank.face = bank.crest = bank.foot = 0;
+          if (dry > 0 && sandWalls.any && !near)
+            sandWalls.slideOver(py * width + px, tx + ty, z, color, Math.min(1, dry) * (1 - red));
           if (dry > 0 && near) {
             const slip = slipOf(relief, map.w, map.h, tx, ty);
             sandy = true;
@@ -608,6 +610,7 @@ self.onmessage = async (event: MessageEvent) => {
                 ] as const),
               );
             }
+            if (sandWalls.any) sandWalls.slideOver(py * width + px, tx + ty, z, color, slipped);
           }
           unshaded = lumaOf(color);
           lightBank(
