@@ -305,14 +305,15 @@ defineStroke('thin snow', [10, 5, 10, 5], (pen, roll, s) => {
       0.9,
     );
 });
-/** A ridge of blown snow: a soft long back, lit on its upper left, blue in its lee. */
+/** A ridge of blown snow: a soft back, lit on its upper left, a breath of blue in its lee. None lies quite as the next. */
 defineStroke('snowdrift', [26, 8, 26, 9], (pen, roll, s) => {
-  const half = (11 + roll() * 11) * s,
-    bow = (1 + roll() * 3) * s,
+  const half = (7 + roll() * 15) * s,
+    bow = (roll() * 5 - 1.2) * s,
+    turn = -0.2 + (roll() - 0.5) * 0.3,
     steps = 34;
   for (const [low, v, wide, cover] of [
-    [2.1, 0.12, 2.3, 0.2],
-    [1.2, 0.05, 1.5, 0.42],
+    [2.1, 0.3, 2.4, 0.16],
+    [1.2, 0.2, 1.6, 0.26],
     [-0.5, 1, 1.5, 0.7],
   ])
     for (let i = 0; i < steps; i++) {
@@ -321,12 +322,12 @@ defineStroke('snowdrift', [26, 8, 26, 9], (pen, roll, s) => {
       if (w > 0.1)
         pen.oval(
           f * half,
-          -0.2 * f * half - bow * (1 - f * f) + low * (1 - f * f) * s,
+          turn * f * half - bow * (1 - f * f) + low * (1 - f * f) * s,
           half / steps + 0.8 * s,
           w,
           v,
           0,
-          -0.2,
+          turn,
           0,
           0,
           cover,
@@ -423,12 +424,46 @@ const MOSS: Ramp = [
     [172, 120, 64],
     [236, 190, 114],
   ],
-  GOLD_LIT: Ramp = [
-    [90, 76, 36],
-    [182, 158, 72],
-    [242, 222, 138],
+  // of a low one, which keeps back beside those of the heart
+  RUSSET_DIM: Ramp = [
+    [26, 22, 21],
+    [50, 38, 29],
+    [76, 57, 38],
   ],
+  RUSSET_BACK: Ramp = [
+    [40, 30, 25],
+    [82, 60, 38],
+    [122, 92, 54],
+  ],
+  RUSSET_LIT: Ramp = [
+    [60, 43, 30],
+    [118, 86, 50],
+    [168, 128, 76],
+  ],
+  // the shaded side of green moss
+  DARK: Ramp = [
+    [14, 26, 26],
+    [32, 52, 40],
+    [60, 80, 54],
+  ],
+  // the wet moss of the flats: dark and of nearly one light
   PEAT: Ramp = [
+    [32, 32, 24],
+    [52, 50, 34],
+    [74, 69, 45],
+  ],
+  // the lawn round them, green in one stretch and russet in the next
+  LAWN: Ramp = [
+    [44, 51, 30],
+    [82, 88, 48],
+    [120, 122, 68],
+  ],
+  LAWN_RUST: Ramp = [
+    [50, 41, 27],
+    [92, 73, 41],
+    [128, 104, 60],
+  ],
+  PEAT_DRY: Ramp = [
     [56, 48, 30],
     [98, 86, 50],
     [138, 124, 76],
@@ -502,6 +537,11 @@ const MOSS: Ramp = [
     [116, 128, 56],
     [186, 184, 88],
   ],
+  SEDGE: Ramp = [
+    [40, 52, 32],
+    [88, 98, 50],
+    [146, 146, 78],
+  ],
   SNOW: Ramp = [
     [138, 164, 200],
     [206, 215, 226],
@@ -540,7 +580,10 @@ const inside = (t: number) => Math.max(0, Math.min(1, t));
 const trail = (s: Spot, wide: number) =>
   Math.abs(s.mid - 0.12 + s.small * 0.1) < wide && s.big > -0.25 && s.calm > 0.6 ? 1 : 0;
 /** What a pool asks of a point. */
-type Point = Pick<Spot, 'wx' | 'wy' | 'form' | 'small' | 'water' | 'marsh' | 'wood' | 'calm'>;
+type Point = Pick<
+  Spot,
+  'wx' | 'wy' | 'form' | 'small' | 'water' | 'marsh' | 'wood' | 'calm' | 'root'
+>;
 /** The hollows: how deep in one the point lies, above 0 in the peat. */
 const hollow = (s: Point) =>
   -s.form * 1.7 +
@@ -550,72 +593,243 @@ const hollow = (s: Point) =>
   s.wood * 0.6 -
   (1 - s.calm) * 0.6 -
   0.62;
+
+/** A hummock of the bog: its middle (world tiles), its half depth and which moss it is of. */
+interface Hummock {
+  x: number;
+  y: number;
+  r: number;
+  kind: number;
+}
+/** What a hummock is of: bright orange moss, dull russet, green, golden. */
+const ORANGE = 0,
+  RUSSET = 1,
+  GREEN = 2,
+  GOLDEN = 3;
+/** The heart of a stretch of bog: its one large pool, and the high hummocks that stand round it. */
+interface Heart {
+  x: number;
+  y: number;
+  deep: number;
+  round: readonly Hummock[];
+}
+/** Tiles to a square of the land that may hold one, the half depth of its pool, and how far it keeps others off. */
+const HEART = 12,
+  WIDE = 1.12,
+  OWN = 4.8;
+/** Beside its pool, along the screen and down it: two behind it, the rest lower and at its sides. */
+const ROUND: readonly (readonly [across: number, down: number, r: number, kind: number])[] = [
+  [-1.3, -2.35, 1.2, ORANGE],
+  [1.75, -2, 0.8, ORANGE],
+  [3.35, -0.5, 0.75, RUSSET],
+  [-3.4, -0.1, 0.8, GREEN],
+  [2.3, 2.15, 0.8, ORANGE],
+  [-2.5, 1.75, 0.42, GOLDEN],
+];
+/** What is worked out once by square of the land; begun anew before it grows large. */
+function kept<T>(make: (a: number, b: number) => T) {
+  const known = new Map<number, T>();
+  let last = NaN,
+    value: T;
+  return (a: number, b: number): T => {
+    const key = (a + 1e6) * 4e6 + b + 1e6;
+    if (key === last) return value;
+    let v = known.get(key);
+    if (v === undefined) {
+      if (known.size > 4000) known.clear();
+      known.set(key, (v = make(a, b)));
+    }
+    last = key;
+    return (value = v);
+  };
+}
+const SIDES = [
+  [0, 0],
+  [2.2, 0],
+  [-2.2, 0],
+  [0, 2.2],
+  [0, -2.2],
+] as const;
+/** Of square (a, b): where its hollow is deepest, or null where it has none. */
+const deepest = kept((a, b): Heart | null => {
+  let most = 0.12,
+    x = 0,
+    y = 0;
+  for (let k = 0; k < 36; k++) {
+    const px = (a + 0.16 + 0.136 * (k % 6)) * HEART,
+      py = (b + 0.16 + 0.136 * Math.floor(k / 6)) * HEART;
+    // as deep as the shallowest side of what it needs: its pool ends in no edge of the hollow
+    let deep = 9;
+    for (const [dx, dy] of SIDES) {
+      const { form, small } = swells(px + dx, py + dy);
+      deep = Math.min(deep, -form * 1.7 + small * 0.3 - 0.62);
+    }
+    if (deep > most) [most, x, y] = [deep, px, py];
+  }
+  if (most === 0.12) return null;
+  const roll = (n: number) => hash2(a * 7 + n, b * 5 - n, 2969),
+    turn = roll(1) < 0.5 ? -1 : 1;
+  return {
+    x,
+    y,
+    deep: most,
+    round: ROUND.map(([across, down, r, kind], n) => {
+      const e = across * turn + (roll(n * 3 + 2) - 0.5) * 0.5,
+        f = down + (roll(n * 3 + 3) - 0.5) * 0.4;
+      return { x: x + (e + f) / 2, y: y + (f - e) / 2, r: r * (0.9 + 0.2 * roll(n * 3 + 4)), kind };
+    }),
+  };
+});
+/** The same, but of two that lie close only one: two groups side by side are none. */
+const heartOf = kept((a, b): Heart | null => {
+  const h = deepest(a, b);
+  if (!h) return null;
+  for (let j = -1; j <= 1; j++)
+    for (let i = -1; i <= 1; i++) {
+      const o = i || j ? deepest(a + i, b + j) : null;
+      if (o && Math.hypot(o.x - h.x, o.y - h.y) < 10 && o.deep > h.deep) return null;
+    }
+  return h;
+});
+/** The heart whose bog the point lies in, if any. */
+function heartAt(wx: number, wy: number) {
+  const a = Math.floor(wx / HEART - 0.5),
+    b = Math.floor(wy / HEART - 0.5);
+  for (let j = 0; j < 2; j++)
+    for (let i = 0; i < 2; i++) {
+      const h = heartOf(a + i, b + j);
+      if (h && Math.hypot(wx - h.x, wy - h.y) < OWN) return h;
+    }
+  return null;
+}
 /** Tiles to a square of the hollow that may hold one pool. */
 const POOL = 2.7;
+const poolOf = kept((a, b) => {
+  const x = (a + 0.38 + 0.24 * hash2(a, b, 2919)) * POOL,
+    y = (b + 0.38 + 0.24 * hash2(a, b, 2921)) * POOL,
+    r = hash2(a, b, 2917);
+  // the most of the bog is moss: every third square has none, and none lies beside the large one
+  return { x, y, r: r < 0.36 || heartAt(x, y) ? -9 : 0.24 + 0.52 * r };
+});
 /**
  * The pools in them: at most one to a square, a tile or two across and ragged, so that none can be
- * taken for water one builds round. `more` widens them, tiles.
+ * taken for water one builds round, and a larger one in the heart of a bog. `more` widens them, tiles.
  */
 const pool = (s: Point, more = 0) => {
-  const cx = Math.floor(s.wx / POOL),
-    cy = Math.floor(s.wy / POOL),
-    r = 0.32 + 0.5 * hash2(cx, cy, 2917) + more,
-    dx = s.wx / POOL - cx - 0.38 - 0.24 * hash2(cx, cy, 2919),
-    dy = s.wy / POOL - cy - 0.38 - 0.24 * hash2(cx, cy, 2921),
+  const deep = hollow(s);
+  // (most of the land is no hollow)
+  if (deep < -0.6) return -2;
+  const own = poolOf(Math.floor(s.wx / POOL), Math.floor(s.wy / POOL)),
+    heart = heartAt(s.wx, s.wy),
     // longer along the screen than up it
-    away = Math.hypot((dx - dy) * 0.6, (dx + dy) * 0.95) * POOL;
-  // every edge of it is ragged: where the hollow or the level ends it, it would run straight
-  const ragged =
-    (surfaceNoise(s.wx / 0.7, s.wy / 0.7, 2923) - 0.5) * 1.3 +
-    (surfaceNoise(s.wx / 0.28, s.wy / 0.28, 2925) - 0.5) * 0.4;
+    away = (p: { x: number; y: number }) =>
+      Math.hypot((s.wx - p.x - s.wy + p.y) * 0.6, (s.wx - p.x + s.wy - p.y) * 0.95),
+    // every edge of it is ragged: where the hollow or the level ends it, it would run straight
+    ragged =
+      (surfaceNoise(s.wx / 0.7, s.wy / 0.7, 2923) - 0.5) * 1.3 +
+      (surfaceNoise(s.wx / 0.28, s.wy / 0.28, 2925) - 0.5) * 0.4;
   return Math.min(
-    (r - away + ragged) * 2.4,
-    (hollow(s) - 0.22 + 0.3 * ragged) * 4,
+    (Math.max(own.r - away(own), heart ? WIDE - away(heart) : -9) + more + ragged) * 2.4,
+    (deep - 0.22 + 0.3 * ragged) * 4,
     (s.calm - 0.86 + 0.16 * ragged) * 5,
-    // none where the river's own water is near
+    // none where the river's own water is near, nor where a tree has its roots
     0.6 - s.water * 6,
+    (0.45 - s.root + 0.2 * ragged) * 5,
   );
 };
 /** The same from the world's point alone, for what stands on the ground (places/taiga.ts): never too few. */
 export function wetAt(wx: number, wy: number) {
-  const s = { wx, wy, ...swells(wx, wy), water: 0, marsh: 0, wood: 0, calm: 1 };
+  const s = { wx, wy, ...swells(wx, wy), water: 0, marsh: 0, wood: 0, calm: 1, root: 0 };
   return pool(s, 0.35) > 0;
 }
 
 /**
- * The hummocks of the bog, one to two tiles across: how far inside one the point lies (tiles, below 0 on
- * the low ground between), and which side of it, 1 toward the light in the upper left to -1 away from it.
+ * The hummocks of the bog: how far inside one the point lies (tiles, below 0 on the low ground between),
+ * and which side of it, 1 toward the light in the upper left to -1 away from it. The high ones stand
+ * round the large pool; the others are low and dull, in groups with open flats between.
  */
-const hump = { x: NaN, y: NaN, deep: 0, side: 0, own: 0 };
+const hump = { x: NaN, y: NaN, deep: 0, side: 0, kind: 0 };
 const HUMP = 1.75;
+/** All that can reach into a square of the bog. */
+const humpsOf = kept((a, b): readonly Hummock[] => {
+  const list: Hummock[] = [];
+  for (let j = -1; j <= 1; j++)
+    for (let i = -1; i <= 1; i++) {
+      const c = a + i,
+        d = b + j,
+        x = (c + 0.2 + 0.6 * hash2(c, d, 2961)) * HUMP,
+        y = (d + 0.2 + 0.6 * hash2(c, d, 2963)) * HUMP,
+        own = hash2(c, d, 2965);
+      if (surfaceNoise(x / 4.2, y / 4.2, 2971) < 0.43 || heartAt(x, y)) continue;
+      list.push({
+        ...{ x, y, r: 0.4 + 0.42 * hash2(c, d, 2959) },
+        kind: own < 0.56 ? RUSSET : own < 0.92 ? GREEN : GOLDEN,
+      });
+    }
+  const heart = heartAt((a + 0.5) * HUMP, (b + 0.5) * HUMP);
+  if (heart) list.push(...heart.round);
+  return list;
+});
 function humpAt(s: Point) {
   if (s.wx === hump.x && s.wy === hump.y) return hump;
-  const cx = Math.floor(s.wx / HUMP),
-    cy = Math.floor(s.wy / HUMP),
-    ragged =
-      (surfaceNoise(s.wx / 0.6, s.wy / 0.6, 2955) - 0.5) * 0.5 +
-      (surfaceNoise(s.wx / 0.25, s.wy / 0.25, 2957) - 0.5) * 0.25;
+  const ragged =
+    (surfaceNoise(s.wx / 0.6, s.wy / 0.6, 2955) - 0.5) * 0.4 +
+    (surfaceNoise(s.wx / 0.25, s.wy / 0.25, 2957) - 0.5) * 0.25;
   hump.x = s.wx;
   hump.y = s.wy;
   hump.deep = -9;
-  for (let j = -1; j <= 1; j++)
-    for (let i = -1; i <= 1; i++) {
-      const a = cx + i,
-        b = cy + j,
-        r = 0.5 + 0.55 * hash2(a, b, 2959),
-        dx = s.wx - (a + 0.2 + 0.6 * hash2(a, b, 2961)) * HUMP,
-        dy = s.wy - (b + 0.2 + 0.6 * hash2(a, b, 2963)) * HUMP,
-        // along the screen and down it; they lie wider than they are deep
-        u = (dx - dy) * 0.62,
-        v = (dx + dy) * 0.86,
-        deep = r - Math.hypot(u, v) + ragged;
-      if (deep <= hump.deep) continue;
-      hump.deep = deep;
-      hump.side = Math.max(-1, Math.min(1, (-0.6 * u - 0.8 * v) / r));
-      hump.own = hash2(a, b, 2965);
-    }
+  hump.side = 0;
+  for (const h of humpsOf(Math.floor(s.wx / HUMP), Math.floor(s.wy / HUMP))) {
+    // along the screen and down it; they lie wider than they are deep
+    const u = (s.wx - h.x - s.wy + h.y) * 0.62,
+      v = (s.wx - h.x + s.wy - h.y) * 0.86,
+      deep = h.r - Math.hypot(u, v) + ragged;
+    if (deep <= hump.deep) continue;
+    hump.deep = deep;
+    hump.side = Math.max(-1, Math.min(1, (-0.6 * u - 0.8 * v) / h.r + ragged * 0.8));
+    hump.kind = h.kind;
+  }
   return hump;
 }
+/** The low ground of the bog: it gives way to the meadow beside it in patches, not on a line. */
+const peaty = (s: Spot) =>
+  Math.min(
+    hollow(s),
+    1.05 -
+      s.grass * 2.6 +
+      (surfaceNoise(s.wx / 1.5, s.wy / 1.5, 2973) - 0.5) * 1.6 +
+      (surfaceNoise(s.wx / 0.5, s.wy / 0.5, 2975) - 0.5) * 0.7,
+  );
+/**
+ * The wet flats: dark open ground about the pools, one stretch from the large one to those near it. What
+ * lies between and round them is a lawn of moss.
+ */
+const flat = (s: Spot) => {
+  const h = heartAt(s.wx, s.wy),
+    away = h ? Math.hypot((s.wx - h.x - s.wy + h.y) * 0.42, (s.wx - h.x + s.wy - h.y) * 0.72) : 9,
+    ragged =
+      (surfaceNoise(s.wx / 1.7, s.wy / 1.7, 2977) - 0.5) * 2 +
+      (surfaceNoise(s.wx / 0.6, s.wy / 0.6, 2979) - 0.5) * 0.7;
+  return Math.max(
+    Math.min(pool(s, 0.62), hollow(s) * 3),
+    Math.min(
+      (2 - away + ragged) * 1.2,
+      (hollow(s) - 0.12) * 4,
+      (s.calm - 0.8) * 5,
+      1 - s.grass * 4,
+    ),
+  );
+};
+/** Which of the two mosses the lawn is of, in broad patches: above 0 the russet one. */
+const russet = (s: Spot) =>
+  surfaceNoise(s.wx / 2.4, s.wy / 2.4, 2981) -
+  0.52 +
+  (surfaceNoise(s.wx / 0.5, s.wy / 0.5, 2983) - 0.5) * 0.3;
+/** Where sedge stands in it: at the water and at the foot of a hummock. The flats between lie open. */
+const sedgy = (s: Spot) => {
+  const h = humpAt(s).deep;
+  return h > -0.32 && h < 0.1 ? 1 : pool(s, 0.55) > 0 ? 0.8 : 0.08;
+};
 /** Above 0 where moss has grown together, about 1 in the heart of a mass. */
 const mossy = (s: Spot) =>
   0.28 +
@@ -670,11 +884,27 @@ const verge: StrokeUse = {
   share: (s) =>
     0.95 *
     inside(
-      s.grass * 3.4 + s.small * 0.5 + (surfaceNoise(s.wx, s.wy * 1.7, 2939) - 0.5) * 1.6 - 0.5,
+      s.grass * 3.4 + s.small * 0.5 + (surfaceNoise(s.wx, s.wy * 1.7, 2939) - 0.5) * 2.6 - 0.7,
     ),
   ramp: VERGE,
-  size: [0.75, 1.25],
+  size: [0.6, 1.4],
 };
+/** The same in a bog: single clumps of many sizes, among moss that closes toward the meadow. */
+const wetVerge: readonly StrokeUse[] = [
+  {
+    shape: 'moss pad',
+    share: (s) => 0.6 * inside(s.grass * 2.6 + s.small * 0.4 - 0.35),
+    ramp: MOSS,
+    size: [0.6, 1.4],
+  },
+  {
+    shape: 'sward',
+    share: (s) => 0.34 * inside(s.grass * 3 - 0.3),
+    ramp: SEDGE,
+    size: [0.45, 1.5],
+    gather: 1.5,
+  },
+];
 /** The lip of a pool: moss that hangs over its edge, and sedge. */
 const lip = (s: Spot, more: number) => {
   const p = pool(s, more);
@@ -695,23 +925,24 @@ const OLD_SNOW: Layer = {
     { shape: 'moss pad', share: 0.05, ramp: DEEP, size: [0.6, 1] },
   ],
 };
-/** What a hummock is of: rust-red moss, golden, or green. */
-const kindOf = (own: number) => (own < 0.52 ? 0 : own < 0.82 ? 1 : 2);
 /** The mosses by the side of a hummock (0 away from the light, 1 its back, 2 toward it) and its kind. */
 const HUMPS: readonly (readonly [side: number, kind: number, Ramp])[] = [
-  [0, 0, RUST_DIM],
-  [0, 1, GOLD_DIM],
-  [0, 2, DEEP],
-  [1, 0, RUST],
-  [1, 1, GOLD],
-  [1, 2, MOSS],
-  [2, 0, RUST_LIT],
-  [2, 1, GOLD_LIT],
-  [2, 2, SUNNY],
+  [0, ORANGE, RUST_DIM],
+  [0, RUSSET, RUSSET_DIM],
+  [0, GREEN, DARK],
+  [0, GOLDEN, GOLD_DIM],
+  [1, ORANGE, RUST],
+  [1, RUSSET, RUSSET_BACK],
+  [1, GREEN, DEEP],
+  [1, GOLDEN, GOLD_DIM],
+  [2, ORANGE, RUST_LIT],
+  [2, RUSSET, RUSSET_LIT],
+  [2, GREEN, MOSS],
+  [2, GOLDEN, GOLD],
 ];
 const isHump = (s: Spot, side: number, kind: number) => {
   const h = humpAt(s);
-  return kindOf(h.own) === kind && (h.side < -0.32 ? 0 : h.side < 0.1 ? 1 : 2) === side;
+  return h.kind === kind && (h.side < -0.25 ? 0 : h.side < 0.18 ? 1 : 2) === side;
 };
 /** The ground without snow. */
 function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
@@ -734,7 +965,8 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
         { shape: 'moss pad', share: level(edge(0.09, mossy)), ramp: other, size: [0.7, 1.2] },
         { shape: 'sprig', share: 0.03, ramp: TWIGS, size: [0.7, 1.15], gather: 2.8 },
         { shape: 'tuft', share: 0.02, ramp: sward, size: [0.5, 0.8], gather: 3.4 },
-        { shape: 'cushion', share: 0.5, ramp: mat, size: [0.5, 1.4] },
+        // (closed at a step: open ground there is a smooth stain in its light)
+        { shape: 'cushion', share: (s) => 0.95 - 0.45 * s.calm, ramp: mat, size: [0.5, 1.4] },
       ],
       finds: [
         { shape: 'moss mound', share: heart(0.56, mossy), ramp: own, size: [0.4, 1.15] },
@@ -881,7 +1113,7 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
           size: [0.6, 1.1],
         },
         { shape: 'moss pad', share: 0.17, ramp: SHADED, size: [0.6, 1.2] },
-        { shape: 'cushion', share: 0.34, ramp: SHADED, size: [0.6, 1.1] },
+        { shape: 'cushion', share: 0.62, ramp: SHADED, size: [0.7, 1.3] },
         { shape: 'sprig', share: 0.06, ramp: TWIGS, size: [0.7, 1.1] },
       ],
       finds: [{ shape: 'tuft', share: 0.12, ramp: SHADED, size: [0.7, 1] }],
@@ -889,21 +1121,27 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
     {
       // peat in the hollows, low and calm between its hummocks
       surface: Material.Forest,
-      tone: autumn ? [82, 64, 38] : [82, 76, 46],
-      grain: 0.4,
+      tone: autumn ? [82, 64, 38] : [74, 74, 43],
+      grain: autumn ? 0.4 : 0.25,
       rim: 0,
-      lies: hollow,
+      fray: 1.5,
+      lies: peaty,
       body: [
-        verge,
-        { shape: 'stalks', share: 0.1, ramp: STRAW, size: [0.7, 1.1], gather: 1.6 },
-        { shape: 'moss pad', share: 0.1, ramp: MOSS, size: [0.6, 1.1], gather: 2 },
-        { shape: 'sprig', share: 0.05, ramp: TWIGS, size: [0.7, 1.1] },
-        { shape: 'cushion', share: 0.62, ramp: PEAT, size: [0.6, 1.1] },
+        ...wetVerge,
+        { shape: 'stalks', share: (s) => 0.2 * sedgy(s), ramp: STRAW, size: [0.7, 1.2] },
+        { shape: 'moss pad', share: 0.07, ramp: MOSS, size: [0.6, 1.1], gather: 2 },
+        {
+          shape: 'cushion',
+          share: (s) => (autumn || russet(s) > 0 ? 0.66 : 0),
+          ramp: autumn ? PEAT_DRY : LAWN_RUST,
+          size: [0.6, 1.3],
+        },
+        { shape: 'cushion', share: autumn ? 0 : 0.66, ramp: LAWN, size: [0.6, 1.3] },
       ],
       finds: [
         {
           shape: 'leaf pad',
-          share: (s) => 0.12 * ashore(s) * inside(s.small * 3),
+          share: (s) => 0.1 * ashore(s) * inside(s.small * 3),
           ramp: red,
           size: [0.9, 1.5],
         },
@@ -912,47 +1150,49 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
     {
       // and the hummocks, each of one kind of moss: light on the side to the sun, dark on the other
       surface: Material.Forest,
-      tone: [90, 66, 38],
+      tone: [62, 48, 31],
       grain: 0.3,
       rim: 0,
       fray: 1.2,
       lies: (s) => Math.min(hollow(s) * 2 - 0.1, humpAt(s).deep * 3.4),
       body: [
-        verge,
         ...HUMPS.map(([side, kind, ramp]): StrokeUse => ({
           shape: 'moss pad',
-          share: (s) => (isHump(s, side, kind) ? 0.82 : 0),
+          share: (s) => (isHump(s, side, kind) ? 0.85 : 0),
           ramp,
-          size: [0.6, 1.3],
+          size: [0.6, 1.35],
         })),
-        { shape: 'stalks', share: 0.1, ramp: STRAW, size: [0.8, 1.3] },
+        { shape: 'stalks', share: (s) => 0.6 * sedgy(s), ramp: STRAW, size: [0.8, 1.3] },
       ],
-      finds: [
-        ...HUMPS.map(([side, kind, ramp]): StrokeUse => ({
-          shape: 'moss mound',
-          share: (s) => (humpAt(s).deep > 0.15 && isHump(s, side, kind) ? 0.5 : 0),
-          ramp,
-          size: [0.5, 1],
-        })),
-        { shape: 'tuft', share: 0.08, ramp: STRAW, size: [0.8, 1.2], gather: 2 },
-      ],
+      // its leaves and stems are as sharp in the middle as at the edge
+      finds: HUMPS.map(([side, kind, ramp]): StrokeUse => ({
+        shape: 'moss pad',
+        share: (s) => (humpAt(s).deep > 0.1 && isHump(s, side, kind) ? 0.7 : 0),
+        ramp,
+        size: [1.3, 1.9],
+      })),
     },
     {
-      // the wet black peat round a pool, moss over its outer edge
+      // the wet flats, dark and still, blackest at the water
       surface: Material.Forest,
-      tone: autumn ? [48, 38, 28] : [44, 42, 32],
-      grain: 0.5,
-      rim: 0.5,
-      lies: (s) => pool(s, swell + 0.17),
+      tone: autumn ? [48, 38, 28] : [46, 45, 33],
+      grain: 0.35,
+      rim: 0.4,
+      lies: (s) => (humpAt(s).deep > -0.06 ? -1.5 : Math.max(flat(s), pool(s, swell + 0.17))),
       body: [
         {
-          shape: 'moss pad',
-          share: (s) => (pool(s, swell) < -0.12 ? 0.5 : 0),
-          ramp: GOLD,
-          size: [0.7, 1.2],
+          shape: 'stalks',
+          share: (s) => (pool(s, 0.4) > 0 ? 0.24 : 0.02),
+          ramp: STRAW,
+          size: [0.8, 1.3],
+          gather: 1.1,
         },
-        { shape: 'stalks', share: 0.22, ramp: STRAW, size: [0.8, 1.3], gather: 1.1 },
-        { shape: 'moss pad', share: 0.1, ramp: RUST, size: [0.6, 1] },
+        {
+          shape: 'cushion',
+          share: (s) => (pool(s, swell) < -0.4 ? 0.5 : 0),
+          ramp: autumn ? PEAT_DRY : PEAT,
+          size: [0.6, 1.2],
+        },
       ],
     },
     {
@@ -1019,10 +1259,10 @@ const WHITE: readonly Layer[] = [
       { shape: 'granite', front: 8, share: (s) => 0.09 * s.slope, ramp: STONES, size: [0.5, 0.9] },
       {
         shape: 'snowdrift',
-        share: (s) => 0.42 * inside(0.7 + s.small * 0.8),
+        share: (s) => 0.24 * inside(0.6 + s.small),
         ramp: SNOW,
-        size: [0.7, 1.35],
-        gather: 5,
+        size: [0.5, 1.5],
+        gather: 6,
       },
     ],
   },
@@ -1037,7 +1277,7 @@ const WHITE: readonly Layer[] = [
       { shape: 'prints', share: (s) => 0.95 * trail(s, 0.045), ramp: PRINT, size: 1.1 },
       { shape: 'stalks', share: (s) => 0.05 + 0.3 * lip(s, -0.01), ramp: STRAW, size: [0.7, 1.1] },
     ],
-    finds: [{ shape: 'snowdrift', share: 0.2, ramp: SNOW, size: [0.8, 1.4], gather: 4 }],
+    finds: [{ shape: 'snowdrift', share: 0.13, ramp: SNOW, size: [0.5, 1.4], gather: 5 }],
   },
   {
     // the pools, under ice

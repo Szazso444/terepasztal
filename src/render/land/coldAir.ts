@@ -19,8 +19,7 @@ type Choice = readonly [id: string, share: number, low: number, high: number];
 const STONE: readonly Choice[] = [
     ['boulders', 0.34, 0.5, 0.95],
     ['boulders_low', 0.6, 0.55, 1],
-    ['boulders_sunk', 0.82, 0.6, 1.05],
-    ['slab_low', 0.93, 0.5, 0.9],
+    ['boulders_sunk', 0.93, 0.6, 1.05],
     ['slab_split', 1, 0.5, 0.8],
   ],
   CONIFER: readonly Choice[] = [

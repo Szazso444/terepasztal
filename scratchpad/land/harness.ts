@@ -521,6 +521,12 @@ async function picture(args: string[]) {
             Math.max(0, Math.min(vw, l + f.w * k) - Math.max(0, l)) *
             Math.max(0, Math.min(vh, t + f.h * k) - Math.max(0, t));
         if (!area) return;
+        if (o.area === 'keys') {
+          const e = (sum[key] ??= [0, 0]);
+          e[0]++;
+          e[1] += area / (vw * vh);
+          return;
+        }
         const kind = key.endsWith('_shade')
             ? 'shade'
             : (/land_under.(pool|collar|skirt|uncut)/.exec(key)?.[1] ??

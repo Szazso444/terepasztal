@@ -55,6 +55,8 @@ export interface Spot {
   crown: number;
   /** how near the foot of a tree is that sheds its leaves here, 1 at it to 0 some 1.5 tiles out */
   shed: number;
+  /** how near the foot of a tree or a bush is, 1 at it to 0 within a tile */
+  root: number;
   /** how trodden the ground is where people have set something up, 1 in the middle of it */
   trod: number;
   /** 1 on level open land, down to 0 at the edge of a terrace: keep bare or dark patches off it */
@@ -387,7 +389,7 @@ export class LandPainter {
       this.frost = new Float32Array(n);
       this.spots = Array.from({ length: n }, () => ({
         ...{ seed: 0, wx: 0, wy: 0, form: 0, big: 0, mid: 0, small: 0, calm: 1, slope: 0 },
-        ...{ trod: 0, crown: 0, shed: 0, high: 0, glade: 0, step: 0, frost: 0 },
+        ...{ trod: 0, crown: 0, shed: 0, root: 0, high: 0, glade: 0, step: 0, frost: 0 },
         ...{ sand: 0, wood: 0, cold: 0, marsh: 0, stone: 0, water: 0, grass: 0, mesa: 0 },
       }));
     }
@@ -485,6 +487,7 @@ export class LandPainter {
         s.grass += s.glade;
         s.trod = 0;
         s.shed = 0;
+        s.root = 0;
         // of the trees where they stand, not of the border's wander
         s.crown = crowns ? read(crowns, x, y) : 0;
         this.owner[k] = this.ownerAt(x, y, location);
@@ -544,7 +547,7 @@ export class LandPainter {
   /** What stands about map tile (x, y) that has worn the ground: its foot in map tiles, and how far out. */
   trodden: ((x: number, y: number) => readonly { x: number; y: number; r: number }[]) | null = null;
   /** The trees whose shade falls here (land/shade.ts): their feet in map tiles, and how wide they stand. */
-  trees: readonly { x: number; y: number; r: number }[] = [];
+  trees: readonly { x: number; y: number; r: number; sheds: boolean }[] = [];
   /** Leaves lie round a tree as far as its crown reaches. */
   private strewLeaves() {
     const { cols, rows, spots, map } = this;
@@ -555,7 +558,9 @@ export class LandPainter {
       for (let j = Math.max(0, Math.ceil(cj - r)); j <= Math.min(rows - 1, cj + r); j++)
         for (let i = Math.max(0, Math.ceil(ci - r)); i <= Math.min(cols - 1, ci + r); i++) {
           const s = spots[j * cols + i];
-          s.shed = Math.max(s.shed, 1 - Math.hypot(i - ci, j - cj) / r);
+          const near = 1 - Math.hypot(i - ci, j - cj) / r;
+          s.root = Math.max(s.root, near);
+          if (p.sheds) s.shed = Math.max(s.shed, near);
         }
     }
   }
@@ -830,7 +835,8 @@ export class LandPainter {
   /** The light of the form over `color`, as much as `share` says; the light itself, -1 to 1. */
   lit(color: number[], share: number) {
     // the light breaks along the same tongues as the edges, so it lies on the ground and is no haze
-    const t = (this.read(this.light) + this.fray * 0.3) * share,
+    // (on snow only a breath of them: streaks all over it would be ruled lines)
+    const t = (this.read(this.light) + this.fray * (this.snowy ? 0.13 : 0.3)) * share,
       k = 1 + LIGHT * this.strong * t;
     color[0] *= k + WARM * t;
     color[1] *= k;

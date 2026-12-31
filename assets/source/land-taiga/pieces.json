@@ -151,7 +151,7 @@
       "of": "spruce_tall",
       "wide": 0.82,
       "high": 0.62,
-      "tone": [1.16, 1.14, 0.98]
+      "tone": [0.92, 1, 0.96]
     },
     "spruce_old": {
       "of": "spruce_tall",
@@ -164,7 +164,7 @@
       "of": "spruce_tall",
       "wide": 0.92,
       "high": 0.9,
-      "tone": [1.02, 1, 0.92],
+      "tone": [0.86, 0.94, 0.94],
       "lean": -0.09
     },
     "larch_slim": {
@@ -318,7 +318,10 @@
     "lichen": 0.6
   },
   "feet": {
-    "elk": [0.56, 0.42]
+    "elk": [0.56, 0.7]
+  },
+  "rims": {
+    "elk": [3, 0.6]
   },
   "drifts": {
     "drift_0": [24, 9, 5],

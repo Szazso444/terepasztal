@@ -89,14 +89,15 @@ let sheet: Uint8ClampedArray;
 let land: LandPainter;
 /** the pools of shade under trees, laid into it */
 const pooled = new ShadePainter();
-/** Half a pool's width, world px, from which it is a tree's: a bush sheds nothing that shows. */
-const TREE_POOL = 25;
+/** Half a pool's width, world px, from which it is a tree's: a bush sheds nothing that shows. And of what has roots. */
+const TREE_POOL = 25,
+  ROOTS = 9;
 /** The trees whose pools those are: the foot of each on the map, found under its height, and how far its leaves fall. */
 function treesOf(pools: ArrayLike<number> | undefined) {
-  const out: { x: number; y: number; r: number }[] = [];
+  const out: { x: number; y: number; r: number; sheds: boolean }[] = [];
   for (let q = 0; q + POOL_SIZE <= (pools?.length ?? 0); q += POOL_SIZE) {
     const half = pools![q + 2];
-    if (half < TREE_POOL) continue;
+    if (half < ROOTS) continue;
     // the pool lies a little to the right of the trunk (land/under.ts)
     const X = pools![q] - half * 0.36,
       Y = pools![q + 1];
@@ -107,7 +108,7 @@ function treesOf(pools: ArrayLike<number> | undefined) {
       x = (Y + up) / 32 + X / 64;
       y = (Y + up) / 32 - X / 64;
     }
-    out.push({ x, y, r: Math.min(1.7, 0.5 + half / 44) });
+    out.push({ x, y, r: Math.min(1.7, 0.5 + half / 44), sheds: half >= TREE_POOL });
   }
   return out;
 }

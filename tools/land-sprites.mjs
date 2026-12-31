@@ -28,7 +28,8 @@
  * `_walk3`: per leg where it stands in the picture (from, to across, and where it begins from the top,
  * as shares of the picture), and each leg swings about that height.
  *
- * `"drifts"` makes snow blown up against a foot (`driftOf`), `"feet"` darkens an animal's pale legs (`dimFeet`), `"cuts"` takes one thing out of a painted pair by an outline (`cutOut`),
+ * `"drifts"` makes snow blown up against a foot (`driftOf`), `"feet"` darkens an animal's pale legs (`dimFeet`),
+ * `"rims"` lights its outline (`rimOn`), `"cuts"` takes one thing out of a painted pair by an outline (`cutOut`),
  * `"variants"` makes more plants out of a painted one (`variantOf`), `"trodden"` bare earth and paths
  * round a place (`troddenOf`).
  *
@@ -460,6 +461,21 @@ function dimFeet({ width, height, data }, from, tone) {
   }
 }
 
+/** Light along the upper left outline of an animal, `wide` texels in, so that it stands out from dark ground. */
+function rimOn({ width, height, data }, wide, much) {
+  const solid = Uint8Array.from({ length: width * height }, (_, i) => +(data[i * 4 + 3] > 140)),
+    at = (x, y) => (x < 0 || y < 0 || x >= width || y >= height ? 0 : solid[y * width + x]);
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) {
+      if (!at(x, y)) continue;
+      let far = 0;
+      while (far < wide && at(x - far - 1, y - far - 1) && at(x, y - 2 * far - 1)) far++;
+      const lit = much * (1 - far / wide),
+        k = (y * width + x) * 4;
+      [255, 226, 178].forEach((v, c) => (data[k + c] += (v - data[k + c]) * lit));
+    }
+}
+
 /** One thing out of a painted pair: what of box `box` of sheet `file` lies inside the outline `points`. */
 function cutOut(dir, group, id, { file, box, points, width, foot, kind }) {
   const painted = PNG.sync.read(readFileSync(join(dir, file))),
@@ -492,6 +508,7 @@ export function run(
       cuts = {},
       drifts = {},
       feet = {},
+      rims = {},
       variants = {},
       trodden = {},
       mist = {},
@@ -511,6 +528,8 @@ export function run(
   for (const [id, of] of Object.entries(cuts)) items.push(...cutOut(dir, group, id, of));
   for (const [id, [from, tone]] of Object.entries(feet))
     dimFeet(items.find((f) => f.key === `${group}/${id}`).png, from, tone);
+  for (const [id, [wide, much]] of Object.entries(rims))
+    rimOn(items.find((f) => f.key === `${group}/${id}`).png, wide, much);
   for (const [id, of] of Object.entries(legs))
     items.push(
       ...stepsOf(

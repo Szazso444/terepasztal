@@ -80,7 +80,7 @@ const ROOTED: readonly Foot[] = [
   // what lies along the ground shades a narrow strip
   { of: /^land_taiga\/(root_plate|log_)/, pool: 0.95, blades: 0.9, skirt: true, low: 0.5 },
   {
-    of: /^land_taiga\/(birch|bilberry|cloudberry|heather|lichen|hummock|cotton)/,
+    of: /^land_taiga\/(birch|bilberry|cloudberry|heather|lichen|hummock)/,
     pool: 1.2,
     blades: 0,
     skirt: true,
