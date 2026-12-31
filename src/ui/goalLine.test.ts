@@ -363,6 +363,14 @@ describe('the next age stays on the line while a contract runs', () => {
     expect(view(done, { ...over, tip: 'Do this' }).next).toBeUndefined();
   });
 
+  it('has the town step beside a contract, a tip or nothing, and not before the first steps', () => {
+    const town = { text: 'Town: a House' };
+    expect(view({ ...done, contract }, { ...over, town }).town).toEqual(town);
+    expect(view(done, { ...over, tip: 'Do this', town }).town).toEqual(town);
+    expect(view(done, { ...over, town }).town).toEqual(town);
+    expect(view({ trackLaid: true }, { ...over, town }).town).toBeUndefined();
+  });
+
   it('is still there with no contract, under the advisor tip or the land purchase', () => {
     expect(view(done, { ...over, tip: 'Do this' })).toMatchObject({ text: 'Do this', age: need });
     expect(view(done, { ...over, grow: 'Buy land' })).toMatchObject({

@@ -105,8 +105,16 @@ export interface GoalHandover {
   /** the first purchase that grows the network, until it is made (first contract done, a chunk on offer) */
   grow?: string | null;
   tip: string | null;
+  /** what the town asks for (`townStep`), beside whatever else the line says */
+  town?: GoalTown | null;
   /** `need` is the sentence of what it asks for first (`needText`), when there is one to say */
   nextAge: { name: string; percent: number; need?: string } | null;
+}
+
+/** The town's own step: a sentence, and the tool that does it where one does. */
+export interface GoalTown {
+  text: string;
+  button?: { label: string; tool: { kind: 'decor' | 'station'; defId: string } };
 }
 
 export interface GoalView {
@@ -128,6 +136,8 @@ export interface GoalView {
   age?: string;
   /** what to do next while a contract runs, on a line of its own under it: the contract never hides it */
   next?: string;
+  /** the town's step, once the first steps are done: something to do while a train is saved up for */
+  town?: GoalTown;
   /** how far the contract is, 0 to 1, for the thin bar under the line; absent when it is not about a contract */
   progress?: number;
 }
@@ -181,11 +191,13 @@ export function goalView(s: GoalState, w: GoalWords, over: GoalHandover): GoalVi
     : '';
   const at = goalPoint(s, current);
   const points = at ? { points: at } : {};
+  const town = current === null && over.town ? { town: over.town } : {};
   if (s.contract) {
     const next = over.grow ?? over.tip;
     return {
       ...contractView(done, current, s.contract, w),
       ...(next ? { next } : {}),
+      ...town,
       ...ageOf(ageLine),
       ...points,
     };
@@ -218,7 +230,7 @@ export function goalView(s: GoalState, w: GoalWords, over: GoalHandover): GoalVi
   }
   // the steps are done: the next age stays in view, unless the sentence is already about it
   const age = current === null && text !== ageLine ? ageOf(ageLine) : {};
-  return { done, current, text, ...age, ...points };
+  return { done, current, text, ...town, ...age, ...points };
 }
 
 const ageOf = (line: string): { age?: string } => (line ? { age: line } : {});
@@ -341,6 +353,10 @@ export class GoalLine {
   private pips = new Map<GoalStepId, HTMLElement>();
   private text = el('span', { class: 'goal-text' });
   private next = el('span', { class: 'goal-next' });
+  private townText = el('span');
+  private townBtn = el('button', { class: 'btn small goal-do', type: 'button' });
+  private town = el('span', { class: 'goal-town' }, this.townText, this.townBtn);
+  private townTool: NonNullable<GoalTown['button']>['tool'] | null = null;
   private age = el('span', { class: 'goal-age' });
   private barFill = el('i');
   private bar = el('span', { class: 'goal-bar' }, this.barFill);
@@ -352,6 +368,8 @@ export class GoalLine {
   private lastKey = '';
   /** the player hid the line: the game reads this to write the setting */
   onHide: (() => void) | null = null;
+  /** take up the tool of the town's step */
+  onTool: ((tool: NonNullable<GoalTown['button']>['tool']) => void) | null = null;
   visible = true;
 
   constructor() {
@@ -371,10 +389,14 @@ export class GoalLine {
       e.stopPropagation();
       this.onHide?.();
     });
+    this.townBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (this.townTool) this.onTool?.(this.townTool);
+    });
     this.bar.style.display = 'none';
     this.root.append(
       pips,
-      el('span', { class: 'goal-col' }, this.text, this.next, this.age),
+      el('span', { class: 'goal-col' }, this.text, this.next, this.town, this.age),
       close,
       this.bar,
     );
@@ -435,8 +457,9 @@ export class GoalLine {
     const text = this.said?.text ?? this.note?.text ?? v.text;
     const bar = this.said || this.note ? undefined : v.progress;
     const next = this.said || this.note ? '' : (v.next ?? '');
+    const town = this.said || this.note ? undefined : v.town;
     const age = this.said || this.note ? '' : (v.age ?? '');
-    const key = `${v.done.join(',')}|${v.current}|${text}|${next}|${age}|${this.note ? 1 : 0}|${this.said ? (this.said.bad ? 2 : 1) : 0}|${bar === undefined ? '' : Math.round(bar * 100)}`;
+    const key = `${v.done.join(',')}|${v.current}|${text}|${next}|${town?.text ?? ''}|${age}|${this.note ? 1 : 0}|${this.said ? (this.said.bad ? 2 : 1) : 0}|${bar === undefined ? '' : Math.round(bar * 100)}`;
     if (key === this.lastKey) return;
     this.lastKey = key;
     for (const [id, pip] of this.pips) {
@@ -454,6 +477,11 @@ export class GoalLine {
     setRich(this.text, text);
     setRich(this.next, next);
     this.next.style.display = next ? '' : 'none';
+    setRich(this.townText, town?.text ?? '');
+    this.town.style.display = town ? '' : 'none';
+    this.townTool = town?.button?.tool ?? null;
+    this.townBtn.style.display = town?.button ? '' : 'none';
+    if (town?.button) this.townBtn.textContent = town.button.label;
     setRich(this.age, age);
     this.age.style.display = age ? '' : 'none';
     // the full sentence on hover, in the game's tooltip so its goods are drawn as icons

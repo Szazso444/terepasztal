@@ -969,6 +969,7 @@ export function createPlayUi(
     showGoal(false);
     host.saveSettings();
   };
+  goalLine.onTool = (tool) => toolbar.select(tool);
   showGoal(d.settings.goalLine !== false);
   /** The camera over a tile, keeping its zoom; from the overview, back in the field. */
   const lookAt = (x: number, y: number) => {
