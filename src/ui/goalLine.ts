@@ -126,6 +126,8 @@ export interface GoalView {
    * when the sentence is that line itself.
    */
   age?: string;
+  /** what to do next while a contract runs, on a line of its own under it: the contract never hides it */
+  next?: string;
   /** how far the contract is, 0 to 1, for the thin bar under the line; absent when it is not about a contract */
   progress?: number;
 }
@@ -179,8 +181,15 @@ export function goalView(s: GoalState, w: GoalWords, over: GoalHandover): GoalVi
     : '';
   const at = goalPoint(s, current);
   const points = at ? { points: at } : {};
-  if (s.contract)
-    return { ...contractView(done, current, s.contract, w), ...ageOf(ageLine), ...points };
+  if (s.contract) {
+    const next = over.grow ?? over.tip;
+    return {
+      ...contractView(done, current, s.contract, w),
+      ...(next ? { next } : {}),
+      ...ageOf(ageLine),
+      ...points,
+    };
+  }
   switch (current) {
     case 'track':
       text = G.track(w.keys.track, w.categories.track);
@@ -331,6 +340,7 @@ export class GoalLine {
   readonly root = el('div', { id: 'goal-line', class: 'panel' });
   private pips = new Map<GoalStepId, HTMLElement>();
   private text = el('span', { class: 'goal-text' });
+  private next = el('span', { class: 'goal-next' });
   private age = el('span', { class: 'goal-age' });
   private barFill = el('i');
   private bar = el('span', { class: 'goal-bar' }, this.barFill);
@@ -362,7 +372,12 @@ export class GoalLine {
       this.onHide?.();
     });
     this.bar.style.display = 'none';
-    this.root.append(pips, el('span', { class: 'goal-col' }, this.text, this.age), close, this.bar);
+    this.root.append(
+      pips,
+      el('span', { class: 'goal-col' }, this.text, this.next, this.age),
+      close,
+      this.bar,
+    );
     this.root.style.display = 'none';
   }
 
@@ -419,8 +434,9 @@ export class GoalLine {
     if (this.said && now >= this.said.until) this.said = null;
     const text = this.said?.text ?? this.note?.text ?? v.text;
     const bar = this.said || this.note ? undefined : v.progress;
+    const next = this.said || this.note ? '' : (v.next ?? '');
     const age = this.said || this.note ? '' : (v.age ?? '');
-    const key = `${v.done.join(',')}|${v.current}|${text}|${age}|${this.note ? 1 : 0}|${this.said ? (this.said.bad ? 2 : 1) : 0}|${bar === undefined ? '' : Math.round(bar * 100)}`;
+    const key = `${v.done.join(',')}|${v.current}|${text}|${next}|${age}|${this.note ? 1 : 0}|${this.said ? (this.said.bad ? 2 : 1) : 0}|${bar === undefined ? '' : Math.round(bar * 100)}`;
     if (key === this.lastKey) return;
     this.lastKey = key;
     for (const [id, pip] of this.pips) {
@@ -436,6 +452,8 @@ export class GoalLine {
       pip.classList.toggle('painted', !!pip.firstElementChild);
     }
     setRich(this.text, text);
+    setRich(this.next, next);
+    this.next.style.display = next ? '' : 'none';
     setRich(this.age, age);
     this.age.style.display = age ? '' : 'none';
     // the full sentence on hover, in the game's tooltip so its goods are drawn as icons

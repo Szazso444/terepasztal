@@ -3245,6 +3245,10 @@ input[type='range'] {
 #goal-line .goal-text {
   min-width: 0;
 }
+/* what to do next, under a running contract */
+#goal-line .goal-next {
+  min-width: 0;
+}
 /* the next age, compact, under the sentence: it stays while a contract runs */
 #goal-line .goal-age {
   min-width: 0;

@@ -353,6 +353,16 @@ describe('the next age stays on the line while a contract runs', () => {
     expect(v.text).not.toContain('Diesel');
   });
 
+  it('keeps the next thing to do under the contract: land before a tip, and no age said twice', () => {
+    expect(view({ ...done, contract }, { ...over, tip: 'Do this' }).next).toBe('Do this');
+    expect(view({ ...done, contract }, { ...over, tip: 'Do this', grow: 'Buy land' }).next).toBe(
+      'Buy land',
+    );
+    expect(view({ ...done, contract }, over).next).toBeUndefined();
+    // with no contract it is the sentence itself
+    expect(view(done, { ...over, tip: 'Do this' }).next).toBeUndefined();
+  });
+
   it('is still there with no contract, under the advisor tip or the land purchase', () => {
     expect(view(done, { ...over, tip: 'Do this' })).toMatchObject({ text: 'Do this', age: need });
     expect(view(done, { ...over, grow: 'Buy land' })).toMatchObject({

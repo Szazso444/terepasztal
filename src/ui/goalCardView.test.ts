@@ -12,6 +12,7 @@ import {
   rewardView,
   swapGain,
   type CardInput,
+  putAway,
 } from './goalCardView';
 import type { AdviceWords } from './adviceLine';
 import type { Blocker, GoalRow, TrainGoal } from '../sim/trainGoal';
@@ -206,5 +207,18 @@ describe('swapGain', () => {
   it('keys a goal by whose place it takes', () => {
     const goal = { locos: ['mav375'], wagons: [], depotId: null };
     expect(goalKey({ ...goal, replaces: 4 } as TrainGoal)).not.toBe(goalKey(goal));
+  });
+});
+
+describe('proposals put away with "not now"', () => {
+  const DAY = 240;
+  it('stay away for a game day and then come back', () => {
+    expect(putAway(null, 500, DAY)).toBe(false);
+    expect(putAway(500, 500, DAY)).toBe(true);
+    expect(putAway(500, 739, DAY)).toBe(true);
+    expect(putAway(500, 740, DAY)).toBe(false);
+  });
+  it('do not carry into a game whose clock is behind', () => {
+    expect(putAway(5000, 120, DAY)).toBe(false);
   });
 });
