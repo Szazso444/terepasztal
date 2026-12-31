@@ -65,6 +65,7 @@ export interface LoopDeps {
     | 'lines'
     | 'freeGates'
     | 'runShort'
+    | 'shortGate'
     | 'tankCoal'
     | 'consistLength'
     | 'previewModels'

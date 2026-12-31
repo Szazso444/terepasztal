@@ -119,6 +119,7 @@ import { playBuildMoment, reducedMotion } from './buildMoment';
 import { blockerText, depotTool, ghostTip, materialsLine, newCopy, savedStrip } from './depotGoal';
 import { sameConsist } from '../sim/trainLoop';
 import { goalNames, swapView } from './goalCard';
+import { railGaps, type RailGap } from '../sim/railGap';
 import type { AdviceAct } from './adviceLine';
 import { blockerWords, ownLineButton } from './goalCardView';
 import { loopOffer, sendStep, trackClassOf, type SendStep } from './sendView';
@@ -164,6 +165,8 @@ interface Check {
   served: number;
   /** it would roll out onto a line a train is already out on, with no passing place between */
   noPassing: boolean;
+  /** the nearest station whose rails reach no depot */
+  gap: RailGap | null;
   /** how long the answer stands, ms */
   lifetime: number;
 }
@@ -268,6 +271,8 @@ export class DepotScreen implements Screen {
   onWorkshop: (() => void) | null = null;
   /** take up the track tool of a line at this depot's gate */
   onLayTrack: ((depotId: number, cls: string) => void) | null = null;
+  /** show a tile of the map, behind the closed screen */
+  onShowTile: ((at: { x: number; y: number }) => void) | null = null;
   /** draw the recipe of a model the draft holds */
   onDraw: ((defId: string) => void) | null = null;
   /** what Same again came to for a train in service: said in the footer beside its button */
@@ -360,7 +365,11 @@ export class DepotScreen implements Screen {
       return dockView(c).gate ? `· ${served}` : served;
     });
     this.dockLive.toggle(this.servedLine, 'dp-notice', () => this.dockNotice() !== null);
-    this.dockLive.text(this.jamLine, () => (this.check().noPassing ? STR.sendStep.jam : ''));
+    this.dockLive.text(this.jamLine, () => {
+      const c = this.check();
+      // rails that do not reach the depot are said in the footer: mending them comes first
+      return c.noPassing && !c.gap && this.stepKind !== 'short' ? STR.sendStep.jam : '';
+    });
     this.dockLive.add(() => {
       const t = this.dockNotice() ?? '';
       if (this.servedLine.title !== t) this.servedLine.title = t;
@@ -614,6 +623,11 @@ export class DepotScreen implements Screen {
           plan.blockers.map((b) => b.kind),
           gateless,
         );
+    // rails that stop short of the depot are the first thing to mend: a new station would not help
+    const step = empty ? null : this.step();
+    this.stepKind = step?.kind ?? null;
+    const gap =
+      way === 'station' || ['jam', 'noStation', 'noWay'].includes(step?.kind ?? '') ? c.gap : null;
     // a recipe to draw is one press away: the model's own card is sure to be among the three
     const draw = plan.blockers.find((b) => b.kind === 'recipe');
     const drawOpen =
@@ -627,13 +641,13 @@ export class DepotScreen implements Screen {
           : STR.goalCard.drawFor(fmtMoney(price)),
         onClick: () => this.onDraw?.(draw.defId),
       });
-    } else if (way === 'station') {
+    } else if (way === 'station' && !gap) {
       const stop = goalNames(this.loop).stop(this.draft());
       actions.push({
         label: STR.sendStep.place(stop.name),
         onClick: () => this.onPickTool?.({ kind: 'station', defId: stop.defId }),
       });
-    } else if (way) {
+    } else if (way && way !== 'station') {
       const gauge = consistGauge(this.draft().locos.map(itemDef));
       const wanted = gauge && gauge !== 'mixed' ? gauge : 'regular';
       const depotKind = depotTool(wanted);
@@ -657,7 +671,9 @@ export class DepotScreen implements Screen {
         },
       });
     }
-    const step = empty ? null : this.step();
+    if (gap)
+      actions.push({ label: STR.sendStep.showGap, onClick: () => this.onShowTile?.(gap.at) });
+    const gapNote = gap ? STR.sendStep.railGap(gap.station.name) : null;
     if (step?.kind === 'jam' && (a.kind === 'send' || a.kind === 'build')) {
       // the gold button is the way out; going all the same is the small one beside it
       // a crowded depot holds the plan back itself: there is nothing to send past it then
@@ -675,7 +691,18 @@ export class DepotScreen implements Screen {
           },
         });
       else actions.push(this.loopAction(this.draft(), depot.id, cls, () => this.draftChanged()));
-      return { actions, note: this.footNote(c, plan, a.kind) ?? undefined };
+      return { actions, note: gapNote ?? this.footNote(c, plan, a.kind) ?? undefined };
+    }
+    if (step?.kind === 'short' && (a.kind === 'send' || a.kind === 'build')) {
+      // longer track is the way out; onto the taken line it goes only when asked to
+      if (step.short?.jams && !a.disabled)
+        actions.push({ label: STR.sendStep.sendAnyway, onClick: () => void this.press() });
+      actions.push({
+        label: STR.goalCard.trackButton,
+        primary: true,
+        onClick: () => this.onLayTrack?.(step.depot.id, step.cls),
+      });
+      return { actions, note: STR.sendStep.shortTrack(step.short?.missing ?? 1) };
     }
     const refused = step && step.kind !== 'ready' ? step : null;
     if (!way && (refused?.kind === 'noTrack' || refused?.kind === 'noWay'))
@@ -699,16 +726,29 @@ export class DepotScreen implements Screen {
     const kind =
       !refused || refused.kind === 'jam'
         ? undefined
-        : (refused.kind as 'noTrack' | 'noStation' | 'busy' | 'noWay');
+        : (refused.kind as 'noTrack' | 'noStation' | 'busy' | 'noWay' | 'short');
     const said = plan.blockers.some((b) => blockerText(b) !== null)
       ? null
       : stop?.kind === 'stop'
         ? STR.sendStep[stop.own ? 'ownLine' : 'noStation']
-        : kind
-          ? STR.sendStep[kind]
-          : null;
+        : kind === 'short'
+          ? STR.sendStep.shortTrack(refused?.short?.missing ?? 1)
+          : kind
+            ? STR.sendStep[kind]
+            : null;
     const change = same ? STR.depot.improveChange : null;
-    return { actions, note: change ?? said ?? this.footNote(c, plan, a.kind) ?? undefined };
+    return {
+      actions,
+      note: change ?? gapNote ?? said ?? this.footNote(c, plan, a.kind) ?? undefined,
+    };
+  }
+
+  /** The cut-off station nearest to the depot the train would leave from. */
+  private gap(): RailGap | null {
+    const depot = this.chosen() ?? goalDepot(this.draft(), this.loop.deps);
+    const far = (g: RailGap) =>
+      depot ? Math.abs(g.at.x - depot.x) + Math.abs(g.at.y - depot.y) : 0;
+    return railGaps(this.builder).sort((a, b) => far(a) - far(b))[0] ?? null;
   }
 
   /** Why it cannot go; what the dock already says is not said twice. */
@@ -942,6 +982,9 @@ export class DepotScreen implements Screen {
       },
     };
   }
+
+  /** what the footer last found in the way (`sendStep`) */
+  private stepKind: SendStep['kind'] | null = null;
 
   /** The gate and the line as the new train would find them; null for a draft with no engine. */
   private step(): SendStep | null {
@@ -2183,7 +2226,10 @@ export class DepotScreen implements Screen {
           seen.stops.flatMap((s) => this.builder.stationById(s.stationId)?.producedCargo() ?? []),
         ),
       ],
-      served: depot ? this.fleet.stationsServedBy(depot).length : auto.length,
+      // the depot stands on its own rails: it is not one of the stations they serve
+      served: depot
+        ? this.fleet.stationsServedBy(depot).filter((s) => !s.def.depot).length
+        : auto.length,
       lifetime: checkLifetime(seen),
       // a warning only for a train that would roll out: Dispatch stays pressable
       noPassing:
@@ -2191,6 +2237,7 @@ export class DepotScreen implements Screen {
         asked.reason === null &&
         !!seen.gate &&
         this.fleet.jamsFrom(seen.gate),
+      gap: this.gap(),
     };
     const old = this.replaced();
     const swap = old && swapView(this.loop, this.atlas, this.draft());

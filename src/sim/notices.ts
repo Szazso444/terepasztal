@@ -12,6 +12,7 @@ import { RESOURCE_IDS } from './stores';
 import { trainToRecall, recallFactsOf } from './jamWayOut';
 import { contractAtRisk, storeStaysFull, type AlertType } from './alerts';
 import { shutByWork } from './upgrade';
+import { railGaps, type RailGap } from './railGap';
 
 export type NoticeKind = 'info' | 'warn' | 'bad';
 export type NoticeTarget =
@@ -131,6 +132,16 @@ export class Notices {
   /** Withdraw a transient notice before its lifetime ends. */
   drop(key: string) {
     this.transient = this.transient.filter((t) => t.key !== key);
+  }
+
+  /** the stations cut off from every depot, kept until the track or the stations change */
+  private gaps: { key: string; list: RailGap[] } | null = null;
+  private gapsOf(builder: Builder): RailGap[] {
+    const railed = builder.stations.filter((s) => !builder.isOrphaned(s));
+    if (!railed.length) return [];
+    const key = `${builder.track.version}|${railed.map((s) => s.id).join()}`;
+    if (this.gaps?.key !== key) this.gaps = { key, list: railGaps(builder) };
+    return this.gaps.list;
   }
 
   /** A notice for each unusable piece, or one with a count when there are many. */
@@ -291,6 +302,14 @@ export class Notices {
           target: { kind: 'tile', x: s.x, y: s.y },
         });
     }
+    for (const g of this.gapsOf(src.builder))
+      out.push({
+        key: `s${g.station.id}:cutoff`,
+        kind: 'warn',
+        type: 'noroute',
+        text: STR.notice.cutOff(g.station.name),
+        target: { kind: 'tile', x: g.at.x, y: g.at.y },
+      });
     const plantsWired = new Set<string>();
     for (const e of src.power.edges()) {
       if (e.a.plant) plantsWired.add(`${e.a.x},${e.a.y}`);

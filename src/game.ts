@@ -3420,6 +3420,11 @@ export class Game implements UiHost {
       this.flashJunction(this.fleet.junctions.contributingTiles(n.target.id) ?? n.target.tiles);
     this.lookAtTile(p);
   }
+  focusTile(at: { x: number; y: number }) {
+    this.lookAtTile(at);
+    // the place alone is easily missed on a map at this distance
+    this.flashJunction([at]);
+  }
   /** Pan to a tile: the overview pans and stays, the field view goes there. */
   private lookAtTile(p: { x: number; y: number }) {
     this.follow.note('alert');
@@ -3872,6 +3877,8 @@ export class Game implements UiHost {
         tips.push({ key: n.key, kind: 'warn', text: T.unwired(n.text.split(':')[0]) });
       else if (n.key.endsWith(':orphan'))
         tips.push({ key: n.key, kind: 'bad', text: T.noPlatform(n.text.split(':')[0]) });
+      else if (n.key.endsWith(':cutoff'))
+        tips.push({ key: n.key, kind: 'warn', text: T.cutOff(n.text.split(':')[0]) });
       else if (n.key.endsWith(':held') || (t && t.blocked && t.blockedTime > 20))
         tips.push({ key: n.key, kind: 'warn', text: T.blocked(t?.name ?? '?') });
     }

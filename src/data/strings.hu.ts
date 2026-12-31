@@ -1046,6 +1046,7 @@ export const HU: Strings = {
       critical: 'Teljesen beállt',
     },
     orphaned: (n: string) => `${n}: nincs peronvágány`,
+    cutOff: (n: string) => `${n}: a sínje nem ér el pályaudvarig`,
     unwired: (n: string) => `${n}: nincs távvezetékhez kötve`,
     starved: (n: string, r: string) => `${n} erre vár: ${r}`,
     noStore: (n: string, range: number) => `${n}: ${range} csempén belül nincs készlet`,
@@ -1391,6 +1392,8 @@ export const HU: Strings = {
     tips: {
       noPlatform: (n: string) =>
         `${n}: nincs mellette sín. Fektess egy egyenes elemet az állomáshoz.`,
+      cutOff: (n: string) =>
+        `${n}: a sínje nem ér el pályaudvarig. A térképen jel mutatja, hol szakad meg: ott fordítsd el vagy pótold a sínt.`,
       noTrain:
         'Nyisd meg a Pályaudvart (F), válassz mozdonyt és kocsikat, majd nyomd meg az Indítást. Az útvonal automatikus.',
       idleStock: (n: number) =>
@@ -4014,6 +4017,9 @@ export const HU: Strings = {
     firstGoods: (good: string) => `${good} ✓ → eladva pénzt hoz`,
     layLoopFor: (cost: string) => `Építs kitérőt · ${cost}`,
     ownLine: 'Szabad kapu → új állomás',
+    railGap: (station: string) => `${station}: a sínje nem ér el a pályaudvarig`,
+    showGap: 'Mutasd a szakadást',
+    shortTrack: (n: number) => `A szabad vonal sínje ${n} mezővel rövid ehhez a vonathoz`,
     ownTrack: 'új vonal',
     otherTrain: 'Másik vonat javaslata',
     noWarehouse: (range: number) => `Állni fog · Raktár > ${range} csempe`,

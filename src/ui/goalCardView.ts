@@ -253,6 +253,18 @@ function sendingStep(i: CardInput): CardStep {
             : { label: S.layLoop, press: { act: { kind: 'loop', depotId: depot.id, cls } } },
         ...(i.ready ? { second: { label: S.sendAnyway, press: 'send' as const } } : {}),
       };
+    case 'short':
+      return {
+        text: S.shortTrack(send.short?.missing ?? 1),
+        tone: 'short',
+        button: {
+          label: STR.goalCard.trackButton,
+          press: { act: { kind: 'track', depotId: depot.id, cls } },
+        },
+        ...(i.ready && send.short?.jams
+          ? { second: { label: S.sendAnyway, press: 'send' as const } }
+          : {}),
+      };
     case 'busy':
       // pressed once, it goes by itself when the gate clears
       return i.queued
