@@ -12,9 +12,10 @@ import { surfaceNoise } from '../terrainMaterials';
 import { SOFT_BANKS } from './bank';
 
 /** The plants of a land's banks, the commonest first. */
-const PLANTS: Readonly<Record<number, readonly string[]>> = {
+const PLANTS: Readonly<Record<number, readonly (string | null)[]>> = {
   [Biome.Plains]: [
-    'banks/grass_tall',
+    // (tall grass: the painted blades of the bank are that, and a picture more would only cost)
+    null,
     'banks/thornbush',
     'props/bush_2',
     'banks/ferns',
@@ -112,10 +113,12 @@ export function bankPlants(map: GameMap, x: number, y: number): IslePiece[] {
       // high up every tile is a bank: few of them have any at the foot, but the far crests, straight
       // lines one behind the other, are broken by clumps
       if (roll(n) > thick * (list === HIGH ? (foot ? 1.3 : 3.4) * thin : foot ? 3 : 4)) continue;
+      const id = list[Math.floor(roll(6 + n) ** 1.5 * list.length)];
+      if (!id) continue;
       const t = (n - 0.5) * 0.5 + (roll(2 + n) - 0.5) * 0.5,
         o = foot ? 0.1 + 0.14 * roll(4 + n) : 0.2 + 0.14 * roll(4 + n);
       out.push({
-        id: list[Math.floor(roll(6 + n) ** 1.5 * list.length)],
+        id,
         x: x + dx * o + (dx ? 0 : t),
         y: y + dy * o + (dy ? 0 : t),
         foam: false,
