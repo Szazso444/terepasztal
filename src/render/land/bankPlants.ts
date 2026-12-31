@@ -9,6 +9,7 @@ import { levelAt } from '../../world/elevation';
 import { Biome, Terrain, climateAtIndex, type GameMap } from '../../world/tiles';
 import type { IslePiece } from '../isle';
 import { surfaceNoise } from '../terrainMaterials';
+import { SOFT_BANKS } from './bank';
 
 /** The plants of a land's banks, the commonest first. */
 const PLANTS: Readonly<Record<number, readonly string[]>> = {
@@ -29,6 +30,17 @@ const PLANTS: Readonly<Record<number, readonly string[]>> = {
   [Biome.Taiga]: ['banks/juniper', 'props/fern_1', 'banks/heather', 'banks/grass_tall'],
   [Biome.Swamp]: ['banks/grass_tall', 'banks/ferns', 'props/bush_2'],
 };
+/**
+ * What lies in groups on the edge above a soft bank (land/bank.ts), of uneven width: between them only
+ * the broad shade tells the level.
+ */
+const EDGE = [
+  'banks/heather',
+  'land_taiga/lichen',
+  'land_taiga/heather_low',
+  'land_taiga/birch_dwarf',
+  'land_taiga/boulders_sunk',
+];
 /** Those of the high country. */
 const HIGH = [
   'land_stone/dwarf_pine',
@@ -58,6 +70,33 @@ export function bankPlants(map: GameMap, x: number, y: number): IslePiece[] {
   const wx = x + map.originX,
     wy = y + map.originY,
     thick = surfaceNoise(wx / 2.3 + 7, wy / 2.3 - 3, map.seed + 5441) - 0.44;
+  if (SOFT_BANKS.has(climateAtIndex(map, i)))
+    for (const [k, [dx, dy]] of [
+      [1, 0],
+      [0, 1],
+    ].entries()) {
+      const nx = x + dx,
+        ny = y + dy;
+      if (nx >= map.w || ny >= map.h || levelAt(map, nx, ny) >= level) continue;
+      if (!TURF.has(map.terrain[ny * map.w + nx])) continue;
+      const roll = (n: number) => hash2(wx * 5 + k + n * 11, wy * 5 - k - n * 17, map.seed + 5449),
+        group = surfaceNoise(wx / 1.9 - 13, wy / 1.9 + 5, map.seed + 5451) - 0.5;
+      for (let n = 0; n < 3; n++) {
+        if (roll(n) > group * 3.4) continue;
+        const t = (n - 1) * 0.3 + (roll(3 + n) - 0.5) * 0.3,
+          o = 0.12 + 0.3 * roll(6 + n);
+        out.push({
+          id: EDGE[Math.floor(roll(9 + n) * EDGE.length)],
+          x: x + (dx ? o : t),
+          y: y + (dy ? o : t),
+          foam: false,
+          scale: 0.5 + 0.55 * roll(12 + n),
+          ...(roll(15 + n) < 0.5 && { flip: true }),
+        });
+      }
+    }
+  // fewer and fewer the higher it is
+  const thin = Math.max(0.25, 1 - (level - FROM) / 7);
   if (thick <= 0) return out;
   // the sides of the tile: [step in x, step in y, whether what is seen there is the foot of the bank]
   for (const [k, [dx, dy, foot]] of SIDES.entries()) {
@@ -72,7 +111,7 @@ export function bankPlants(map: GameMap, x: number, y: number): IslePiece[] {
     for (let n = 0; n < 2; n++) {
       // high up every tile is a bank: few of them have any at the foot, but the far crests, straight
       // lines one behind the other, are broken by clumps
-      if (roll(n) > thick * (list === HIGH ? (foot ? 1.3 : 3.4) : foot ? 3 : 4)) continue;
+      if (roll(n) > thick * (list === HIGH ? (foot ? 1.3 : 3.4) * thin : foot ? 3 : 4)) continue;
       const t = (n - 0.5) * 0.5 + (roll(2 + n) - 0.5) * 0.5,
         o = foot ? 0.1 + 0.14 * roll(4 + n) : 0.2 + 0.14 * roll(4 + n);
       out.push({

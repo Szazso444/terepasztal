@@ -102,7 +102,16 @@ and three hill/mountain/void variants present in the catalog.
   land about a third of the banks is rock: a crag stands where the ground drops, its foot on the
   lower tread and its top about level with the upper one, great in the heart of a mass, smaller at
   its rim, with small stones in the turf round it. One mass dominates a mountain, clear treads lie
-  between the groups, and a stream keeps half a tile of bank. On green hills one group stands in a
+  between the groups, no crag stands on the head of another, and a stream keeps half a tile of bank.
+  Beside a crag the step goes on for up to three tiles in low outcrops of the same stone, smaller and
+  smaller, and ends in the turf; here and there a fan of stones has run down over a step. The banks
+  between are those of any turf (`land/bank.ts`, `land/verdure.ts`) under a light that follows the level alone along
+  all of a step (`land/treads.ts`): its edge is lit and fades inward over a third of a tile, a soft shade
+  begins right under it, and `land/hillSteps.test.ts` measures that a player can tell it. How strong it
+  is wanders and differs from step to step. Stones and low growth sit on the edge. The treads are short turf, straw, gravel
+  and bare plates of rock, with less grass and fewer flowers the higher they lie (`land/stone.ts`).
+  Small stones are painted into the ground with their chunk (`land/litter.ts`), as they never
+  move. On green hills one group stands in a
   wide view. Crags give way to what is built where they stand, behind and right before them, and
   leave most of every ledge in sight. Off the desert and the mesa the map's own rocks and boulders
   are drawn with stones of the same sheets. No height changes. A

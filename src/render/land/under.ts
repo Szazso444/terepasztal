@@ -50,7 +50,7 @@ interface Foot {
   skirt?: true;
 }
 const ROOTED: readonly Foot[] = [
-  { of: /^land_stone\/crag/, pool: 1.12, blades: 0, close: true },
+  { of: /^land_stone\/crag_/, pool: 1.12, blades: 0, close: true },
   { of: /^props\/poplar/, pool: 1.5, blades: 0.95 },
   { of: /^props\/(birch|deadtree)/, pool: 1.05, blades: 0.4 },
   { of: /^props\/(pine|spruce|larch)/, pool: 1.1, blades: 0.45 },
@@ -169,8 +169,8 @@ export function underOf(
     const k = (Math.min(92, width * foot.pool) / POOL) * (0.94 + 0.14 * roll(1));
     out.push({
       key: `land_under/pool_${Math.floor(roll(2) * 3)}`,
-      dx: width * (foot.close ? 0.05 : foot.skirt ? 0.12 : 0.2),
-      dy: width * (foot.close ? -0.02 : foot.skirt ? 0.02 : 0.05),
+      dx: width * (foot.close ? 0.13 : foot.skirt ? 0.12 : 0.2),
+      dy: width * (foot.close ? 0.02 : foot.skirt ? 0.02 : 0.05),
       sx: roll(3) < 0.5 ? -k : k,
       sy: k,
       tint: tone.pool,

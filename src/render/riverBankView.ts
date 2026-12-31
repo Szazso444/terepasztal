@@ -24,6 +24,8 @@ import {
 } from './isle';
 import { FAR_LAND, LOW_LAND, bookAt, placesFor } from './land/places';
 import { cragsNear } from './land/crags';
+import { litterOf } from './land/litter';
+import type { LitterList, Lying } from './land/litterList';
 import { bankFor, type BankContext, type BankPiece } from './riverBank';
 import type { StandsInWater } from './water/parts';
 import { seaRocksFor, SPRAYED, SUNKEN } from './seaRocks';
@@ -62,6 +64,8 @@ export interface BankHost {
   sway?(s: Sprite, kind: string, key: string): void;
   /** gives picture `key` with its foot at (x, y) the shade and the grass at its foot (land/under.ts) */
   under?(s: Sprite, key: string, x: number, y: number): void;
+  /** where small stones are laid that the ground's painter draws; without it they are sprites */
+  litter?(): LitterList | null;
 }
 
 interface Placed {
@@ -70,6 +74,8 @@ interface Placed {
   id: string;
   /** null: the shadow alone, of a palm the map draws */
   body: Sprite | null;
+  /** it is painted into the ground instead */
+  lying: Lying | null;
   shade: Sprite | null;
   foam: Sprite | null;
   /** its foot under the water (isle.ts) */
@@ -280,7 +286,10 @@ export class RiverBanks {
 
   drop(i: number) {
     if (this.tiles.has(i)) this.stands = false;
-    for (const p of this.tiles.get(i) ?? []) for (const s of spritesOf(p)) s?.destroy();
+    for (const p of this.tiles.get(i) ?? []) {
+      for (const s of spritesOf(p)) s?.destroy();
+      if (p.lying) this.host.litter?.()?.remove(p.lying);
+    }
     this.tiles.delete(i);
     this.floaters.drop(i);
   }
@@ -403,9 +412,24 @@ export class RiverBanks {
     const low =
       piece.flat ||
       ((LOW_LAND.has(key) || LOW_ISLE.has(key)) && host.behindRails(piece.x, piece.y));
-    const body = piece.shadow
-      ? null
-      : this.sprite(key, at, low || sunken ? ground : host.objects, scale);
+    // one at a stream stands out of the water: the painted ground is under that
+    const inWater =
+        host.map.terrain[Math.round(piece.y) * host.map.w + Math.round(piece.x)] === Terrain.Water,
+      litter = piece.foam || piece.flip || inWater ? -1 : litterOf(key, scale),
+      lying =
+        (litter >= 0 &&
+          host
+            .litter?.()
+            ?.add(
+              [litter, Math.round(at.x), Math.round(at.y), scale],
+              Math.round(piece.x),
+              Math.round(piece.y),
+            )) ||
+        null;
+    const body =
+      piece.shadow || lying
+        ? null
+        : this.sprite(key, at, low || sunken ? ground : host.objects, scale);
     if (body) {
       body.zIndex = depthKey(piece.x, piece.y, 10);
       body.tint = host.tint();
@@ -458,6 +482,7 @@ export class RiverBanks {
       x: piece.x,
       y: piece.y,
       id: piece.id,
+      lying,
       body,
       shade,
       foam,

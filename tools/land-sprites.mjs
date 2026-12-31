@@ -14,7 +14,9 @@
  * shadow: it has a pool of shade, src/render/land/under.ts) or `part` (no
  * shadow, held by its middle: a wheel, a bird in the air). A piece of null leaves a cell out. A fifth
  * value `[x0, y0, x1, y1]` takes only that part of the cell (shares of it); four more numbers
- * leave a part of that out again. A sheet's `ease` (0 to 1) takes that much of the dark contour off its pieces. Sheets are `cells` x
+ * leave a part of that out again. A sheet's `ease` (0 to 1) takes that much of the dark contour off its pieces;
+ * its `root` cuts their feet to blades that many texels high; its
+ * `sunk` (`{ of, below, tone }`) names those that are there a second time as `sunk_<id>`, half under the turf. Sheets are `cells` x
  * `cells`, row by row, on a flat backdrop, as tools/isle-sprites.mjs takes them; the loose specks a
  * painted sheet has between its pieces are left out.
  *
@@ -151,6 +153,58 @@ export function eased(f, share) {
   return f;
 }
 
+/**
+ * The frame `key` as a stone half under the turf: its foot is gone, along a line of blades that stand up
+ * before it, and its colour is multiplied by `tone`. `below` is how much of its height stays.
+ */
+export function sunk(f, key, below, tone) {
+  const { width: w, height: h } = f.png,
+    png = new PNG({ width: w, height: h });
+  f.png.data.copy(png.data);
+  let x0 = w,
+    x1 = 0,
+    y1 = 0;
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++)
+      if (png.data[(y * w + x) * 4 + 3] > 40) {
+        x0 = Math.min(x0, x);
+        x1 = Math.max(x1, x);
+        y1 = Math.max(y1, y);
+      }
+  const line = Math.round(y1 * below),
+    middle = (x0 + x1) / 2,
+    half = Math.max(1, (x1 - x0) / 2);
+  for (let x = 0; x < w; x++) {
+    // blades some six texels wide, each a point, and the line rises to both ends of the stone
+    const blade = Math.abs(((((x * 0.83 + 3 * Math.sin(x * 0.31)) % 7) + 7) % 7) - 3.5) / 3.5,
+      till = line - blade * (7 + 4 * Math.sin(x * 0.17)) - 9 * ((x - middle) / half) ** 2;
+    for (let y = 0; y < h; y++) {
+      const k = (y * w + x) * 4;
+      if (y > till) png.data[k + 3] = 0;
+      for (let c = 0; c < 3; c++) png.data[k + c] = Math.round(png.data[k + c] * tone[c]);
+    }
+  }
+  return { key, png, ax: f.ax, ay: Math.min(f.ay, line - 4) };
+}
+
+/** The frame with its foot cut to blades up to `depth` texels high, which the ground's turf shows through. */
+export function rooted(f, depth) {
+  const { width: w, height: h, data } = f.png,
+    foot = Array.from({ length: w }, (_, x) => {
+      let y = h - 1;
+      while (y >= 0 && data[(y * w + x) * 4 + 3] < 128) y--;
+      return y;
+    });
+  for (let x = 0; x < w; x++) {
+    if (foot[x] < h * 0.5) continue;
+    const blade = 1 - Math.abs(((((x * 0.9 + 3 * Math.sin(x * 0.23)) % 8) + 8) % 8) - 4) / 4,
+      high = depth * blade * (0.55 + 0.45 * Math.sin(x * 0.11 + 1));
+    for (let y = Math.ceil(foot[x] - high); y < h; y++)
+      if (y > foot[x] - high) data[(y * w + x) * 4 + 3] = 0;
+  }
+  return f;
+}
+
 /** The finished frames of one sheet of a biome. */
 function framesOf(path, cells, pieces, group, biome) {
   const png = withoutSpecks(PNG.sync.read(readFileSync(path)));
@@ -224,11 +278,23 @@ export function run(
   const dir = join(source, `land-${biome}`),
     group = `land_${biome}`,
     { sheets } = JSON.parse(readFileSync(join(dir, 'pieces.json'), 'utf8'));
-  const items = sheets.flatMap(({ file, cells, pieces, ease }) =>
-    framesOf(join(dir, file), cells, pieces, group, biome).map((f) =>
-      snug(ease ? eased(f, ease) : f),
-    ),
-  );
+  const items = sheets.flatMap(({ file, cells, pieces, ease, root, sunk: half }) => {
+    const frames = framesOf(join(dir, file), cells, pieces, group, biome);
+    return [
+      ...frames,
+      ...(half?.of ?? []).map((id) =>
+        sunk(
+          frames.find((f) => f.key === `${group}/${id}`),
+          `${group}/sunk_${id}`,
+          half.below,
+          half.tone,
+        ),
+      ),
+    ].map((f) => {
+      const e = ease ? eased(f, ease) : f;
+      return snug(root ? rooted(e, root) : e);
+    });
+  });
   const { sheet, frames } = packFrames(items, 2048);
   for (const { key, png } of items) {
     const cut = cutOf(png);

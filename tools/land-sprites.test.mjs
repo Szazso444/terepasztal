@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';
-import { eased, biomes, run } from './land-sprites.mjs';
+import { eased, rooted, sunk, biomes, run } from './land-sprites.mjs';
 
 describe("a biome's own atlas", () => {
   it('is what its painted sheets give', () => {
@@ -68,5 +68,47 @@ describe('the eased contour', () => {
     expect(at(f, 20, 20)).toBe(30);
     expect(at(f, 12, 12)).toBe(180);
     for (let i = 3; i < f.png.data.length; i += 4) expect(f.png.data[i]).toBe(rock().png.data[i]);
+  });
+});
+
+describe('a stone half under the turf', () => {
+  it('loses its foot along a ragged line and keeps the rest, in its own tone', () => {
+    const png = new PNG({ width: 60, height: 40 });
+    png.data.fill(0);
+    for (let y = 4; y < 36; y++)
+      for (let x = 6; x < 54; x++) png.data.set([200, 200, 200, 255], (y * 60 + x) * 4);
+    const f = sunk({ key: 'a', png, ax: 30, ay: 30 }, 'b', 0.8, [0.9, 0.9, 0.8]),
+      foot = (x) => {
+        let y = 39;
+        while (y >= 0 && !f.png.data[(y * 60 + x) * 4 + 3]) y--;
+        return y;
+      },
+      feet = Array.from({ length: 44 }, (_, i) => foot(8 + i));
+    expect(f.key).toBe('b');
+    expect(Math.max(...feet)).toBeLessThanOrEqual(28);
+    expect(new Set(feet).size).toBeGreaterThan(5);
+    expect([...f.png.data.subarray((6 * 60 + 30) * 4, (6 * 60 + 30) * 4 + 4)]).toEqual([
+      180, 180, 160, 255,
+    ]);
+    expect(png.data[(35 * 60 + 30) * 4 + 3]).toBe(255);
+  });
+});
+
+describe('a crag in the turf', () => {
+  it('stands in blades along its foot and is whole above them', () => {
+    const png = new PNG({ width: 60, height: 60 });
+    png.data.fill(0);
+    for (let y = 4; y < 56; y++)
+      for (let x = 6; x < 54; x++) png.data.set([200, 200, 200, 255], (y * 60 + x) * 4);
+    const f = rooted({ key: 'a', png, ax: 30, ay: 50 }, 11),
+      feet = Array.from({ length: 48 }, (_, i) => {
+        let y = 59;
+        while (y >= 0 && !f.png.data[(y * 60 + 6 + i) * 4 + 3]) y--;
+        return y;
+      });
+    expect(Math.min(...feet)).toBeGreaterThanOrEqual(55 - 12);
+    expect(Math.max(...feet)).toBeGreaterThanOrEqual(54);
+    expect(new Set(feet).size).toBeGreaterThan(5);
+    for (let y = 4; y < 43; y++) expect(f.png.data[(y * 60 + 30) * 4 + 3]).toBe(255);
   });
 });
