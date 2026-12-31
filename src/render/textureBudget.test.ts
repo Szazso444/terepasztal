@@ -123,7 +123,6 @@ const inView = (zoom: number) =>
     if (!pages) throw new Error(`no pages of ${stem} in public/assets/rolling.json`);
     return s + sum(pages, zoom);
   }, 0);
-const standIns = () => vehicles.reduce((s, pages) => s + sum(pages), 0);
 
 /**
  * The budgets, all in one place (MiB). The values beside each are those of the pictures and planners
@@ -135,8 +134,17 @@ const BUDGET = {
   groundFar: 448,
   /** The close-view copies, which residency.ts's sum leaves out: 48 of 4.95 MiB are 238. */
   closeCopies: 240,
-  /** Every vehicle of the content out of view, as soft stand-ins: 373. */
-  standIns: 400,
+  /**
+   * One model out of view, by its pages, so that a new model costs no other its room. Its stock
+   * pages are cut to the stand-in level, 1.33 MiB for a full 4096 x 4096 one: at most 4.75, the
+   * four pages of the Big Boy.
+   */
+  standInStock: 5.5,
+  /**
+   * And its lit page, which is blended and of an odd size, so it stays whole even out of view
+   * (`exactLevel`): at most 26.3, the double-deck coach's 4075 x 1268.
+   */
+  standInLit: 28,
   /** The station's trains drawn, at the zoom: 95, 194, 225 and 624. */
   inView: { 0.5: 105, 0.75: 215, 1: 250, 2: 690 } as Record<number, number>,
   /** The other pictures, measured in a browser's late game (residency.ts); not computed here. */
@@ -190,12 +198,17 @@ describe('the textures of a late game at 1920 x 1080', () => {
     ).toBe('nearest');
   });
 
-  it('keeps every vehicle of the content as a stand-in within budget', () => {
+  it('keeps each vehicle model’s stand-in within budget', () => {
     expect(vehicles.length).toBeGreaterThan(100);
-    expect(
-      standIns() / MiB,
-      'STANDIN_LEVEL and levelFor in residency.ts, the toned sheets in ironTone.ts, or the pages Art ships under public/assets',
-    ).toBeLessThanOrEqual(BUDGET.standIns);
+    for (const [stem, pages] of byStem)
+      for (const [kind, blended, budget] of [
+        ['stock', false, BUDGET.standInStock],
+        ['lit', true, BUDGET.standInLit],
+      ] as const)
+        expect(
+          sum(pages.filter((p) => p.blended === blended)) / MiB,
+          `${stem}, ${kind} pages out of view: STANDIN_LEVEL in residency.ts, the toned sheets in ironTone.ts, or this model's pages under public/assets`,
+        ).toBeLessThanOrEqual(budget);
   });
 
   it('keeps the trains of a late station within budget at each zoom', () => {

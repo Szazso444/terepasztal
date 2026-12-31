@@ -13,10 +13,17 @@ import { staysPng } from './webp-assets.mjs';
 const ASSETS = 'public/assets';
 const MiB = 1 << 20;
 /**
- * The budget: 42.5 MiB as the pictures are. A connection of 20 Mbit/s takes about 18 s
- * for that; a new picture group, or one saved as PNG again, shows here first.
+ * The budget, without the models' own shared pages: 41.8 MiB as the pictures are. A connection of
+ * 20 Mbit/s takes about 18 s for that; a new picture group, or one saved as PNG again, shows here
+ * first.
  */
-const BUDGET = 44.5 * MiB;
+const BUDGET = 43.8 * MiB;
+/**
+ * A vehicle model's own shared page, asked at boot for every model there is, so each is budgeted
+ * by itself and a new model takes no room from the rest: 66 KiB at most (the Little Joe).
+ */
+const MODEL_BUDGET = 96 * 1024;
+const MODEL_PAGE = /^rolling-shared-(loco|wagon)_/;
 
 const size = (file) => statSync(`${ASSETS}/${file}`).size;
 const json = (file) => JSON.parse(readFileSync(`${ASSETS}/${file}`, 'utf8'));
@@ -56,8 +63,9 @@ describe('the weight of a first start', () => {
 
   it('keeps the pictures asked for at boot under the budget', () => {
     expect(files.length).toBeGreaterThan(50);
-    const total = files.reduce((sum, f) => sum + size(f), 0);
-    const largest = [...files]
+    const rest = files.filter((f) => !MODEL_PAGE.test(f));
+    const total = rest.reduce((sum, f) => sum + size(f), 0);
+    const largest = [...rest]
       .sort((a, b) => size(b) - size(a))
       .slice(0, 5)
       .map((f) => `${f} ${(size(f) / MiB).toFixed(1)}`);
@@ -65,6 +73,16 @@ describe('the weight of a first start', () => {
       total / MiB,
       `pictures of public/assets asked at boot (ATLAS_GROUPS in src/art/index.ts); the largest, MiB: ${largest.join(', ')}. Run node tools/webp-assets.mjs, or make a group load when first wanted`,
     ).toBeLessThanOrEqual(BUDGET / MiB);
+  });
+
+  it('keeps each vehicle model’s page asked at boot under its budget', () => {
+    const own = files.filter((f) => MODEL_PAGE.test(f));
+    expect(own.length).toBeGreaterThan(20);
+    for (const f of own)
+      expect(
+        size(f) / 1024,
+        `${f}, asked at every start (rolling.json "shared"): fewer or smaller frames in it`,
+      ).toBeLessThanOrEqual(MODEL_BUDGET / 1024);
   });
 
   it('ships no PNG that would be smaller as a WebP', () => {

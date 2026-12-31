@@ -28,10 +28,12 @@ describe('the pictures of public/assets', () => {
 
   it('every frames file has its picture', () => {
     for (const file of files.filter((f) => /^[^/]+\.json$/.test(f))) {
+      const name = file.slice(0, -'.json'.length);
+      // a WebP serves either format, and the files are large to parse: only the rest are read
+      if (there(`${name}.webp`)) continue;
       const json = JSON.parse(readFileSync(`${ASSETS}/${file}`, 'utf8'));
       // terrain-surfaces.json and wild-surfaces.json name their materials, not frames
       if (!json.frames && !json.materials) continue;
-      const name = file.slice(0, -'.json'.length);
       const want = json.format === 'webp' ? ['webp'] : ['webp', 'png'];
       expect(
         want.some((ext) => there(`${name}.${ext}`)),
