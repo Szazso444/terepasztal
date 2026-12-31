@@ -410,9 +410,9 @@ const MOSS: Ramp = [
   ],
   // the same mosses on the shaded side of a hummock, and on its side to the light
   RUST_DIM: Ramp = [
-    [30, 22, 24],
-    [66, 44, 34],
-    [104, 72, 46],
+    [24, 18, 20],
+    [55, 36, 29],
+    [90, 61, 40],
   ],
   GOLD_DIM: Ramp = [
     [32, 30, 22],
@@ -420,9 +420,9 @@ const MOSS: Ramp = [
     [114, 98, 50],
   ],
   RUST_LIT: Ramp = [
-    [88, 58, 34],
-    [172, 120, 64],
-    [236, 190, 114],
+    [94, 62, 35],
+    [186, 130, 68],
+    [246, 204, 126],
   ],
   // of a low one, which keeps back beside those of the heart
   RUSSET_DIM: Ramp = [
@@ -457,6 +457,11 @@ const MOSS: Ramp = [
     [44, 51, 30],
     [82, 88, 48],
     [120, 122, 68],
+  ],
+  LAWN_DUSK: Ramp = [
+    [36, 39, 27],
+    [62, 62, 38],
+    [92, 88, 52],
   ],
   LAWN_RUST: Ramp = [
     [50, 41, 27],
@@ -601,11 +606,12 @@ interface Hummock {
   r: number;
   kind: number;
 }
-/** What a hummock is of: bright orange moss, dull russet, green, golden. */
+/** What a hummock is of: bright orange moss, dull russet, green, golden, or dark and low. */
 const ORANGE = 0,
   RUSSET = 1,
   GREEN = 2,
-  GOLDEN = 3;
+  GOLDEN = 3,
+  DUSKY = 4;
 /** The heart of a stretch of bog: its one large pool, and the high hummocks that stand round it. */
 interface Heart {
   x: number;
@@ -616,15 +622,18 @@ interface Heart {
 /** Tiles to a square of the land that may hold one, the half depth of its pool, and how far it keeps others off. */
 const HEART = 12,
   WIDE = 1.12,
-  OWN = 4.8;
-/** Beside its pool, along the screen and down it: two behind it, the rest lower and at its sides. */
+  OWN = 4.8,
+  // and how far off its last hummock ends
+  LAST = 6.4;
+/** Beside its pool, along the screen and down it: two behind it with a gap between, the rest lower and at its sides, one far before it. */
 const ROUND: readonly (readonly [across: number, down: number, r: number, kind: number])[] = [
   [-1.3, -2.35, 1.2, ORANGE],
-  [1.75, -2, 0.8, ORANGE],
-  [3.35, -0.5, 0.75, RUSSET],
+  [2.45, -1.65, 0.66, ORANGE],
+  [4, 0.1, 0.62, RUSSET],
   [-3.4, -0.1, 0.8, GREEN],
   [2.3, 2.15, 0.8, ORANGE],
   [-2.5, 1.75, 0.42, GOLDEN],
+  [1.8, 5.6, 0.8, DUSKY],
 ];
 /** What is worked out once by square of the land; begun anew before it grows large. */
 function kept<T>(make: (a: number, b: number) => T) {
@@ -692,13 +701,13 @@ const heartOf = kept((a, b): Heart | null => {
   return h;
 });
 /** The heart whose bog the point lies in, if any. */
-function heartAt(wx: number, wy: number) {
+function heartAt(wx: number, wy: number, far = OWN) {
   const a = Math.floor(wx / HEART - 0.5),
     b = Math.floor(wy / HEART - 0.5);
   for (let j = 0; j < 2; j++)
     for (let i = 0; i < 2; i++) {
       const h = heartOf(a + i, b + j);
-      if (h && Math.hypot(wx - h.x, wy - h.y) < OWN) return h;
+      if (h && Math.hypot(wx - h.x, wy - h.y) < far) return h;
     }
   return null;
 }
@@ -766,7 +775,7 @@ const humpsOf = kept((a, b): readonly Hummock[] => {
         kind: own < 0.56 ? RUSSET : own < 0.92 ? GREEN : GOLDEN,
       });
     }
-  const heart = heartAt((a + 0.5) * HUMP, (b + 0.5) * HUMP);
+  const heart = heartAt((a + 0.5) * HUMP, (b + 0.5) * HUMP, LAST);
   if (heart) list.push(...heart.round);
   return list;
 });
@@ -825,6 +834,11 @@ const russet = (s: Spot) =>
   surfaceNoise(s.wx / 2.4, s.wy / 2.4, 2981) -
   0.52 +
   (surfaceNoise(s.wx / 0.5, s.wy / 0.5, 2983) - 0.5) * 0.3;
+/** Where the lawn darkens, slowly, over some six tiles. */
+const dusk = (s: Spot) =>
+  surfaceNoise(s.wx / 5.5, s.wy / 5.5, 2985) -
+  0.5 +
+  (surfaceNoise(s.wx / 0.8, s.wy / 0.8, 2987) - 0.5) * 0.4;
 /** Where sedge stands in it: at the water and at the foot of a hummock. The flats between lie open. */
 const sedgy = (s: Spot) => {
   const h = humpAt(s).deep;
@@ -939,6 +953,9 @@ const HUMPS: readonly (readonly [side: number, kind: number, Ramp])[] = [
   [2, RUSSET, RUSSET_LIT],
   [2, GREEN, MOSS],
   [2, GOLDEN, GOLD],
+  [0, DUSKY, RUSSET_DIM],
+  [1, DUSKY, RUSSET_DIM],
+  [2, DUSKY, RUSSET_BACK],
 ];
 const isHump = (s: Spot, side: number, kind: number) => {
   const h = humpAt(s);
@@ -1130,6 +1147,12 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
         ...wetVerge,
         { shape: 'stalks', share: (s) => 0.2 * sedgy(s), ramp: STRAW, size: [0.7, 1.2] },
         { shape: 'moss pad', share: 0.07, ramp: MOSS, size: [0.6, 1.1], gather: 2 },
+        {
+          shape: 'cushion',
+          share: (s) => (autumn ? 0 : 0.5 * inside(dusk(s) * 4)),
+          ramp: LAWN_DUSK,
+          size: [0.6, 1.3],
+        },
         {
           shape: 'cushion',
           share: (s) => (autumn || russet(s) > 0 ? 0.66 : 0),

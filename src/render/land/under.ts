@@ -59,6 +59,8 @@ interface Foot {
   skirt?: true;
   /** how high its pool is against another's of that width, 1 when left out */
   low?: number;
+  /** how strong it is, 1 when left out; a weak one lies right under the stems and not beside them */
+  thin?: number;
 }
 const ROOTED: readonly Foot[] = [
   { of: /^props\/poplar/, pool: 1.5, blades: 0.95 },
@@ -81,7 +83,8 @@ const ROOTED: readonly Foot[] = [
   { of: /^land_taiga\/(root_plate|log_)/, pool: 0.95, blades: 0.9, skirt: true, low: 0.5 },
   {
     of: /^land_taiga\/(birch|bilberry|cloudberry|heather|lichen|hummock)/,
-    pool: 1.2,
+    pool: 1.1,
+    thin: 0.6,
     blades: 0,
     skirt: true,
   },
@@ -202,12 +205,12 @@ export function underOf(
     const k = (Math.min(92, width * foot.pool) / POOL) * (0.94 + 0.14 * roll(1));
     out.push({
       key: `land_under/pool_${Math.floor(roll(2) * 3)}`,
-      dx: width * (foot.skirt ? 0.12 : 0.2),
-      dy: width * (foot.skirt ? 0.02 : 0.05),
+      dx: width * (foot.thin ? 0.05 : foot.skirt ? 0.12 : 0.2),
+      dy: foot.thin ? -1 : width * (foot.skirt ? 0.02 : 0.05),
       sx: roll(3) < 0.5 ? -k : k,
       sy: k,
       tint: tone.pool,
-      alpha: tone.cover,
+      alpha: tone.cover * (foot.thin ?? 1),
       flat: true,
       pool: [k * POOL * 0.5, k * POOL * 0.29 * (foot.low ?? 1)],
     });
