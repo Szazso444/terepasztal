@@ -165,6 +165,8 @@ interface Check {
   served: number;
   /** it would roll out onto a line a train is already out on, with no passing place between */
   noPassing: boolean;
+  /** the nearest station whose rails reach no depot */
+  gap: RailGap | null;
   /** how long the answer stands, ms */
   lifetime: number;
 }
@@ -363,7 +365,11 @@ export class DepotScreen implements Screen {
       return dockView(c).gate ? `· ${served}` : served;
     });
     this.dockLive.toggle(this.servedLine, 'dp-notice', () => this.dockNotice() !== null);
-    this.dockLive.text(this.jamLine, () => (this.check().noPassing ? STR.sendStep.jam : ''));
+    this.dockLive.text(this.jamLine, () => {
+      const c = this.check();
+      // rails that do not reach the depot are said in the footer: mending them comes first
+      return c.noPassing && !c.gap ? STR.sendStep.jam : '';
+    });
     this.dockLive.add(() => {
       const t = this.dockNotice() ?? '';
       if (this.servedLine.title !== t) this.servedLine.title = t;
@@ -621,7 +627,7 @@ export class DepotScreen implements Screen {
     const step = empty ? null : this.step();
     const gap =
       way === 'station' || ['jam', 'noStation', 'noWay'].includes(step?.kind ?? '')
-        ? this.gap()
+        ? c.gap
         : null;
     // a recipe to draw is one press away: the model's own card is sure to be among the three
     const draw = plan.blockers.find((b) => b.kind === 'recipe');
@@ -2216,6 +2222,7 @@ export class DepotScreen implements Screen {
         asked.reason === null &&
         !!seen.gate &&
         this.fleet.jamsFrom(seen.gate),
+      gap: this.gap(),
     };
     const old = this.replaced();
     const swap = old && swapView(this.loop, this.atlas, this.draft());

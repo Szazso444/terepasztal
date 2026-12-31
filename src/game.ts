@@ -3422,6 +3422,8 @@ export class Game implements UiHost {
   }
   focusTile(at: { x: number; y: number }) {
     this.lookAtTile(at);
+    // the place alone is easily missed on a map at this distance
+    this.flashJunction([at]);
   }
   /** Pan to a tile: the overview pans and stays, the field view goes there. */
   private lookAtTile(p: { x: number; y: number }) {
