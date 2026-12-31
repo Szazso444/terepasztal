@@ -114,15 +114,23 @@ describe('the offers', () => {
       }
     }
   });
-  it('brings every card of the shown ages once, then the repeatable one, up to its limit', () => {
+  it('brings every card of the ages so far once, then the repeatable one, up to its limit', () => {
     const { r } = world({ tier: 1 });
     const seen: string[] = [];
     while (!r.fields.track.offer.includes(REPEAT)) seen.push(finish(r, 'track'));
-    const all = RESEARCH_CARDS.filter((c) => c.field === 'track').map((c) => c.id);
+    const all = RESEARCH_CARDS.filter((c) => c.field === 'track' && c.age <= 1).map((c) => c.id);
     expect(seen.sort()).toEqual([...all].sort());
     for (let i = 0; i < RESEARCH.repeatMax; i++) finish(r, 'track', REPEAT);
     expect(r.fields.track.offer).toEqual([]);
     expect(researchMul('track')).toBeGreaterThan(1);
+  });
+  it('has a new card in every field in each age before the last', () => {
+    for (let age = 0; age < RESEARCH.ages.length - 1; age++)
+      for (const field of ['track', 'machine', 'town'])
+        expect(
+          RESEARCH_CARDS.some((c) => c.age === age && c.field === field),
+          `${field} in age ${age}`,
+        ).toBe(true);
   });
   it('keeps the cards of a later age out until it comes, and then fills the offer up', () => {
     const { s, r } = world();

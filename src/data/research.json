@@ -191,6 +191,18 @@
       "id": "distance_fares",
       "field": "town",
       "age": 1
-    }
+    },
+    { "id": "timetables", "field": "track", "age": 2 },
+    { "id": "rail_grinding", "field": "track", "age": 2 },
+    { "id": "regenerative_braking", "field": "machine", "age": 2 },
+    { "id": "high_capacity_cells", "field": "machine", "age": 2 },
+    { "id": "prefab_parts", "field": "town", "age": 2 },
+    { "id": "bulk_buying", "field": "town", "age": 2 },
+    { "id": "deep_cuttings", "field": "track", "age": 3 },
+    { "id": "lean_rods", "field": "machine", "age": 3 },
+    { "id": "saver_lamps", "field": "town", "age": 3 },
+    { "id": "banked_curves", "field": "track", "age": 4 },
+    { "id": "quick_start", "field": "machine", "age": 4 },
+    { "id": "welcome_office", "field": "town", "age": 4 }
   ]
 }

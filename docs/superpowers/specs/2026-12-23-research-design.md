@@ -55,7 +55,7 @@ bring less than this one's; "Research goods x" in Game tuning moves every price.
 
 ## The first 18 cards
 
-Three per field for Steam and Diesel. The later ages follow only if these make the game better.
+Three per field for Steam and Diesel.
 
 | Field   | Steam                                                   | Diesel                                                          |
 | ------- | ------------------------------------------------------- | --------------------------------------------------------------- |
@@ -68,6 +68,20 @@ Three per field for Steam and Diesel. The later ages follow only if these make t
 | Town    | Market Day: residents pay 50% more one day, traders 25% | Overflow Sales: what a full store has no room for is sold       |
 |         | Winter Crops: harvesters keep their pace in winter      | Open During Works: nothing closes while it is upgraded          |
 |         | Tiled Stove: winter heating costs no more than autumn's | Distance Fares: fares grow twice as fast with distance          |
+
+## The 12 cards of the later ages
+
+Two per field for Electric, one for Nuclear and one for Magnetic, so that no age before the last is
+without a new choice. The Hyper Age has the repeats and the cards passed over.
+
+| Field   | Electric                                                 | Nuclear                                     | Magnetic                                             |
+| ------- | -------------------------------------------------------- | ------------------------------------------- | ---------------------------------------------------- |
+| Track   | Timetables: half the wait for full wagons                | Deep Cuttings: hill ground slows no train   | Banked Curves: curves slow no train                  |
+|         | Rail Grinding: trains wear the track half as much        |                                             |                                                      |
+| Engines | Regenerative Braking: electric engines use a third less  | Lean Rods: atomic engines use half the rods | Quick Start: trains pick up speed half as fast again |
+|         | High-Capacity Cells: battery wagons hold twice as much   |                                             |                                                      |
+| Town    | Prefabricated Parts: upgrades take half the time         | Saver Lamps: homes use half the power       | Welcome Office: new residents move in twice as fast  |
+|         | Bulk Buying: what is bought on the market costs 20% less |                                             |                                                      |
 
 Repeats: Track +2% loading, Engines -2% fuel, Town +2% paid by residents, a round.
 

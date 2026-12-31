@@ -7,6 +7,8 @@ import type { Economy } from './economy';
 
 /** Spot market multipliers on the base price (buying dear, selling cheap). */
 export const BUY_MUL = 1.6;
+/** Bulk Buying (research): the share of the price the player still pays. */
+const bulk = () => (hasResearch('bulk_buying') ? 0.8 : 1);
 export const SELL_MUL = 0.6;
 /** Standing deals get a little better rate than one-off spot trades. */
 export const DEAL_BONUS = 0.9;
@@ -133,13 +135,18 @@ export class TradeDesk {
     const drift = this.priceMul(resource);
     const day = isMarketDay(this.dayOf()) ? MARKET_DAY_SELL_MUL : 1;
     return {
-      buy: Math.round(price * BUY_MUL * rules.spotPriceMul * drift * 100) / 100,
+      buy: Math.round(price * BUY_MUL * bulk() * rules.spotPriceMul * drift * 100) / 100,
       sell: Math.round(price * SELL_MUL * rules.spotPriceMul * drift * day * 100) / 100,
     };
   }
   buyPrice(resource: string) {
     return (
-      cargoDef(resource).price * BUY_MUL * DEAL_BONUS * rules.spotPriceMul * this.priceMul(resource)
+      cargoDef(resource).price *
+      BUY_MUL *
+      bulk() *
+      DEAL_BONUS *
+      rules.spotPriceMul *
+      this.priceMul(resource)
     );
   }
   /** A deal's price a unit; `today` for goods that change hands now, at the price of the day. */
