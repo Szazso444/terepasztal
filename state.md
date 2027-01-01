@@ -1,10 +1,10 @@
 # Supervisor state
 
-Last updated: 2027-01-01 (cloud run, midday, 14:05 UTC).
+Last updated: 2027-01-01 (cloud run, evening, 21:50 UTC).
 
 ## Lock
 
-cloud run 01-01 evening, started 21:35 UTC
+none (cloud run 01-01 evening ended 21:50 UTC)
 
 ## Links
 
@@ -82,6 +82,7 @@ cloud run 01-01 evening, started 21:35 UTC
 
 ## In progress
 
+- **Cloud run 01-01 evening (21:35 UTC):** no new comment on #707; develop green (`89fce326`, CI success). Drafts #1014 to #1017 still drafts, unchanged since midday. Theme: #1017's blocking bug. Opened **#1018** (`engine/1017-battery-load`, `agent:engine`) **into `claude/fun-5-later-research`, not develop**: after `research.load(j.research)` each train's saved battery is read again and clamped to the research-aware cap (by train id). Moving the research before the trains was rejected: `Research.load` deals from tier and residents, and the houses load after the trains. Checked: typecheck, lint, prettier, `src/sim/research*`/`save*` 348 pass. Commented on #1017. Next: once the author takes the drafts out of draft (and merges #1018 into #1017), merge #1016 and #1017 (both `scope:cross`, green); #1014/#1015 still need `scope:cross` and a render check.
 - **Cloud run 01-01 midday (13:30 UTC):** no new comment on #707; develop green (`89fce326`). New from the author's session (12-31 23:42 UTC): **drafts #1014 to #1017** into develop ("fun" set: rail gap notice, goal line/town step, Electric Age at 300, twelve later research cards). Theme: gating them. Added `scope:cross` to #1016 and #1017 (scope green since). #1016 was reviewed and found clean, but the merge was refused: `Pull Request is still a draft` (HTTP 405). I did not take the author's drafts out of draft. #1017: Sonnet QA found **changes needed**: High-Capacity Cells battery is clamped on load, because trains load before the saved research (`game.ts:2352` vs `:2366`, `trains.ts:4769`). Reproduced. Posted on the PR, nothing pushed to its branch. #1014 and #1015 change the screen (depot, goal line): not reviewed yet, need `scope:cross` and a render check. Next: once the author takes them out of draft, merge #1016, and fix #1017's load order (Engine, `game.ts`) or wait for his session to do it.
 - **Cloud run 12-31 evening (21:31 UTC):** no new comment on #707; develop green (`184161d7`). Open: #877 and #957 (wait on `gate:approved`); new **#1012** from the author's session (12-31 21:28 UTC, `claude/korok-hatravan` into his `art/playtest-19-living-world`, not develop: works turning, two Nuclear wagons, editor bridges/tunnels/undo, one price): his, not ours, left alone. One theme, #1007's QA nit: **built and merged #1013** (`89fce326`, by the supervisor, `agent:verification`, test only): a raised pantograph turned three times under a wire keeps shadow and glint meshes equal to a fresh rig's at that heading; fails when either rebuild is skipped. Gate here: typecheck, lint, format, build, `src/render` 1895 pass, scope. Sonnet QA approve (full suite 572 files pass); nits under Ideas. CI `check`, `scope` green (one cancelled `scope` run did not block the merge). Nothing on screen, no page. Develop CI on `89fce326` not yet seen: check it first.
 - **Cloud run 12-31 midday (13:35 UTC):** no new comment on #707; develop green (`57fb0ce1`); open PRs only #877 and #957 (both wait on `gate:approved`); the triage report in #597 is stale (12-22). Checked #429 (landscape memory): its tufts are already one mesh per colour group per chunk; sharing the surface sheet between the paint workers needs a SharedArrayBuffer, so cross-origin isolation (COOP/COEP headers on every host), not built. One theme, the 12-27 pod dwell question: **built and merged #1011** (`184161d7`, issue #1010 closed, by the supervisor, `agent:gameplay`). A pod whose stop does not wait for full cars now stands loading at most `MAX_DWELL_POD` (20 s) instead of 40 (`Train.loadingWait`); a stop's own limit still wins. Test fails on develop (40 s). Gate here: typecheck, lint, format, build, `src/sim`+`src/ui` tests (299 files); Sonnet QA approve (full suite 572 files); CI `check` and `scope` green. Nothing on screen; page `pages/1011.html` to publish.
