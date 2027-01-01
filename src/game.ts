@@ -2364,6 +2364,12 @@ export class Game implements UiHost {
     this.towns.load(j.towns);
     this.council.load(j.council);
     this.research.load(j.research);
+    // the trains went in before the research, so a battery over the base cap was cut to it
+    // (High-Capacity Cells); the saved charge comes back now that the cap knows the research
+    for (const tj of j.trains as ReturnType<TrainClass['toJSON']>[]) {
+      const t = this.fleet.trains.find((x) => x.id === tj.id);
+      if (t) t.battery = Math.min(t.batteryCap, tj.tanks.battery);
+    }
     this.builder.refreshResearch();
     // every game has a depot; goods saved with no place of their own wait in it
     this.ensureDepot();
