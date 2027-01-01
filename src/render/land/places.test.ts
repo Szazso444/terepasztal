@@ -169,7 +169,12 @@ describe('the places and drifts of open land', () => {
             if (Math.hypot(dx, dy) < DRY_BELT)
               expect(dry(tx, ty), `${seed}: ${x},${y}`).toBe(false);
             for (const q of map.props.get(ty * map.w + tx) ?? [])
-              if (/cactus|acacia|deadtree/.test(q.kind) && dryEdge(map, tx, ty))
+              // (a dead tree on a marsh's own tile is the marsh's)
+              if (
+                /cactus|acacia|deadtree/.test(q.kind) &&
+                (q.kind !== 'deadtree' || dry(tx, ty)) &&
+                dryEdge(map, tx, ty)
+              )
                 expect(fieldTree(map, tx, ty, q)?.kind).toBe('dryshrub');
           }
       }

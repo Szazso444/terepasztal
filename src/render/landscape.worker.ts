@@ -260,8 +260,7 @@ self.onmessage = async (event: MessageEvent) => {
         { x, y, w, h },
         { left, top, width, height, scale },
         bareTile,
-        (px, py, out) =>
-          land.grown(px, py, width, height, Math.max(1, Math.round(1.3 * scale)), out),
+        (x, y, out) => land.grown(x, y, out),
       );
     }
     wash.begin(x, y, w, h);
