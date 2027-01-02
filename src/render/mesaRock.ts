@@ -63,6 +63,8 @@ const DUST: RGB = [208, 126, 82],
   LIP: RGB = [250, 198, 148],
   SCREE: RGB = [186, 102, 66],
   INK: RGB = [74, 32, 26];
+/** How a top's tone changes out toward its rim, per channel. */
+const RIMWARD: RGB = [0.03, 0.06, 0.07];
 /** What the strokes of the open floor add to its colour and take from it. */
 const FLOOR_HIGH: RGB = [0.06, 0.08, 0.08],
   FLOOR_LOW: RGB = [0.07, 0.1, 0.11];
@@ -596,7 +598,21 @@ export class MesaRock {
       tall = bends.tall(q, u, v),
       sharp = Math.max(tall, (1 - worn) ** 2),
       // before the foot of the lowest wall it is ground, however steep a stone on it is
-      far = insideOf(low + 1, a, b, c0, d0, u, v, wx, wy, worn, bends, q),
+      far = insideOf(
+        // (the whole of the wall over it, by its rim's level)
+        Math.min(...[a, b, c0, d0].filter((n) => n > low), low + 1e3),
+        a,
+        b,
+        c0,
+        d0,
+        u,
+        v,
+        wx,
+        wy,
+        worn,
+        bends,
+        q,
+      ),
       ground =
         low < most &&
         !sheer &&
@@ -639,8 +655,9 @@ export class MesaRock {
       this.strata(z, wx, wy, tone);
       const side = 0.55 * broadSide + 0.45 * ownSide,
         // bare rock beside the painted: a tone darker than its ground, and no black gap
-        face = 0.88 - 0.24 * Math.max(0, side) - 0.06 * Math.min(0, side);
-      for (let c = 0; c < 3; c++) bed[c] += (SIDE[c] - bed[c]) * 0.6;
+        face = (sheer ? 0.66 : 0.88) - 0.24 * Math.max(0, side) - 0.06 * Math.min(0, side);
+      // (a gap between the painted rock: a flank in the shade, in the same beds)
+      for (let c = 0; c < 3; c++) bed[c] += (SIDE[c] - bed[c]) * (sheer ? 0.25 : 0.6);
       for (let c = 0; c < 3; c++) color[c] += (bed[c] - color[c]) * wall;
       shade += (face - shade) * wall;
     }
@@ -682,6 +699,7 @@ export class MesaRock {
         }
       }
     }
+    if (own > 0) this.growth(own, x, y, color, red);
     if (own > 0) {
       const d = field.at(own, x, y);
       if (d > -0.3 && d < 1) {
@@ -712,6 +730,29 @@ export class MesaRock {
       }
     }
     return 1 + (shade - 1) * red;
+  }
+
+  /**
+   * What lives on a top or a step: dry grass in loose groups along its rim and at the foot of the next
+   * wall, and a soft paler tone out toward the edge. Its middle stays open.
+   */
+  private growth(own: number, x: number, y: number, color: number[], red: number) {
+    const field = this.field!,
+      rim = field.at(own, x, y),
+      wx = x + this.map.originX,
+      wy = y + this.map.originY;
+    let near = rim > 0.08 ? 1 - unit((rim - 0.3) / 0.6) : 0;
+    const edge = 1 - unit((rim - 0.2) / 1.5);
+    if (edge > 0)
+      for (let c = 0; c < 3; c++) color[c] *= 1 + RIMWARD[c] * edge * red * field.strong;
+    for (let n = own + 1; n <= field.most; n++) {
+      const d = -field.at(n, x, y);
+      if (d > 0.12 && d < 1.2 && field.face > -0.1)
+        near = Math.max(near, 1 - unit((d - 0.4) / 0.7));
+    }
+    if (near <= 0) return;
+    const group = unit((surfaceNoise(wx * 0.62 + 21, wy * 0.62, 4241) - 0.5) / 0.13);
+    if (group > 0) grass(wx, wy, color, 0.75 * near * group * red);
   }
 
   /** How close ground (x, y) of level `own` lies to the foot of a wall over it, 1 at the foot. */

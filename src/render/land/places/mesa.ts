@@ -346,6 +346,16 @@ export const MESA_PLACES: PlaceBook = {
       where: (s) =>
         s.wash || s.bank ? 0 : unit((0.3 - s.lush) / 0.2) * (s.level ? 2.5 * s.hollow : 1),
     }),
+    // on the tables small shrubs in loose company, out by the rims: their middle is open ground
+    drift(['sagebrush', 'tuft_c', 'agave_small', 'sage_dry', 'tuft_f', 'pear_small', 'yucca_low'], {
+      clumped: true,
+      clump: 0.54,
+      across: 5,
+      land: 0.4,
+      thick: 1.2,
+      size: [0.55, 0.9],
+      where: (s) => (s.level > 0 && (s.bank || s.wallX || s.wallY) && !s.water ? 1 : 0),
+    }),
     // the bed of a wash: what the last flood left, and a little that dares to grow
     {
       of: ['isle/trunk', 'land_mesa/tuft_b', 'isle/sticks', 'land_mesa/tuft_e', 'land_mesa/tuft_a'],

@@ -239,8 +239,30 @@ describe('the painted cliffs of the red country', () => {
                     line[q] = Math.min(line[q], (px + py) * 16 - points[n].top);
               }
           }
+          // where a rim ends against a higher wall its plain rock goes on a little inside that, out of sight
+          const all = walls.rims(map, relief, area, () => true),
+            inside = all.flatMap(({ points, joined }) =>
+              [joined[0] ? points[0] : null, joined[1] ? points[points.length - 1] : null]
+                .filter((p) => p !== null)
+                .filter((p) =>
+                  all.some(
+                    (b) =>
+                      b.points[0].hi > p.hi &&
+                      b.points.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 0.5),
+                  ),
+                ),
+            );
           for (let o = 0; o < width * height; o++) {
             if (px[o * 4 + 3] < 128 || rim[o] === foot[o]) continue;
+            if (
+              inside.some(
+                (p) =>
+                  Math.round(p.hi) === Math.round(rim[o]) &&
+                  Math.abs((p.x - p.y) * 32 - left - (o % width)) < 21 &&
+                  (p.x + p.y) * 16 - p.top - 12 < top + o / width,
+              )
+            )
+              continue;
             seen++;
             const c = o % width,
               Y = top + Math.floor(o / width) + 0.5,

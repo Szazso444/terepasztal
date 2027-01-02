@@ -58,6 +58,8 @@ const GRID = 20,
   COARSE = 4;
 /** No buttress is narrower than this along its rim, tiles. */
 export const LEAST = 0.55;
+/** How far the plain rock of a rim goes on inside a higher wall, tiles. */
+const AWAY = 0.45;
 /** Bands a stretch of wall is drawn in from its rim to its foot. */
 const BANDS = 6,
   /** and how far under the top's edge it begins, world px */
@@ -77,6 +79,8 @@ const EDGE_LIT: RGB = [250, 198, 146],
   INK: RGB = [66, 28, 24],
   /** a cleft that runs on into the top */
   CLEFT: RGB = [122, 60, 40],
+  /** and the darkest any rock of a wall gets */
+  DEEP: RGB = [84, 38, 28],
   /** the plain rock of a wall that turns from the eye */
   TURN: RGB = [168, 88, 58],
   SNOW: RGB = [232, 233, 236];
@@ -125,6 +129,8 @@ export interface Buttress {
   deep: number;
   /** and at its beginning */
   before: number;
+  /** the line of the rim itself has its first, its last point here */
+  joined: readonly [boolean, boolean];
   begins: boolean;
   ends: boolean;
 }
@@ -191,7 +197,6 @@ interface Spot {
   v: number;
   t: number;
   cap: number;
-  drop: number;
   depth: number;
   cover: number;
   hi: number;
@@ -233,7 +238,6 @@ type Knot = [
   v: number,
   depth: number,
   cap: number,
-  drop: number,
   cover: number,
   wx: number,
 ];
@@ -316,7 +320,7 @@ export class MesaWalls {
     // the plain rock behind them is worked out only where they left it to be seen
     for (const [points, long, cloth, b] of this.cloths) {
       this.now = b;
-      this.stretch(points, 0, long, picture, cloth);
+      this.stretch(this.carried(b, points), -AWAY, long + AWAY, picture, cloth);
     }
     blocks.sort((a, b) => a.depth - b.depth || a.X - b.X);
     for (const b of blocks) this.block(b, picture);
@@ -492,10 +496,16 @@ export class MesaWalls {
               left = 1;
             if (!own) {
               // it sinks into the other land's ground, whose bank is no wall
-              red = unit((redShare(relief, w, h, mx, my) - 0.3) / 0.5);
+              red = unit((redShare(relief, w, h, mx, my) - 0.1) / 0.2);
               if (red <= 0) continue;
               top = reliefHeight(map, relief, mx - nx * 0.06, my - ny * 0.06);
-              left = (top - reliefHeight(map, relief, mx + nx * 0.1, my + ny * 0.1)) / (hi - lo);
+              left =
+                (top -
+                  Math.min(
+                    reliefHeight(map, relief, mx + nx * 0.1, my + ny * 0.1),
+                    reliefHeight(map, relief, mx + nx * 0.4, my + ny * 0.4),
+                  )) /
+                (hi - lo);
               left = Math.min(1, Math.max(0, left));
               red *= unit((left - 0.15) / 0.3);
               if (red <= 0) continue;
@@ -569,6 +579,8 @@ export class MesaWalls {
       chain = [...chain.slice(k), ...chain.slice(0, k)];
     }
     const size = (s: Stretch) => Math.hypot(s.bx - s.ax, s.by - s.ay);
+    // a scrap left beside the line where another land begins carries no wall of its own
+    if (!closed && chain.reduce((long, s) => long + size(s), 0) < LEAST) return;
     const runs: { from: number; to: number; long: number }[] = [];
     for (let i = 0; i < n; i++) {
       const last = runs[runs.length - 1];
@@ -579,11 +591,17 @@ export class MesaWalls {
       } else runs.push({ from: i, to: i + 1, long: size(chain[i]) });
     }
     // what is too narrow goes to the longer of its neighbours, the narrowest first
-    while (runs.length > 1) {
-      const k = runs.reduce((a, r, i) => (r.long < runs[a].long ? i : a), 0);
-      if (runs[k].long >= LEAST) break;
-      const before = k ? runs[k - 1].long : -1,
-        after = k + 1 < runs.length ? runs[k + 1].long : -1,
+    // (but never to one that stands on other ground: its foot would end in the air)
+    const joins = (k: number) =>
+      k > 0 && k < runs.length && chain[runs[k - 1].from].lo === chain[runs[k].from].lo;
+    for (;;) {
+      let k = -1;
+      runs.forEach((r, i) => {
+        if (r.long < LEAST && (joins(i) || joins(i + 1)) && (k < 0 || r.long < runs[k].long)) k = i;
+      });
+      if (k < 0) break;
+      const before = joins(k) ? runs[k - 1].long : -1,
+        after = joins(k + 1) ? runs[k + 1].long : -1,
         first = before >= after ? k - 1 : k;
       runs.splice(first, 2, {
         from: runs[first].from,
@@ -638,9 +656,14 @@ export class MesaWalls {
       const middle = chain[(r.from + r.to) >> 1];
       out.push({
         ...{ points, long: s, broad: s > 0.95, id: middle.id },
-        // where the line itself begins or ends, and no other buttress goes on
-        begins: !closed && q === 0,
-        ends: !closed && q === runs.length - 1,
+        // where the line itself begins or ends in low ground; where it meets a higher wall it is whole
+        begins: !closed && q === 0 && Math.min(chain[0].wall, chain[0].strong) < 0.95,
+        ends:
+          !closed &&
+          q === runs.length - 1 &&
+          Math.min(chain[n - 1].wall, chain[n - 1].strong) < 0.95,
+        // where a rim runs into a higher wall
+        joined: [!closed && q === 0, !closed && q === runs.length - 1],
         before: depthOf(r),
         deep: depthOf(runs[q + 1] ?? (closed ? runs[0] : undefined)),
       });
@@ -848,12 +871,13 @@ export class MesaWalls {
           before: (chief ? 0.14 : 0) + 0.05 * roll(60 + n),
           // its bands lie a little higher or lower than the next one's
           // and those of one that stands forward clearly so
-          shift: (roll(5 + n) - 0.5) * 4 + (chief ? 4.5 : 0),
+          shift: ((roll(5 + n) - 0.5) * 4 + (chief ? 4.5 : 0)) * (1 - turn),
           // and they bow round it, as one sees them from above
           bow: Math.min(5, own * 0.085) * (1 - turn),
           light: (0.94 + 0.12 * roll(12 + n)) * (1 - 0.14 * turn),
-          left: cut(n),
-          right: cut(n + 1),
+          // on a steep side wall every joint is a cleft, or two pieces would meet in a ruled line
+          left: Math.max(cut(n), b.begins && n === 0 ? 0 : 0.62 * turn),
+          right: Math.max(cut(n + 1), b.ends && n === parts - 1 ? 0 : 0.62 * turn),
         },
         pic,
       );
@@ -888,8 +912,7 @@ export class MesaWalls {
         beyond = Math.max(-c, c - list.length, 0) / FINE,
         p = at?.p;
       if (!at || !p) continue;
-      const cap = this.capAt(b, p) * (out ? 0 : 1),
-        drop = out ? 0 : this.dropAt(b, p),
+      const cap = this.capAt(p) * (out ? 0 : 1),
         show =
           (p.wall + (1 - p.wall) * unit((p.nx + p.ny - 0.1) / 0.45)) *
           unit(p.strong / 0.6) *
@@ -960,7 +983,7 @@ export class MesaWalls {
           h.light * this.lightOf(h, (c - from) / FINE, (to - c) / FINE, Math.max(0, t), X0);
         const own = (n: number, c: number) => ((n / a) * (1 - h.plain) + TURN[c] * h.plain) * light;
         this.lay(o, own(r, 0), own(g, 1), own(bl, 2), {
-          ...{ v, t, cap, drop, depth, cover, hi, lo, along: X },
+          ...{ v, t, cap, depth, cover, hi, lo, along: X },
           shaded: kindOf(h.id),
           sure: h.sure && !out && v > 1.5 && t < 0.95 && !this.topped(o, hi, pic),
         });
@@ -991,34 +1014,34 @@ export class MesaWalls {
       much = Math.min(1, wide / 18),
       round = much * (0.12 * unit(q / 0.18) - 0.06 - 0.36 * unit((q - 0.42) / 0.5));
     // where the wall turns away the clefts close up, and a dark one is but a thread
-    return (1 + round) * (1 - 0.76 * dark * beyond * (1 - 2.8 * h.plain));
+    return (1 + round) * (1 - 0.76 * dark * beyond * (1 - 1.1 * h.plain));
   }
 
-  /** How thick the cap of a buttress is at `p`, world px: it is lost in the clefts. */
-  private capAt(b: Buttress, p: RimPoint) {
-    const own = hash2(b.id, 3, 5521),
-      // it wears back toward the clefts beside it, far back beside a deep one
-      ends = Math.min(p.s / (0.06 + 0.16 * b.before), (b.long - p.s) / (0.06 + 0.16 * b.deep)),
-      wx = p.x + this.map.originX,
-      wy = p.y + this.map.originY;
-    return (
-      (0.9 + 5.6 * own * own) *
-      (0.25 + 0.75 * unit(ends)) *
-      (0.5 + 0.5 * p.wall) *
-      // broken off below by blocks, each at its own bed
-      (0.7 + 0.6 * hash2(b.id, Math.floor(p.s / 0.17 + own), 5575)) *
-      (0.2 + 1.6 * surfaceNoise(wx * 1.9, wy * 1.9, 5525))
-    );
+  /**
+   * How thick the cap over the wall is at `p`, world px: one line along all its buttresses, thicker here and
+   * thinner there, which takes no step where one column ends and the next begins.
+   */
+  private capAt(p: RimPoint) {
+    const wx = p.x + this.map.originX,
+      wy = p.y + this.map.originY,
+      slow = surfaceNoise(wx * 0.8, wy * 0.8, 5521),
+      fine = surfaceNoise(wx * 2.6, wy * 2.6, 5525) - 0.5;
+    return (1.3 + 4.4 * unit((slow - 0.28) / 0.5) + 1.3 * fine) * (0.5 + 0.5 * p.wall);
   }
-  /** World px the top of a buttress has broken off at `p`: a corner of one here and there. */
-  private dropAt(b: Buttress, p: RimPoint) {
-    const own = hash2(b.id, 9, 5545);
-    if (own > 0.2 || b.long < 0.55 || p.wall < 0.5) return 0;
-    const from = own < 0.1 ? p.s : b.long - p.s,
-      far = Math.min(0.5, 0.42 * b.long);
-    return from < far ? 3 + 14 * own : 0;
+  /** The points of a rim for its plain rock: where it runs into a higher wall that goes on behind it, or a wedge would stay bare. */
+  private carried({ joined, begins, ends }: Buttress, points: RimPoint[]) {
+    const n = points.length,
+      on = (from: RimPoint, to: RimPoint, s: number): RimPoint => {
+        const k = AWAY / (Math.hypot(to.x - from.x, to.y - from.y) || 1);
+        return { ...to, s, x: to.x + (to.x - from.x) * k, y: to.y + (to.y - from.y) * k };
+      };
+    if (n < 2 || (!(joined[0] && !begins) && !(joined[1] && !ends))) return points;
+    const list = [...points];
+    if (joined[1] && !ends)
+      list.push(on(points[Math.max(0, n - 5)], points[n - 1], points[n - 1].s + AWAY));
+    if (joined[0] && !begins) list.unshift(on(points[Math.min(4, n - 1)], points[0], -AWAY));
+    return list;
   }
-
   /** Draws a buttress from `from` to `to` tiles along its rim, painted with one cloth. */
   private stretch(points: RimPoint[], from: number, to: number, pic: Picture, cloth: Cloth) {
     const { scale } = pic,
@@ -1035,8 +1058,7 @@ export class MesaWalls {
             unit(p.strong / 0.6) *
             (b.begins ? unit(p.s / 0.5) : 1) *
             (b.ends ? unit((b.long - p.s) / 0.5) : 1),
-          cap = this.capAt(b, p),
-          drop = this.dropAt(b, p),
+          cap = this.capAt(p),
           // it leans out toward the eye alone, so that nothing stands beyond the rim's last point
           lean = LEAN * unit(face / 0.9) * Math.min(1, rise / 24);
         return Array.from({ length: BANDS + 1 }, (_, n) => {
@@ -1053,7 +1075,6 @@ export class MesaWalls {
             v,
             x + y - cloth.back,
             cap,
-            drop,
             cover,
             (p.x - p.y + this.map.originX - this.map.originY) * 32 + p.s,
           ];
@@ -1090,7 +1111,7 @@ export class MesaWalls {
   /** Fills a triangle with cloth. */
   private facet(a: Knot, b: Knot, c: Knot, cloth: Cloth, pic: Picture) {
     const area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
-    if (Math.abs(area) < 1e-9 || a[7] + b[7] + c[7] <= 0) return;
+    if (Math.abs(area) < 1e-9 || a[6] + b[6] + c[6] <= 0) return;
     const y0 = Math.max(0, Math.ceil(Math.min(a[1], b[1], c[1]) - 0.5)),
       y1 = Math.min(pic.height - 1, Math.ceil(Math.max(a[1], b[1], c[1]) - 0.5) - 1),
       x0 = Math.max(0, Math.ceil(Math.min(a[0], b[0], c[0]) - 0.5)),
@@ -1112,15 +1133,14 @@ export class MesaWalls {
         const o = j * pic.width + i,
           depth = a[4] * p + b[4] * q + c[4] * r;
         if (this.near[o] > depth && this.px[o * 4 + 3] > 200) continue;
-        const cover = a[7] * p + b[7] * q + c[7] * r;
+        const cover = a[6] * p + b[6] * q + c[6] * r;
         if (cover < 0.02) continue;
         this.paint(
           o,
           a[2] * p + b[2] * q + c[2] * r,
           a[3] * p + b[3] * q + c[3] * r,
           a[5] * p + b[5] * q + c[5] * r,
-          Math.max(a[6], b[6], c[6]),
-          a[8] * p + b[8] * q + c[8] * r,
+          a[7] * p + b[7] * q + c[7] * r,
           depth,
           cover,
           cloth,
@@ -1147,7 +1167,6 @@ export class MesaWalls {
     u: number,
     v: number,
     cap: number,
-    drop: number,
     along: number,
     depth: number,
     cover: number,
@@ -1196,7 +1215,7 @@ export class MesaWalls {
         ((n / sum) * (1 - cloth.plain) + TURN[c] * cloth.plain) * light;
     if (runs <= 0) return;
     this.lay(o, own(red, 0), own(green, 1), own(blue, 2), {
-      ...{ v, t, cap, drop, along, depth, cover: cover * runs, hi: cloth.hi, lo: cloth.lo },
+      ...{ v, t, cap, along, depth, cover: cover * runs, hi: cloth.hi, lo: cloth.lo },
       shaded: 1,
       sure: cloth.sure && v > 1.5 && runs === 1 && !this.topped(o, cloth.hi, pic),
     });
@@ -1206,19 +1225,18 @@ export class MesaWalls {
     rock[0] = r;
     rock[1] = g;
     rock[2] = b;
-    const { v, t, cap, drop, cover, depth } = q,
-      under = v - drop - cap;
-    if (drop > 0 && v < drop) {
-      // the block that lay here has gone: a rough bed in the light, dark where it broke off
-      tint(FACE_LIT, 0.3);
-      if (v > drop - 1.2) tint(INK, 0.4);
-    } else if (under < 0) {
+    const { v, t, cap, cover, depth } = q,
+      under = v - cap;
+    if (under < 0) {
       tint(q.shaded ? FACE_DARK : FACE_LIT, 0.62);
       if (under > -0.6) tint(INK, 0.28 * Math.min(1, cap / 2));
     } else tint(INK, (0.2 + 0.4 * Math.min(1, cap / 1.5)) * (1 - unit(under / 4.4)));
+    // a cleft is rock in the shade and no hole: its dark is a deep red-brown
+    for (let n = 0; n < 3; n++)
+      if (rock[n] < DEEP[n] * 1.5) rock[n] = DEEP[n] + (rock[n] * rock[n]) / (4.5 * DEEP[n]);
     if (this.snow > 0) {
       // thin and in short pieces, on the cap and on the shoulders over the foot
-      const top = v - drop,
+      const top = v,
         lies =
           surfaceNoise(q.along * 0.2, v * 0.35, 5551) +
           (top < 2.4

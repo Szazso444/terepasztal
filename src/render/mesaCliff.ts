@@ -265,8 +265,6 @@ function need(at: Float32Array, i: number, j: number) {
 /** World px an even ramp has to stand over the ground before fallen stone lies there: its skirt frays. */
 export const skirtFrom = (wx: number, wy: number) => Math.max(0, 2 + 6 * swell(wx, wy, 34, 4305));
 
-/** How far a wall is moved aside for the levels above the first step, so that no step copies the one below. */
-export const ASIDE = 5.37;
 /** How strongly the corners of a form are rounded off. */
 const ROUND = 0.42;
 
@@ -369,11 +367,9 @@ export function insideOf(
   // a corner is cut round, and a bay's filled; nothing changes on the sides of the cell
   if (count !== 2) s += (count - 2) * ROUND * 16 * u * (1 - u) * v * (1 - v) * 0.5;
   shareHere = s;
-  const x = l > 3 ? wx + ASIDE : wx,
-    y = l > 3 ? wy - ASIDE : wy;
   if (!bends)
     return (
-      shareHere + Math.max(-INWARD, Math.min(MOST, s + cliffSheet(x, y, CLIFF.Out) - shareHere))
+      shareHere + Math.max(-INWARD, Math.min(MOST, s + cliffSheet(wx, wy, CLIFF.Out) - shareHere))
     );
   const p = bends.of(l),
     w = bends.w,
@@ -396,13 +392,13 @@ export function insideOf(
   const g = Math.sqrt(gx * gx + gy * gy + 0.004),
     back = shareHere / g,
     far =
-      (bend * (1 + 1.1 * tall) + lobeAt(x - gx * back, y - gy * back) - LOBE_MIDDLE) / LOBE_HALF;
+      (bend * (1 + 1.1 * tall) + lobeAt(wx - gx * back, wy - gy * back) - LOBE_MIDDLE) / LOBE_HALF;
   let lobed = LOBE_MIDDLE + (LOBE_HALF * far) / (1 + far ** 4) ** 0.25;
   // each buttress pushes the edge out and each cleft notches it, where it is seen from the front; from
   // behind the edge is one smooth line
   borderAt.share = shareHere;
-  borderAt.x = x - gx * back;
-  borderAt.y = y - gy * back;
+  borderAt.x = wx - gx * back;
+  borderAt.y = wy - gy * back;
   inward.x = gx / g;
   inward.y = gy / g;
   const front = unit((-0.1 - (gx + gy) / g) / 0.6);
@@ -657,11 +653,11 @@ export function cliffHeight(
     whole = 0,
     last = -1;
   for (let l = Math.floor(lo) + 1; l < hi + 1; l++) {
-    const mask = (a >= l ? 1 : 0) | (b >= l ? 2 : 0) | (c >= l ? 4 : 0) | (d >= l ? 8 : 0),
-      key = mask + (l > 3 ? 16 : 0);
-    if (key !== last) {
-      last = key;
-      inside = insideOf(l, a, b, c, d, u, v, wx, wy, worn, bends, k);
+    // the wall is one from foot to rim: all its levels are read as its highest
+    const crown = Math.min(a >= l ? a : 99, b >= l ? b : 99, c >= l ? c : 99, d >= l ? d : 99);
+    if (crown !== last) {
+      last = crown;
+      inside = insideOf(crown, a, b, c, d, u, v, wx, wy, worn, bends, k);
       // what is not worn down falls straight from its rim
       whole = Math.max(tallHere, (1 - worn) ** 2);
     }
