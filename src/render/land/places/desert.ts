@@ -13,7 +13,7 @@ const dry = (s: PlaceSpot) => s.near > 2,
   /** out of a wadi's bed */
   firm = (s: PlaceSpot) => dry(s) && Math.abs(at(s).wadi) > 0.9;
 /** At the foot of a step, where there is shade and what rain there is runs together. */
-const shaded = (s: PlaceSpot) => dry(s) && s.oasis > 2;
+const shaded = (s: PlaceSpot) => dry(s) && s.oasis > 3.4;
 const wadi = (s: PlaceSpot) => {
   const d = at(s);
   return d.bed * Math.max(0, 1 - Math.abs(Math.abs(d.wadi) - 0.7) / 0.8);
@@ -298,11 +298,11 @@ export const DESERT_PLACES: PlaceBook = {
       land: 0.5,
       thick: 2,
       size: [0.65, 1],
-      where: (s) => (dry(s) ? wadi(s) : 0),
+      where: (s) => (shaded(s) ? wadi(s) : 0),
     },
     // (small stones and dry grass are painted into the ground: laid.ts)
     {
-      of: [D('dark_boulders'), D('carved_rock'), D('dark_boulders')],
+      of: [D('dark_boulders'), D('dark_stones'), D('dark_boulders')],
       mixed: true,
       across: 5,
       land: 0.1,
