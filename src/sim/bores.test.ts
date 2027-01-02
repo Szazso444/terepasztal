@@ -12,7 +12,7 @@ import { rampLength } from '../world/clearance';
 import { Commands } from './commands';
 import { expandSave } from './expand';
 import { DEFAULT_RULES, rules } from './rules';
-import { migrate, SAVE_VERSION, type SaveGame } from './save';
+import { migrate, type SaveGame } from './save';
 
 vi.mock('../engine/audio', () => ({ sfx: vi.fn() }));
 

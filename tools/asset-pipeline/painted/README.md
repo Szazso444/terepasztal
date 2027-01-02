@@ -162,7 +162,6 @@ preparation tools they name (`prepare_reference.py`, `prepare_existing.py`,
 the backup branch `backup/c-users-zso-terepasztal-local-wip`.
 
 Pipeline verification completed:
-
 - Production bundle: assets/source/painted-production/c50/d3df6a63563ade1e/.
 - Full 768-frame render repeated in separate Blender processes: all decoded
   pixels identical. report.json repeat_pixel_match=true; phase bounds drift=0.
@@ -180,6 +179,7 @@ Pipeline verification completed:
 Use tools/asset-pipeline/painted/README.md for commands and the exact preparation
 contract. C-50 is the first configured model, not a claim that all other models
 are already converted. The accepted style profile is versioned and shared.
+
 
 ### Fleet rollout, 2026-10-07
 
@@ -226,6 +226,7 @@ uses the same camera, mesh and anchor for its additive night overlay. The mask
 hash is part of the frozen input contract. The game looks up this static pane
 overlay independently of wheel phase.
 
+
 ### Reference-colour revision (owner feedback, 2026-10-07)
 
 `profiles/fleet-reference-v2.json` uses source colour with a shallow normal ramp,
@@ -240,6 +241,7 @@ Shape authority is `G:/DEV/Terepasztal/locomotive-wheels-bogies-v8.xlsx`: embedd
 pictures and owner guidelines, not the in-game placeholders. Record workbook hash,
 sheet/row and reference images for each batch. The GMAM is absent from v8 and needs
 its reference resolved with the owner. Latest owner authorization: prepare the next ten locomotives as one batch, then stop for review. Revision evidence: assets/source/fleet-painted-2026-10-07/revision-v2.
+
 
 ### Reviewing reconstructed running gear
 
@@ -257,7 +259,6 @@ picture list. The workbook remains shape authority; a rear colour image is not
 permission to reuse game geometry. Compare both ends before production. Avoid
 changing any renderer/validator/profile/source inputs while a render is running;
 the final signature check deliberately rejects a mixed revision.
-
 ### Track gauge correction (2026-10-08)
 
 Reference geometry specs use `gauge: "standard"` or `gauge: "narrow"`.
@@ -273,3 +274,4 @@ The explicit owner-requested batch4 body-width correction is recorded separately
 in `assets/source/fleet-painted-2026-10-07/batch4-width-v2`; it is not a new global
 deformation default. M62's handbuilt box replacement was rejected: preserve the
 reference image reconstruction and fix surfaces without replacing its silhouette.
+

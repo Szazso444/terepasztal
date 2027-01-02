@@ -25,8 +25,8 @@
   "light_target": [0, 0, 1.2],
   "light_color": [1, 0.91, 0.77],
   "lights": [
-    { "position": [-4, 5, 6], "energy": 1050, "size": 5 },
-    { "position": [4, 2, 5], "energy": 228, "size": 4 },
-    { "position": [0, 6, -4], "energy": 238, "size": 5 }
+    {"position": [-4, 5, 6], "energy": 1050, "size": 5},
+    {"position": [4, 2, 5], "energy": 228, "size": 4},
+    {"position": [0, 6, -4], "energy": 238, "size": 5}
   ]
 }
