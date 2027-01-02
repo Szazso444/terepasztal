@@ -19,6 +19,7 @@ import { spurAt, stoneAt } from './slipface';
 
 type RGB = readonly [number, number, number];
 const COLD: RGB = [0.76, 0.86, 1.06],
+  SNOW: RGB = [232, 237, 242],
   SHADE: RGB = [112, 72, 44];
 
 /**
@@ -792,6 +793,8 @@ export class SandWalls {
           this.put(j * pic.width + i, SHADE, 0.42 * unit((1 - far) / 0.75), p.d + 0.5, p.lo, p.hi);
       }
     }
+    const snowy =
+      this.cold && high > 12 && hash2(Math.round(X + this.shift), Math.round(p.lo), 5539) < 0.4;
     const reach = (Math.abs(lean) + Math.abs(p.fall)) * wide * 0.5 + 3;
     for (
       let j = Math.max(0, Math.floor((y0 - reach - pic.top) * pic.scale));
@@ -822,6 +825,15 @@ export class SandWalls {
         for (let n = 0; n < 3; n++)
           tone[n] =
             (got[n] / got[3]) * (this.cold ? COLD[n] : ((this.tint >> (16 - n * 8)) & 255) / 255);
+        // on some of them a little snow lies on what looks up
+        if (snowy) {
+          const light = (got[0] * 0.3 + got[1] * 0.59 + got[2] * 0.11) / got[3],
+            lies =
+              unit((light - 176) / 26) *
+              unit((surfaceNoise((at + this.shift) / 9, y / 6 + p.lo, 5537) - 0.4) / 0.14) *
+              unit((Y - high * 0.3 - y) / 5);
+          if (lies > 0) for (let n = 0; n < 3; n++) tone[n] += (SNOW[n] - tone[n]) * 0.7 * lies;
+        }
         // it was looked at whether it is seen (`seen`): nothing cuts it here
         this.put(j * pic.width + i, tone, a, a > 0.3 ? 1e6 : p.d + 0.5, a > 0.3 ? -9 : p.lo, 1e6);
       }

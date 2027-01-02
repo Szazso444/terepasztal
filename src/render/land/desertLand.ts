@@ -115,6 +115,39 @@ export const newSpot = (): DesertSpot => ({
 });
 
 /** How far the rows of dunes are bent along the wind at a point of the world, tiles. */
+/** Tiles from one broad swell to the next, about. */
+const APART = 10;
+/**
+ * The light of the broad swells at world point (wx, wy), 1 on the side to the sun, -1 on the other: long low backs of
+ * sand, one to a wide flat, that rise a hand over it. They are painted alone.
+ */
+export function broadAt(wx: number, wy: number) {
+  wx += 3;
+  wy += 6;
+  const i = Math.floor(wx / APART),
+    j = Math.floor(wy / APART);
+  let light = 0;
+  for (let b = j - 1; b <= j + 1; b++)
+    for (let a = i - 1; a <= i + 1; a++) {
+      const roll = (n: number) => hash2(a * 7 + n, b * 7 - n, 5923),
+        // along the picture, give and take: its one side looks up and to the left
+        turn = -0.785 + (roll(1) - 0.5) * 0.9,
+        dx = wx - (a + 0.2 + 0.6 * roll(2)) * APART,
+        dy = wy - (b + 0.2 + 0.6 * roll(3)) * APART,
+        along = (dx * Math.cos(turn) + dy * Math.sin(turn)) / (2.6 + 1.6 * roll(4)),
+        // it bends, and is nowhere of one breadth
+        off =
+          dy * Math.cos(turn) - dx * Math.sin(turn) + 0.35 * Math.sin(along * 2.2 + 6 * roll(5)),
+        q0 = off / (0.75 + 0.45 * roll(6) - 0.3 * along * along);
+      if (Math.abs(along) >= 1 || q0 <= -1.6 || q0 >= 1.07) continue;
+      let q = q0;
+      // the side away from the sun is the shorter and the darker
+      if (q > 0) q *= 1.5;
+      const k = (1 - along * along) ** 1.5 * (1 - (q / 1.6) ** 2) ** 2;
+      light -= 1.9 * q * k;
+    }
+  return Math.max(-1, Math.min(1, light));
+}
 export const bendAt = (wx: number, wy: number) =>
   (surfaceNoise(wx / 5.5, wy / 5.5, 4141) - 0.5) * 2.6;
 

@@ -35,7 +35,7 @@ export interface Side {
   /** the way up it, unit length */
   nx: number;
   ny: number;
-  /** a low crescent, which is a hill one tile large */
+  /** a low round swell, which is a hill one tile large */
   mound: boolean;
   /** how much of a ramp it is, where the crest has given way, 0 to 1 */
   ramp: number;
@@ -48,11 +48,8 @@ export interface Side {
   weak: number;
   /** how near the middle of its tile the point is, 0 to 1: a crest that must pass there is no edge */
   held: number;
-  /** of a mound: how much of its steep side there is (it runs out in horns), and how high its back is */
-  horn: number;
-  /** of a small dune: how far along its crest, tiles */
-  along: number;
-  body: number;
+  /** of a mound: how its ground is turned to the light there, from -1 in shade to 1 */
+  lit: number;
 }
 export interface Slip {
   /** the height, in levels */
@@ -77,9 +74,7 @@ export const newSlip = (): Slip => ({
       weak: 0,
       left: 1,
       held: 0,
-      horn: 0,
-      along: 0,
-      body: 0,
+      lit: 0,
     },
   })),
   count: 0,
@@ -306,7 +301,7 @@ export function slipAt(
       s.weak = weak;
       s.left = unit((Math.min(mask, 1 - mask) - 0.03) / 0.2);
       s.held = middle;
-      s.horn = s.body = 0;
+      s.lit = 0;
     }
   }
   out.height = sum;
@@ -374,101 +369,24 @@ export function holdOf(tiles: Uint8Array, w: number, h: number) {
     }
   return out;
 }
-/** A low crescent of sand: how it is turned, how long its back is, how broad it is, where its crest lies and how far that bends. */
-interface Crescent {
-  cos: number;
-  sin: number;
-  back: number;
-  half: number;
-  crest: number;
-  bend: number;
-  lee: number;
-}
-const crescent: Crescent = {
-  cos: 1,
-  sin: 0,
-  back: 0.7,
-  half: 0.6,
-  crest: 0.14,
-  bend: 0.5,
-  lee: 0.3,
-};
-/** The crescent on world tile (x, y): no two have one size and one turn. */
-function crescentOf(x: number, y: number, small: boolean, out: Crescent) {
-  const roll = (n: number) => hash2(x * 3 + n, y * 3 - n, small ? 5449 : 5443),
-    // its steep side lies away from the sun, to the right and toward the viewer
-    turn = -0.29 + (roll(1) - 0.5) * 0.7,
-    size = small ? 0.5 : 0.78 + 0.34 * roll(7);
-  out.cos = Math.cos(turn);
-  out.sin = Math.sin(turn);
-  out.back = (0.6 + 0.3 * roll(2)) * size;
-  // a crescent: its crest bends forward at both ends into horns
-  out.half = (0.74 + 0.24 * roll(3)) * size;
-  // (the middle of its tile lies on it, at the tile's own level)
-  out.crest = 0.07 + 0.08 * roll(4);
-  out.bend = (0.3 + 0.4 * roll(5)) / size;
-  out.lee = (0.34 + 0.12 * roll(6)) * size;
-}
-/** Reads crescent `c` at (du, dv) from its middle into `out`; returns how high the point is, 0 to 1. */
-function onCrescent(c: Crescent, du: number, dv: number, out: Slip | null) {
-  // along the wind, and across it
-  const p = du * c.cos + dv * c.sin,
-    q = dv * c.cos - du * c.sin,
-    side = unit((c.half - Math.abs(q)) / (c.half - 0.08)),
-    // one horn has run further ahead than the other
-    down = p - c.crest - c.bend * (q > 0 ? 1.15 : 0.8) * q * q;
-  if (out && Math.abs(q) < c.half && p > -c.back && down < 2.4 * c.lee && out.count < MANY) {
-    const s = out.sides[out.count++];
-    s.mound = true;
-    s.ramp = s.held = s.stone = s.weak = 0;
-    s.left = 1;
-    s.t = 1 - down / c.lee;
-    s.along = q;
-    s.wide = c.lee;
-    // it runs out into its horns
-    s.horn = unit((c.half - Math.abs(q)) / (c.half * 0.75));
-    s.body = down < 0 ? unit((p + c.back) / c.back) * side : 0;
-    s.nx = -c.cos;
-    s.ny = -c.sin;
-  }
-  return (
-    side *
-    unit((p + c.back) / (c.back - 0.05)) *
-    (down <= 0 ? 1 : Math.max(0, 1 - down / Math.max(0.14, c.lee * (0.4 + 0.6 * side))))
-  );
-}
-/** Lays the mound of the tile (du, dv) tiles behind the point, `rise` levels high, over the ground in `out`. */
-export function moundAt(
-  du: number,
-  dv: number,
-  rise: number,
-  wx: number,
-  wy: number,
-  out: Slip,
-  look = false,
-  /** the ground about it is level, and there is room for a second one at its side */
-  room = true,
-) {
-  const x = Math.round(wx - du),
-    y = Math.round(wy - dv);
-  crescentOf(x, y, false, crescent);
-  const { half, back } = crescent;
-  if (Math.abs(du) < 1 && Math.abs(dv) < 1) out.height += rise * onCrescent(crescent, du, dv, null);
-  if (!look) return;
-  // some have a small one at their side that has nearly joined them; it is painted only
-  const lot = hash2(x, y, 5441);
-  const own = { ...crescent };
-  if (room && lot < 0.4) {
-    const way = lot < 0.2 ? 1 : -1,
-      // ahead of it, or behind
-      on = (hash2(x, y, 5447) - 0.6) * 1.5 * back,
-      off = way * half * (0.8 + 0.35 * hash2(x, y, 5448)),
-      cx = -crescent.sin * off + crescent.cos * on,
-      cy = crescent.cos * off + crescent.sin * on;
-    crescentOf(x, y, true, crescent);
-    onCrescent(crescent, du - cx, dv - cy, out);
-  }
-  onCrescent(own, du, dv, out);
+
+/**
+ * A hill one tile large at (du, dv) from its middle, `rise` levels high: a low swell that goes over into the ground on
+ * every side, so that it has a side in the light and one in soft shade and no outline. `look`: how it is lit is
+ * told too.
+ */
+export function moundAt(du: number, dv: number, rise: number, out: Slip, look = false) {
+  const r = du * du + dv * dv;
+  if (r >= 1) return;
+  out.height += rise * (1 - r) ** 2;
+  if (!look || out.count >= MANY) return;
+  const s = out.sides[out.count++];
+  s.mound = true;
+  s.ramp = s.held = s.stone = s.weak = 0;
+  s.left = s.t = s.wide = 1;
+  s.nx = s.ny = 0;
+  // the light comes from the left of the picture and a little from behind
+  s.lit = -((du - dv) * 0.9 + (du + dv) * 0.5) * (1 - r) ** 1.5 * 1.7;
 }
 
 type RGB = readonly [number, number, number];
@@ -671,28 +589,13 @@ function lightSide(
 ) {
   // a step's own face, lip and shade are in sandEdge.ts, which knows how much of it the camera sees
   if (!s.mound) return;
-  const { t, wide } = s,
-    // tiles above the crest; below 0 down the face and on over the ground before its foot
-    over = (t - 1) * wide;
-  // its back climbs gently into the light
-  if (s.body > 0) {
-    const k = s.body * (0.1 + 0.3 * unit(1 - over / 0.6)) * share;
+  if (s.lit > 0) {
+    const k = 0.5 * Math.min(1, s.lit) * share;
     for (let c = 0; c < 3; c++)
-      color[c] += (WARM.crest[c] + (COLD.crest[c] - WARM.crest[c]) * cold - 6 - color[c]) * k;
-  }
-  if (s.horn <= 0 || share <= 0) return;
-  // its steep side is the great dune's, raked by slides and narrower toward its horns, in the sand it stands on
-  const high = wide * (0.25 + 0.9 * s.horn),
-    g = -over / high;
-  if (over < 0 && g < 1) {
-    const tilt = slideTilt(s.along, -over, high),
-      full = share * unit(s.horn * 2),
-      dark =
-        full *
-        Math.min(1, -over / soft) *
-        (0.44 * (1 - 0.6 * g) * (1 - unit((g - 0.64) / 0.36)) - 0.34 * tilt * (1 - g));
+      color[c] += (WARM.crest[c] + (COLD.crest[c] - WARM.crest[c]) * cold - 4 - color[c]) * k;
+  } else {
+    const k = 0.5 * Math.min(1, -s.lit) * share;
     for (let c = 0; c < 3; c++)
-      color[c] *= 1 - Math.max(0, dark) * (cold > 0.5 ? [0.56, 0.56, 0.52] : [0.4, 0.55, 0.68])[c];
+      color[c] *= 1 - k * (cold > 0.5 ? [0.36, 0.43, 0.5] : [0.36, 0.5, 0.64])[c];
   }
-  lightCrest(color, over, share * 0.34 * s.horn, soft * 1.6, cold);
 }

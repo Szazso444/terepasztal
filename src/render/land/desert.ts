@@ -6,7 +6,7 @@ import type { Season } from '../../sim/weather';
 import { hash2 } from '../../engine/rng';
 import { Material } from '../landscapeModel';
 import { sampleSurface, surfaceNoise } from '../terrainMaterials';
-import { bendAt, BED, desertAt, fanAt, newSpot, rillAt } from './desertLand';
+import { broadAt, bendAt, BED, desertAt, fanAt, newSpot, rillAt } from './desertLand';
 import { alongWind, duneAt, GREAT, leeWide, LOW, newPoint, fromWind } from './dunes';
 import { face, lightCrest, paintFace } from './slipface';
 import type { Forms, LandBook, Spot } from './ground';
@@ -69,7 +69,7 @@ defineStroke('reed', [6, 15, 7, 2], (pen, roll, s) => {
   }
 });
 /** Light on still water: a few short flat dashes. */
-defineStroke('glint', [9, 3, 9, 3], (pen, roll, s) => {
+defineStroke('pool_glint', [9, 3, 9, 3], (pen, roll, s) => {
   for (let i = 0; i < 3; i++)
     pen.oval(
       (roll() - 0.5) * 12 * s,
@@ -229,6 +229,8 @@ const SILT: RGB = [240, 220, 180],
   /** ground the wind has packed hard */
   PACKED_PALE: RGB = [250, 226, 176],
   PACKED_COLD: RGB = [222, 209, 184];
+/** What the shaded side of a broad swell takes from each colour. */
+const SWALE: RGB = [0.2, 0.28, 0.37];
 /** Which way along a crest of the dunes the picture goes down. */
 const DOWNHILL = Math.sign(fromWind(0, 1)[0] + fromWind(0, 1)[1]);
 
@@ -247,7 +249,11 @@ const DUNES = 0,
   TRAIL = 11,
   RILL = 12,
   WARP = 13,
-  LEVEL = 14;
+  LEVEL = 14,
+  /** the light of the broad swells on the wide flats */
+  BROAD = 15,
+  /** how far a dune's steep side has thinned out where an oasis ends its field, 0 at its end */
+  THINS = 16;
 
 /** Grains and pebbles on the sand at world point (wx, wy): each pebble lit from the left and with its shade at its right. */
 function grit(wx: number, wy: number, share: number, color: number[]) {
@@ -312,7 +318,7 @@ function gravel(wx: number, wy: number, share: number, color: number[]) {
 function forms(season: Season): Forms {
   const sand = sandOf(season);
   return {
-    planes: 15,
+    planes: 17,
     under: 3,
     survey(s, out) {
       const d = at(s),
@@ -362,6 +368,8 @@ function forms(season: Season): Forms {
         (surfaceNoise(s.wx / 1.1 - 2.6, s.wy / 1.1 + 4.4, 4189) - 0.5) * 0.55 +
         s.high * 0.9;
       out[LEVEL] = s.high;
+      out[THINS] = unit((d.oasis - 2.9) / 1.4);
+      out[BROAD] = broadAt(s.wx, s.wy) * unit(free * 1.3) * unit((d.oasis - 1.8) / 0.8);
       out[SWELL] =
         ((surfaceNoise(s.wx / 6.3 + 0.13, s.wy / 6.3 - 0.13, 4147) -
           surfaceNoise(s.wx / 6.3 - 0.13, s.wy / 6.3 + 0.13, 4147)) *
@@ -498,7 +506,7 @@ function forms(season: Season): Forms {
       if (steep) {
         const f = face;
         // (at its ends it runs to a point)
-        f.wide = leeWide(GREAT, high) * (0.12 + 0.88 * step(high / 0.42));
+        f.wide = leeWide(GREAT, high) * (0.05 + 0.95 * step(high / 0.42) * v[THINS]);
         f.down = lee ? great.crest : great.foot + f.wide;
         f.cx = b * 0.55;
         f.cy = 7.7;
@@ -584,6 +592,12 @@ function forms(season: Season): Forms {
         }
         if (dark > 0) gravel(wx, wy, dark, color);
         rough *= 1 - hard;
+      }
+      // a long low swell, its one side in a soft light and the other in a soft shade
+      if (v[BROAD] && !lee) {
+        const k = v[BROAD] * (0.9 + fray * 0.3);
+        if (k > 0) toward(color, sand.crest, 0.66 * k);
+        else for (let c = 0; c < 3; c++) color[c] *= 1 + k * SWALE[c];
       }
       if (rough > 0.02 && !lee) grit(wx, wy, rough * (1 - 0.6 * v[RIPPLES]), color);
       // the prints of those who came this way, left and right by turns
@@ -762,7 +776,7 @@ export const desert: LandBook = (season) => {
         rim: -0.9,
         fray: 0.5,
         lies: (s) => (0.62 - at(s).oasis) * 2.4,
-        finds: [{ shape: 'glint', share: 0.5, ramp: GLINT, size: [0.7, 1.1] }],
+        finds: [{ shape: 'pool_glint', share: 0.5, ramp: GLINT, size: [0.7, 1.1] }],
       },
     ],
   };

@@ -41,6 +41,8 @@ interface End {
   /** world px of the side that are seen; how far it looks away from the sun, 0 to 1 */
   seen: number;
   away: number;
+  /** world px its slope runs out where it has given way, 0 elsewhere */
+  long: number;
   /** where on the map it is, and `Edge.own` and `Edge.stone` there */
   x: number;
   y: number;
@@ -67,8 +69,12 @@ const SHADE: RGB = [150, 98, 58],
   LIT: RGB = [255, 232, 180],
   /* how much of each colour full shade takes from the sand */
   DIM: RGB = [0.42, 0.57, 0.7],
-  DIM_COLD: RGB = [0.58, 0.58, 0.54],
-  SHADE_COLD: RGB = [122, 100, 86],
+  /** in winter the sand is paler, and its shade as warm as the sand */
+  DIM_COLD: RGB = [0.38, 0.46, 0.54],
+  SHADE_COLD: RGB = [150, 121, 96],
+  SNOW: RGB = [232, 237, 242],
+  /** what a level adds to each colour of its sand (landscape.worker.ts) */
+  LIFT: RGB = [0.06, 0.076, 0.098],
   LIT_COLD: RGB = [250, 243, 224];
 /** The beds of its stone: the joint under each, its body and its lit top. */
 const JOINT: RGB = [117, 75, 49],
@@ -119,7 +125,7 @@ function endOf(x: number, y: number, edge: Edge, near: readonly Edge[]): End {
     ...{ X: (x - y) * 32, Y: (x + y) * 16 - edge.hi, u, v },
     seen: (nx - ny) * 32 * WIDE * u + ((nx + ny) * 16 * WIDE + rise) * v,
     away: 0.55 + 0.45 * unit(0.5 + (nx - ny) * 0.5),
-    ...{ x, y, own: unit(own / all / 0.85), stone: stone / all },
+    ...{ x, y, own: unit(own / all / 0.85), stone: stone / all, long: 0 },
   };
 }
 
@@ -148,7 +154,7 @@ interface Fan {
  * out over the lower one there in slides and stones, so that no hollow is a hole with one rim all round.
  */
 const rampAt = (x: number, y: number, level: number) =>
-  unit((surfaceNoise(x / 2.3 + level * 3.1 - 5, y / 2.3 + 24, 5521) - 0.56) / 0.12);
+  unit((surfaceNoise(x / 4.2 + level * 3.1 - 34, y / 4.2 + 58, 5521) - 0.5) / 0.1);
 /** World px to a side of the squares the slides are kept by. */
 const SQUARE = 24;
 
@@ -205,6 +211,9 @@ export class SandEdge {
       if (!e.ends) {
         const list = near(e);
         e.ends = [endOf(e.ax, e.ay, e, list), endOf(e.bx, e.by, e, list)];
+        for (const end of e.ends)
+          if (end.seen < 12 && rampAt(end.x + ox, end.y + oy, Math.round(e.hi / this.step)) > 0)
+            end.long = OUT;
       }
       this.measure(Math.round(e.hi / this.step) - 1, e.ends[0], e.ends[1], pic);
       this.slide(e.ends[0], Math.round(e.hi / this.step), pic);
@@ -212,25 +221,25 @@ export class SandEdge {
   }
   /** Whether a slide begins at point `a` of a crest, and how it runs. */
   private slide(a: End, level: number, pic: Picture) {
-    const ramp = a.seen < 5;
-    if (a.own < 0.4) return;
-    if (ramp && rampAt(a.x + this.shiftX, a.y + this.shiftY, level) < 0.3) return;
+    if (a.own < 0.4 || a.seen < 5) return;
     const i = Math.floor((a.x + this.shiftX) * 64),
       j = Math.floor((a.y + this.shiftY) * 64),
       roll = (n: number) => hash2(i * 3 + n, j * 3 - n * 7, 5491 + level);
-    if (roll(0) > 0.7) return;
+    // close together here, and there the slope is smooth for a stretch
+    const many = surfaceNoise((a.x + this.shiftX) / 0.9, (a.y + this.shiftY) / 0.9 + level, 5493);
+    if (roll(0) > 0.1 + 1.3 * unit((many - 0.3) / 0.5)) return;
     // most are small, a few have taken half the slope with them
     const size = 0.4 + 0.5 * roll(1) + 1.5 * roll(2) ** 4,
       // straight off the crest, and down the picture
-      ay = ramp ? a.v : a.v + 0.62 - 0.3 * Math.max(0, a.v),
+      ay = a.v + 0.62 - 0.3 * Math.max(0, a.v),
       l = Math.hypot(a.u, ay) || 1,
-      long = ramp ? 9 + 12 * Math.min(1, size) : Math.min(OUT, a.seen * (0.55 + 0.75 * size)),
+      long = Math.min(OUT, a.seen * (0.55 + 0.75 * size)),
       fan: Fan = {
         X: a.X,
         Y: a.Y,
         ax: a.u / l,
         ay: ay / l,
-        open: ramp ? 0.3 + 0.3 * roll(3) : 0.11 + 0.3 * roll(3) ** 1.5,
+        open: 0.11 + 0.3 * roll(3) ** 1.5,
         long,
         level,
       },
@@ -257,7 +266,7 @@ export class SandEdge {
       l = dx * dx + dy * dy || 1e-9,
       long = Math.sqrt(l) + 0.01,
       // no further than its face and what lies before it can come
-      reach = Math.min(OUT, Math.max(SHADED, 1.6 * Math.max(a.seen, b.seen) + 5)),
+      reach = Math.min(OUT, Math.max(SHADED, 1.6 * Math.max(a.seen, b.seen) + 5, a.long, b.long)),
       // what lies out of it, and a little of what lies in
       mu = (a.u + b.u) / 2,
       mv = (a.v + b.v) / 2,
@@ -387,7 +396,7 @@ export class SandEdge {
       sharp = unit((surfaceNoise(x / 0.8 + 5, y / 0.8 - 3, 5487) - 0.36) / 0.3),
       wide = 0.9 + (0.9 + 0.9 * hidden) * sharp,
       k = 1 - unit((far - wide * 0.4) / (wide * 0.9)),
-      gone = hidden > 0 ? 1 - 0.85 * hidden * rampAt(x, y, level) : 1;
+      gone = hidden > 0 ? 1 - unit(hidden * rampAt(x, y, level) * 1.4) : 1;
     share *= at[6];
     mix(
       color,
@@ -424,15 +433,15 @@ export class SandEdge {
         mix(
           color,
           cold ? SHADE_COLD : SHADE,
-          share * hidden * (1 - 0.72 * ramp) * (0.5 * k ** 4 + 0.22 * k * k),
+          share * hidden * (1 - unit(ramp * 1.4)) * (0.5 * k ** 4 + 0.22 * k * k),
         );
     }
-    if (hidden >= 1 && ramp <= 0) return;
-    share *= Math.max(1 - hidden, ramp);
+    if (ramp > 0) this.ramp(far, x, y, color, share * ramp, level);
+    if (hidden >= 1) return;
+    share *= 1 - hidden;
     // steep and narrow here, and there it has run out wide and shallow
     const wide = unit((surfaceNoise(x / 1.9 + level, y / 1.9, 5467) - 0.32) / 0.36),
-      facing = Math.max(8, seen * (0.78 + 1.05 * wide)),
-      foot = facing + (17 - facing) * ramp,
+      foot = Math.max(8, seen * (0.78 + 1.05 * wide)),
       // what has slumped has no face of its own
       firm = 1 - Math.min(1, ramp * 1.6),
       // 0 on the side to the sun, 1 on the one away from it
@@ -502,12 +511,47 @@ export class SandEdge {
       for (let c = 0; c < 3; c++) color[c] *= 1 - k * (cold ? DIM_COLD[c] : DIM[c]);
     }
     if (light > 0.004) mix(color, cold ? LIT_COLD : LIT, light * share);
+    // a little snow keeps in the shade at the foot of some
+    if (cold) {
+      // (its rim is torn, and it thins out to single specks)
+      const much = surfaceNoise(wx * 1.1, wy * 1.1 + level, 5531),
+        lies =
+          unit((much - 0.6) / 0.12) *
+          unit(
+            (surfaceNoise(wx * 5, wy * 5, 5533) * 0.5 +
+              surfaceNoise(wx * 15, wy * 15, 5535) * 0.5 -
+              0.62 +
+              0.9 * (much - 0.6)) /
+              0.05,
+          ) *
+          unit((g - 0.35) / 0.25) *
+          (1 - unit((g - 0.85) / 0.4));
+      if (lies > 0) mix(color, SNOW, 0.72 * lies * share * unit(turned * 1.6));
+    }
     // what rolled down lies where the slides end
     const drift = unit((surfaceNoise(wx * 2.3, wy * 2.3, 5495) - 0.46) / 0.2),
       much =
-        drift * (most > 0 ? 0.62 * unit((end - 0.6) / 0.25) : 0.3 * (1 - Math.abs(g - 1) / 0.4)) +
-        0.16 * ramp * (1 - unit((g - 0.9) / 0.5));
+        drift * (most > 0 ? 0.62 * unit((end - 0.6) / 0.25) : 0.3 * (1 - Math.abs(g - 1) / 0.4));
     if (much > 0) this.debris(wx, wy, much, color, share);
+  }
+  /**
+   * Where a step that turns away has given way: the upper ground goes over into one broad slope without any line,
+   * and the slope grows darker down to the lower floor. The wind has drawn its marks across it.
+   */
+  private ramp(far: number, x: number, y: number, color: number[], share: number, level: number) {
+    const long = 25 + 9 * surfaceNoise(x / 1.1, y / 1.1, 5523),
+      g = far / long;
+    if (g >= 1) return;
+    // at its top it still has the tone of the level it comes from
+    const tone = (up: number) => (up < 0 ? up * 1.15 : up * 0.75),
+      lift = (tone(Math.min(2, level - 1)) - tone(Math.min(2, level - 2))) * (1 - unit(g / 0.85)),
+      mark = Math.sin(far * 1.45 + 9 * surfaceNoise(x / 0.8 + 3, y / 0.8, 5525)),
+      dim =
+        0.34 * unit(g / 0.72) * (1 - unit((g - 0.76) / 0.24)) +
+        0.07 * mark * unit(g * 5) * (1 - unit((g - 0.6) / 0.3));
+    for (let c = 0; c < 3; c++)
+      color[c] *=
+        (1 + share * lift * LIFT[c]) * (1 - share * dim * (this.cold ? DIM_COLD[c] : DIM[c]));
   }
   /** Small stones at the foot, each lit from the left with its shade at its right. */
   private debris(wx: number, wy: number, much: number, color: number[], share: number) {
