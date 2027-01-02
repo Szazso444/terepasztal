@@ -379,13 +379,31 @@ const slip = newSlip();
  * The slip face at point (x, y) of the map, and how much of the point is the sand desert's; null where
  * no face is near.
  */
-export function slipOf(relief: TerrainRelief, w: number, h: number, x: number, y: number) {
+/** Whether a hill one tile large stands within a tile of cell (fx, fy). */
+function duneNear(relief: TerrainRelief, w: number, h: number, fx: number, fy: number) {
+  const tiles = relief.tiles!,
+    ground = relief.moundless!;
+  for (let y = Math.max(0, fy - 1); y <= Math.min(h - 1, fy + 2); y++)
+    for (let x = Math.max(0, fx - 1); x <= Math.min(w - 1, fx + 2); x++)
+      if (tiles[y * w + x] !== ground[y * w + x]) return true;
+  return false;
+}
+export function slipOf(
+  relief: TerrainRelief,
+  w: number,
+  h: number,
+  x: number,
+  y: number,
+  dunes = false,
+) {
   const { tiles, sandy } = relief,
     fx = Math.floor(x),
     fy = Math.floor(y);
   if (!tiles || !sandy || fx < 0 || fy < 0 || fx >= w - 1 || fy >= h - 1) return null;
   slipShare = sandShare(shareOf(sandy, fy * w + fx, w, x - fx, y - fy));
   if (slipShare <= 0) return null;
+  // (the painter asks for the small dunes alone)
+  if (dunes && !duneNear(relief, w, h, fx, fy)) return null;
   const slip = sandSlip(relief, w, h, fx, fy, x - fx, y - fy, true);
   return slip.count ? slip : null;
 }

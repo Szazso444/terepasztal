@@ -408,7 +408,7 @@ export class SandWalls {
     for (const way of [1, -1])
       for (let n = way > 0 ? 0 : list.length - 1, far = 0; n >= 0 && n < list.length; n += way) {
         const c = list[n];
-        far = c.free && c.stone > 0.4 && c.front > 0.2 && c.weak < 0.75 ? far + 1 / FINE : 0;
+        far = c.free && c.stone > 0.4 && c.front > 0.12 && c.weak < 0.75 ? far + 1 / FINE : 0;
         deep[n] = way > 0 ? far : Math.min(deep[n], far);
       }
     for (let n = Math.floor(from / ALONG) - 1; n * ALONG < to + ALONG; n++) {

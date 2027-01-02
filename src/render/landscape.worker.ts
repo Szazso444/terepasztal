@@ -599,7 +599,7 @@ self.onmessage = async (event: MessageEvent) => {
           if (near && dry < 1) bankAt(map, relief, heightAt, tx, ty, land.breaks(), bank);
           else bank.on = bank.face = bank.crest = bank.foot = 0;
           if (dry > 0 && near) {
-            const slip = slipOf(relief, map.w, map.h, tx, ty);
+            const slip = slipOf(relief, map.w, map.h, tx, ty, true);
             sandy = true;
             slipped = Math.min(1, dry) * slipShare * (1 - red);
             if (slip) {

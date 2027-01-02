@@ -3,7 +3,7 @@
  * its crest on the picture, so a step has the same height all round a hill or a hollow:
  *
  *  - Where its side can be seen there is a face as high as the step: dark under the lip, lighter down it,
- *    with tongues of sand that have slid down it and a heap in the light at its foot. Where the step is rock
+ *    with slides that begin narrow at the crest and widen downward, and no edge where it meets the ground. Where the step is rock
  *    the joined faces of sandWalls.ts stand before it.
  *  - Where it turns away from the camera nothing of the side is seen. There the upper ground ends in a broad
  *    lip in the light, and the lower ground behind it begins in shade that thins out away from it.
@@ -13,7 +13,6 @@
  */
 import { hash2 } from '../../engine/rng';
 import { surfaceNoise } from '../terrainMaterials';
-import { faceTone } from './slipface';
 
 type RGB = readonly [number, number, number];
 /** A short piece of a crest's line, in tiles of the map, and what the step is there. */
@@ -67,8 +66,9 @@ const SHADED = 21,
   LIP = 4.2;
 const SHADE: RGB = [150, 98, 58],
   LIT: RGB = [255, 232, 180],
-  HEAP: RGB = [243, 199, 131],
-  HEAP_COLD: RGB = [222, 203, 168],
+  /* how much of each colour full shade takes from the sand */
+  DIM: RGB = [0.42, 0.57, 0.7],
+  DIM_COLD: RGB = [0.58, 0.58, 0.54],
   SHADE_COLD: RGB = [122, 100, 86],
   LIT_COLD: RGB = [250, 243, 224];
 /** The beds of its stone: the joint under each, its body and its lit top. */
@@ -81,7 +81,7 @@ const SOFT = 0.9;
 
 const clamp = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t);
 const unit = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
-const tone = [0, 0, 0];
+let tilt = 0;
 const mix = (out: number[], to: readonly number[], k: number) => {
   for (let c = 0; c < 3; c++) out[c] += (to[c] - out[c]) * k;
 };
@@ -131,8 +131,28 @@ const KEPT = 10;
 const APART = 2;
 const at = new Float64Array(KEPT);
 
+/**
+ * A slide of sand: it leaves the crest at a point of the picture, runs down along (ax, ay) and grows wider by `open`
+ * px for every px it runs, to `long` px from there.
+ */
+interface Fan {
+  X: number;
+  Y: number;
+  ax: number;
+  ay: number;
+  open: number;
+  long: number;
+  level: number;
+}
+/** World px to a side of the squares the slides are kept by. */
+const SQUARE = 24;
+
 export class SandEdge {
   any = false;
+  private fans: Fan[][] = [];
+  private across = 0;
+  private left = 0;
+  private top = 0;
   /**
    * For every level, at points of a lattice: how far the nearest of its crest is, and what the crest about
    * there is like. That is an average of all of it, the nearest first, so it has no jump where the line bends.
@@ -170,13 +190,52 @@ export class SandEdge {
     const size = this.wide * this.high * this.levels * KEPT;
     if (this.field.length < size) this.field = new Float32Array(size);
     else this.field.fill(0, 0, size);
+    this.left = pic.left;
+    this.top = pic.top;
+    this.across = Math.ceil(pic.width / pic.scale / SQUARE) + 1;
+    this.fans = [];
     for (const e of edges) {
       if (!e.ends) {
         const list = near(e);
         e.ends = [endOf(e.ax, e.ay, e, list), endOf(e.bx, e.by, e, list)];
       }
       this.measure(Math.round(e.hi / this.step) - 1, e.ends[0], e.ends[1], pic);
+      this.slide(e.ends[0], Math.round(e.hi / this.step), pic);
     }
+  }
+  /** Whether a slide begins at point `a` of a crest, and how it runs. */
+  private slide(a: End, level: number, pic: Picture) {
+    if (a.seen < 5 || a.own < 0.4) return;
+    const i = Math.floor((a.x + this.shiftX) * 64),
+      j = Math.floor((a.y + this.shiftY) * 64),
+      roll = (n: number) => hash2(i * 3 + n, j * 3 - n * 7, 5491 + level);
+    if (roll(0) > 0.5) return;
+    // most are small, a few have taken half the slope with them
+    const size = 0.4 + 0.5 * roll(1) + 1.5 * roll(2) ** 4,
+      // straight off the crest, and down the picture
+      ay = a.v + 0.62 - 0.3 * Math.max(0, a.v),
+      l = Math.hypot(a.u, ay) || 1,
+      long = Math.min(OUT, a.seen * (0.55 + 0.75 * size)),
+      fan: Fan = {
+        X: a.X,
+        Y: a.Y,
+        ax: a.u / l,
+        ay: ay / l,
+        open: 0.2 + 0.34 * roll(3),
+        long,
+        level,
+      },
+      half = long * fan.open + 2,
+      ex = fan.X + fan.ax * long,
+      ey = fan.Y + fan.ay * long,
+      c0 = Math.max(0, Math.floor((Math.min(fan.X, ex) - half - pic.left) / SQUARE)),
+      c1 = Math.min(this.across - 1, Math.floor((Math.max(fan.X, ex) + half - pic.left) / SQUARE)),
+      r0 = Math.max(0, Math.floor((Math.min(fan.Y, ey) - half - pic.top) / SQUARE)),
+      r1 = Math.floor(
+        (Math.min(pic.top + pic.height / pic.scale, Math.max(fan.Y, ey) + half) - pic.top) / SQUARE,
+      );
+    for (let r = r0; r <= r1; r++)
+      for (let c = c0; c <= c1; c++) (this.fans[r * this.across + c] ??= []).push(fan);
   }
   private measure(level: number, a: End, b: End, pic: Picture) {
     const { field, wide, high } = this,
@@ -301,13 +360,13 @@ export class SandEdge {
     }
     const off = at[0] * this.scale;
     if (off >= SOFT) {
-      this.side(at[0], wx, wy, color, share, crest);
+      this.side(at[0], i, j, wx, wy, color, share, crest);
       return;
     }
     // on the line itself each of the two has as much of a pixel as lies on its side
     const upper = [color[0], color[1], color[2]];
     this.rim(Math.max(0, -at[0]), upper, share);
-    this.side(Math.max(0, at[0]), wx, wy, color, share, crest);
+    this.side(Math.max(0, at[0]), i, j, wx, wy, color, share, crest);
     mix(color, upper, clamp(0.5 - off / (2 * SOFT)));
   }
   /** The lip, `far` world px in from the line. */
@@ -326,88 +385,115 @@ export class SandEdge {
       share * k * (0.05 + 0.3 * sharp + (0.14 + 0.16 * sharp) * hidden),
     );
   }
-  /** The side and what lies before it, `far` world px out from the crest of `level`. */
-  private side(far: number, wx: number, wy: number, color: number[], share: number, level: number) {
-    const cold = this.cold ? 1 : 0,
+  /**
+   * The side and what lies before it, `far` world px out from the crest of `level`. It is the ground's own sand in
+   * its own light: a side that looks to the left is bright, one that looks to the right lies in shade. The shade
+   * is deepest under the crest and thins out until it is the lower ground; there is no edge at its foot.
+   */
+  private side(
+    far: number,
+    i: number,
+    j: number,
+    wx: number,
+    wy: number,
+    color: number[],
+    share: number,
+    level: number,
+  ) {
+    const cold = this.cold,
       seen = at[2],
-      away = at[3],
       hidden = 1 - unit((seen - 3) / 9),
-      facing = unit((at[8] - 0.58) / 0.26),
-      // sand runs down the picture too where the slope is seen from its side: the place on the crest it came from
-      run = far * Math.min(1, Math.abs(at[9]) * 1.15),
-      way = at[9] < 0 ? -1 : 1,
-      tX = -at[8] * way * run,
-      tY = at[9] * way * run,
-      x = at[4] + this.shiftX - (tX / 32 + tY / 16) / 2,
-      y = at[5] + this.shiftY - (tY / 16 - tX / 32) / 2;
+      x = at[4] + this.shiftX,
+      y = at[5] + this.shiftY;
     share *= at[6];
     if (hidden > 0) {
       const k = 1 - far / (SHADED * (0.7 + 0.6 * surfaceNoise(x / 0.9, y / 0.9, 5461)));
-      if (k > 0) mix(color, cold ? SHADE_COLD : SHADE, share * hidden * (0.66 * k * k + 0.05 * k));
+      if (k > 0) mix(color, cold ? SHADE_COLD : SHADE, share * hidden * (0.52 * k * k + 0.1 * k));
     }
     if (hidden >= 1) return;
     share *= 1 - hidden;
-    // tongues of sand that have slid, no two of one length or breadth: between them the slope is steeper
-    const slid = surfaceNoise(x * 2.9 + level, y * 2.9, 5461),
-      fine = surfaceNoise(x * 9, y * 9 + level, 5463) - 0.5,
-      lobe = unit((slid - 0.36) / 0.3),
-      foot =
-        Math.max(
-          5,
-          seen * (0.68 + 0.3 * surfaceNoise(x / 1.3, y / 1.3 + level, 5467)) * (0.8 + 0.2 * facing),
-        ) *
-          (0.86 + 0.52 * lobe) +
-        3 * fine,
-      g = far / foot,
-      grain = hash2(Math.floor(wx * 70), Math.floor(wy * 70), 5465) - 0.5;
-    if (g < 1) {
-      // one flank of a tongue is lit, the other in shade
-      const flank = surfaceNoise(x * 2.9 + level + 0.16, y * 2.9 - 0.16, 5461) - slid;
-      faceTone(clamp(0.6 * g + 0.16 * lobe * unit(g * 4)), away, cold, tone);
-      const light =
-        Math.max(-15, Math.min(15, flank * 95)) * unit(g * 5) * (1 - 0.5 * g) +
-        fine * 20 * (1 - 0.6 * g) +
-        grain * 17;
-      for (let c = 0; c < 3; c++) tone[c] += light;
-      // what has come to rest is heaped at the foot, and lies in the light
-      mix(tone, cold ? HEAP_COLD : HEAP, 0.62 * unit((g - 0.66 + 0.16 * fine) / 0.22));
-      // and here and there it runs over the crest
-      const over = unit(
-          (surfaceNoise(x * 1.15 - 9, y * 1.15 + level * 3, 5469) * 0.76 +
-            surfaceNoise(x * 3.7 + 2, y * 3.7, 5470) * 0.24 -
-            0.6) /
-            0.05,
-        ),
-        long = 0.25 + 0.6 * surfaceNoise(x * 4.3, y * 4.3, 5471);
-      if (over > 0) mix(tone, cold ? HEAP_COLD : HEAP, 0.8 * over * (1 - unit((g - long) / 0.14)));
-      // the dark right under the lip is deep below an overhang and gone where sand runs over it
-      const hang = unit((surfaceNoise(x * 1.7 + 4, y * 1.7, 5473) - 0.34) / 0.3);
-      mix(
-        tone,
-        cold ? SHADE_COLD : SHADE,
-        (0.34 + 0.46 * hang) * (1 - over) * (1 - unit((far - 0.5) / (1.4 + 2.4 * hang))) * away,
-      );
-      mix(color, tone, share * 0.97 * (1 - unit((g - 1) * foot + 1.2)));
-    } else {
-      // a narrow shade where the heap meets the ground
-      const k = 1 - (far - foot) / 2.6;
-      if (k > 0) mix(color, cold ? SHADE_COLD : SHADE, share * 0.34 * k * (0.5 + 0.5 * lobe));
+    // steep and narrow here, and there it has run out wide and shallow
+    const wide = unit((surfaceNoise(x / 1.9 + level, y / 1.9, 5467) - 0.32) / 0.36),
+      foot = Math.max(7, seen * (0.72 + 1.15 * wide)),
+      // 0 on the side to the sun, 1 on the one away from it
+      turned = clamp(0.56 + 0.62 * at[9]),
+      deep = (0.3 + 0.66 * turned) * (1.14 - 0.26 * wide),
+      g = far / foot;
+    let shade = g < 1 ? deep * (1 - g) ** 1.05 : 0,
+      light = g < 1 ? 0.34 * (1 - turned) * (1 - g) * Math.min(1, far / 3) : 0;
+    // the slides: where two lie over each other the higher one is seen
+    const X = this.left + (i + 0.5) / this.scale,
+      Y = this.top + (j + 0.5) / this.scale,
+      list =
+        this.fans[
+          Math.floor((Y - this.top) / SQUARE) * this.across + Math.floor((X - this.left) / SQUARE)
+        ];
+    let most = 0,
+      end = 0;
+    if (list)
+      for (const f of list) {
+        if (f.level !== level) continue;
+        const dx = X - f.X,
+          dy = Y - f.Y,
+          down = dx * f.ax + dy * f.ay;
+        if (down <= 0 || down >= f.long) continue;
+        const aside = dx * f.ay - dy * f.ax,
+          half = 0.9 + down * f.open,
+          l = aside / half;
+        if (l <= -1 || l >= 1) continue;
+        // it is round at its end
+        const e = down / (f.long * (1 - 0.22 * l * l));
+        if (e >= 1) continue;
+        const high = half * (1 - l * l) * (1 - e * e);
+        if (high <= most) continue;
+        most = high;
+        end = e;
+        // its one flank looks to the sun
+        const lit = -l * (f.ay * 0.85 - f.ax * 0.5),
+          k = (1 - e) ** 0.6 * Math.min(1, down / 4) * Math.min(1, (1 - Math.abs(l)) * half * 1.1);
+        tilt = lit * k;
+      }
+    if (most > 0) {
+      if (tilt > 0) {
+        light += 0.6 * tilt;
+        shade *= 1 - 0.45 * tilt;
+      } else shade = Math.min(0.95, shade + 0.55 * -tilt);
+      // what slid is loose and lies a little lighter than the slope it came down
+      shade *= 0.9;
     }
-    if (g > 0.5) this.debris(wx, wy, 0.3 * (1 - Math.abs(g - 1.05) / 0.5), color, share);
+    // the dark right under the lip
+    const hang = surfaceNoise(x * 1.7 + 4, y * 1.7, 5473);
+    shade = Math.max(
+      shade,
+      (0.76 + 0.3 * turned) * (0.78 + 0.5 * hang) * (1 - unit((far - 0.6) / (2 + 3.4 * hang))),
+    );
+    if (shade > 0.004) {
+      const k = Math.min(0.92, shade) * share;
+      for (let c = 0; c < 3; c++) color[c] *= 1 - k * (cold ? DIM_COLD[c] : DIM[c]);
+    }
+    if (light > 0.004) mix(color, cold ? LIT_COLD : LIT, light * share);
+    // what rolled down lies where the slides end
+    const drift = unit((surfaceNoise(wx * 2.3, wy * 2.3, 5495) - 0.46) / 0.2),
+      much =
+        drift * (most > 0 ? 0.62 * unit((end - 0.6) / 0.25) : 0.3 * (1 - Math.abs(g - 1) / 0.4));
+    if (much > 0) this.debris(wx, wy, much, color, share);
   }
   /** Small stones at the foot, each lit from the left with its shade at its right. */
   private debris(wx: number, wy: number, much: number, color: number[], share: number) {
     if (much <= 0) return;
-    const x = wx * 9,
-      y = wy * 9,
+    // (on a lattice that lies across the tiles and is itself bent, so that no two stand in a row)
+    const bow = surfaceNoise(wx * 1.7, wy * 1.7, 5497) * 3,
+      x = wx * 7.3 + wy * 4.1 + bow,
+      y = wy * 7.3 - wx * 4.1 - bow,
       i = Math.floor(x),
       j = Math.floor(y);
     if (hash2(i, j, 5479) > much) return;
     const dx = x - i - 0.35 - 0.3 * hash2(i, j, 5481),
       dy = y - j - 0.35 - 0.3 * hash2(i, j, 5483),
       r = 0.16 + 0.2 * hash2(i, j, 5485),
-      u = (dx - dy) / r / 1.3,
-      v = (dx + dy) / r / 1.3;
+      // back from the turned lattice: across the picture, and down it
+      u = (dx * 0.46 - dy * 1.34) / r / 1.3,
+      v = (dx * 1.34 + dy * 0.46) / r / 1.3;
     if (u * u + v * v < 1) mix(color, u + v < -0.1 ? TOP : BED, 0.85 * share);
     else if ((u - 0.8) ** 2 + (v - 0.5) ** 2 < 1) mix(color, JOINT, 0.4 * share);
   }

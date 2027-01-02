@@ -278,11 +278,11 @@ function gravel(wx: number, wy: number, share: number, color: number[]) {
         0.4) /
         0.3,
     );
-  for (let c = 0; c < 3; c++) color[c] *= 1 - (0.05 * share + 0.07 * drift) * (c === 2 ? 0.8 : 1);
+  for (let c = 0; c < 3; c++) color[c] *= 1 - (0.05 * share + 0.09 * drift) * (c === 2 ? 0.8 : 1);
   for (const [size, much] of [
-    [5.3, 0.16],
-    [10.7, 0.3],
-    [19, 0.34],
+    [5.3, 0.22],
+    [10.7, 0.4],
+    [19, 0.46],
   ] as const) {
     const x = wx * size + wy * 1.7 + size,
       y = wy * size - wx * 1.3,
@@ -534,16 +534,16 @@ function forms(season: Season): Forms {
       );
       // the quiet of a wide flat: here the wind has packed it, pale and smooth, there it has left dark gravel
       if (!lee && !behind) {
-        const calm = (1 - unit(v[DUNES] * 2)) * (1 - 0.8 * unit(v[RIPPLES] * 2)),
+        const calm = (1 - unit(great.sand * tall * 1.6)) * (1 - 0.3 * unit(v[RIPPLES] * 2)),
           hard =
             calm *
-            unit((surfaceNoise(wx / 5.3 + 11, wy / 4.1 - 7, 4211) - 0.55 + fray * 0.07) / 0.035),
+            unit((surfaceNoise(wx / 5.3 + 11, wy / 4.1 - 22, 4211) - 0.6 + fray * 0.07) / 0.03),
           dark =
             calm *
             (1 - hard) *
-            unit((surfaceNoise(wx / 4.4 - 21, wy / 5.6 + 3, 4213) - 0.6 + fray * 0.16) / 0.12);
+            unit((surfaceNoise(wx / 4.4 - 2, wy / 5.6 + 21, 4213) - 0.6 + fray * 0.16) / 0.1);
         if (hard > 0) {
-          toward(color, sand.lit, 0.46 * hard);
+          toward(color, sand.lit, 0.58 * hard);
           // where it ends the loose sand lies a finger higher
           toward(color, sand.shade, 0.5 * hard * (1 - hard) * 4 * 0.5);
         }

@@ -107,11 +107,11 @@ function swing(wx: number, wy: number) {
       (surfaceNoise(wx / 4.3 + 4.7, wy / 4.3 - 2.2, 5421) - 0.5) * 1.25 +
       // (a stretch of it runs calm, the next is torn)
       (surfaceNoise(wx / 1.7 - 3.1, wy / 1.7 + 6.4, 5423) - 0.5) *
-        (0.2 + 1.1 * unit((surfaceNoise(wx / 3.1 + 8, wy / 3.1, 5429) - 0.35) / 0.3)),
+        (0.1 + 0.8 * unit((surfaceNoise(wx / 3.1 + 8, wy / 3.1, 5429) - 0.35) / 0.3)),
     // and no stretch of it is straight
     fine =
       (surfaceNoise(wx / 0.7 + 2.3, wy / 0.7 - 5.1, 5427) - 0.5) *
-      (0.1 + 0.42 * unit((surfaceNoise(wx / 2.3 - 5, wy / 2.3 + 2, 5431) - 0.45) / 0.2)),
+      (0.06 + 0.26 * unit((surfaceNoise(wx / 2.3 - 5, wy / 2.3 + 2, 5431) - 0.45) / 0.2)),
     // where it has slid down the crest stands back
     slump = unit((surfaceNoise(wx / 1.9 + 9, wy / 1.9 + 3, 5425) - 0.62) / 0.36) * 0.26;
   return Math.max(-MOST, Math.min(MOST, bow + fine - slump));
@@ -123,8 +123,8 @@ const STONE = 0.26;
 const rockNear = (wx: number, wy: number) =>
   surfaceNoise(wx / 5.2 + 22.33, wy / 5.2 + 12.45, 5441) * 0.8 +
   surfaceNoise(wx / 1.6, wy / 1.6, 5447) * 0.2;
-/** One bed of the rock is harder than the next, so of two steps close by one is stone and one sand. */
-const firmAt = (near: number, level: number) => unit((near - (level & 1 ? 0.57 : 0.19)) / 0.06);
+/** Every second bed of the rock is hard: its step is a wall all along. The one between is stone here and sand there. */
+const firmAt = (near: number, level: number) => unit((near - (level & 1 ? 0.46 : -0.2)) / 0.06);
 /** How much of the step up to `level` at world point (wx, wy) is a wall of the desert's own rock, 0 to 1. */
 export const stoneAt = (wx: number, wy: number, level: number) => firmAt(rockNear(wx, wy), level);
 /** Points a tile at which how the crests swing and how wide the faces are is worked out; between them it runs on. */
@@ -395,14 +395,16 @@ function crescentOf(x: number, y: number, small: boolean, out: Crescent) {
   const roll = (n: number) => hash2(x * 3 + n, y * 3 - n, small ? 5449 : 5443),
     // its steep side lies away from the sun, to the right and toward the viewer
     turn = -0.35 + (roll(1) - 0.5) * 1.9,
-    size = small ? 0.62 : 0.8 + 0.3 * roll(7);
+    size = small ? 0.58 : 0.55 + 0.7 * roll(7);
   out.cos = Math.cos(turn);
   out.sin = Math.sin(turn);
-  out.back = (0.62 + 0.26 * roll(2)) * size;
-  out.half = (0.36 + 0.56 * roll(3)) * size;
-  out.crest = 0.12 + 0.08 * roll(4);
-  out.bend = -0.1 + 1.2 * roll(5);
-  out.lee = (0.24 + 0.1 * roll(6)) * (small ? 0.8 : 1);
+  out.back = (0.6 + 0.3 * roll(2)) * size;
+  // a crescent: its crest bends forward at both ends into horns
+  out.half = (0.44 + 0.34 * roll(3)) * size;
+  // (the middle of its tile lies on it, at the tile's own level)
+  out.crest = 0.07 + 0.08 * roll(4);
+  out.bend = (0.75 + 0.55 * roll(5)) / size;
+  out.lee = (0.2 + 0.1 * roll(6)) * (small ? 0.8 : 1);
 }
 /** Reads crescent `c` at (du, dv) from its middle into `out`; returns how high the point is, 0 to 1. */
 function onCrescent(c: Crescent, du: number, dv: number, out: Slip | null) {
@@ -633,35 +635,22 @@ function lightSide(
 ) {
   // a step's own face, lip and shade are in sandEdge.ts, which knows how much of it the camera sees
   if (!s.mound) return;
-  const { t, wide, nx, ny } = s,
+  const { t, wide } = s,
     // tiles above the crest; below 0 down the face and on over the ground before its foot
     over = (t - 1) * wide;
-  // its back climbs into the light, the more the nearer to the crest
+  // its back climbs gently into the light
   if (s.body > 0) {
-    const k = s.body * (0.3 + 0.35 * unit(1 - over / 0.5)) * share;
+    const k = s.body * (0.1 + 0.3 * unit(1 - over / 0.6)) * share;
     for (let c = 0; c < 3; c++)
-      color[c] += (WARM.fan[c] + (COLD.fan[c] - WARM.fan[c]) * cold + 12 - color[c]) * k;
+      color[c] += (WARM.crest[c] + (COLD.crest[c] - WARM.crest[c]) * cold - 6 - color[c]) * k;
   }
   if (s.horn <= 0 || share <= 0) return;
-  const crest = Math.min(0, over),
-    f = face;
-  f.down = -over;
-  f.cx = wx - nx * crest;
-  f.cy = wy - ny * crest;
-  f.wide = wide * 1.15;
-  f.tx = -ny;
-  f.ty = nx;
-  f.away = 0.8;
-  f.slant = 0;
-  f.share = share * s.horn * 0.74;
-  paintFace(color, f, soft, matter, cold);
-  // it catches the light where it is sharp, and here and there the wind has rounded it
-  const sharp = unit((surfaceNoise(wx * 0.9 + 3, wy * 0.9 + 8, 5437) - 0.34) / 0.3);
-  lightCrest(
-    color,
-    over,
-    share * (0.3 + 0.5 * sharp) * 0.8 * s.horn,
-    soft * (0.7 + 0.7 * sharp),
-    cold,
-  );
+  // the short steep side lies inside the horns, the ground's own sand in shade
+  const g = -over / (wide * (0.3 + 0.9 * s.horn));
+  if (over < 0 && g < 1) {
+    const k = share * unit(s.horn * 1.5) * 0.86 * (1 - g ** 1.6) * Math.min(1, -over / soft);
+    for (let c = 0; c < 3; c++)
+      color[c] *= 1 - k * (cold > 0.5 ? [0.4, 0.4, 0.36] : [0.24, 0.38, 0.52])[c];
+  }
+  lightCrest(color, over, share * 0.5 * s.horn, soft, cold);
 }
