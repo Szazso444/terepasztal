@@ -13,7 +13,8 @@ import { Biome, Terrain, climateAtIndex } from '../../world/tiles';
 import type { LandscapeMap } from '../landscapeModel';
 import { surfaceNoise } from '../terrainMaterials';
 import { reliefHeight, type TerrainRelief } from '../terrainRelief';
-import { bladeOf, LAWN_BANKS, SOFT_BANKS, strayAt } from './bank';
+import { bladeOf, strayAt } from './bank';
+import { bankKindAt, bankShare, stepKind } from './bankKinds';
 import { greenOf, isLitter, TurfSlopes } from './turfSlope';
 
 type Point = [number, number];
@@ -133,9 +134,21 @@ export class Verdure {
       ] as const),
       ...([area, picture] as const),
       (px, py) => {
-        if (px < 0 || py < 0 || px > w - 1 || py > h - 1) return false;
+        if (px < 0 || py < 0 || px > w - 1 || py > h - 1) return 0;
         const i = tile(px, py);
-        return TURFED.has(map.terrain[i]) && LAWN_BANKS.has(climateAtIndex(map, i));
+        if (!TURFED.has(map.terrain[i])) return 0;
+        // a stream lies lower than its banks and has sides of its own: toward its tile a slope ends
+        let share = bankShare(map, 'lawn', px, py, relief.tiles);
+        const x0 = Math.round(px),
+          y0 = Math.round(py);
+        for (let ty = Math.max(0, y0 - 1); ty <= Math.min(h - 1, y0 + 1); ty++)
+          for (let tx = Math.max(0, x0 - 1); tx <= Math.min(w - 1, x0 + 1); tx++)
+            if (map.terrain[ty * w + tx] === Terrain.Water)
+              share = Math.min(
+                share,
+                (Math.max(Math.abs(tx - px), Math.abs(ty - py)) - 0.62) / 0.4,
+              );
+        return Math.max(0, share);
       },
     );
     let litter = false;
@@ -192,14 +205,12 @@ export class Verdure {
       if (!TURFED.has(map.terrain[i]) || climate === Biome.Desert || climate === Biome.Mesa) return;
     }
     // that has a face of its own
-    if (LAWN_BANKS.has(climateAtIndex(map, k)) && LAWN_BANKS.has(climateAtIndex(map, n))) return;
+    const kind = stepKind(bankKindAt(map, k, levels), bankKindAt(map, n, levels));
+    if (kind === 'lawn') return;
     this.items.push({
       depth: x + y,
       draw: () =>
-        this.bank(
-          ...([map, relief, x, y, axis, levels[k], levels[n]] as const),
-          SOFT_BANKS.has(climateAtIndex(map, k)) || SOFT_BANKS.has(climateAtIndex(map, n)),
-        ),
+        this.bank(...([map, relief, x, y, axis, levels[k], levels[n]] as const), kind === 'soft'),
     });
   }
 

@@ -199,7 +199,10 @@ describe('a slope with a face', () => {
     }
     // (here and there the sun has had it)
     expect(mean(cap)).toBeGreaterThan(0.75);
-    expect(mean(face)).toBeLessThan(0.45);
-    expect(mean(cap) / mean(face)).toBeGreaterThan(2);
+    // (in lengths it lies right down the face, and breaks the dark band)
+    expect(mean(face)).toBeLessThan(0.5);
+    expect(face.filter((v) => v < 0.2).length / face.length).toBeGreaterThan(0.4);
+    expect(face.filter((v) => v > 0.7).length / face.length).toBeGreaterThan(0.15);
+    expect(mean(cap) / mean(face)).toBeGreaterThan(1.6);
   });
 });

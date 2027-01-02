@@ -1,6 +1,6 @@
 /**
  * The step from one level of a meadow to the next as a slope with a face, for the lands that have it
- * (`LAWN_BANKS` in bank.ts). From top to foot: the turf rounds over a shoulder, lit, its blades leaning
+ * (`lawn` in bankKinds.ts). From top to foot: the turf rounds over a shoulder, lit, its blades leaning
  * down; then a face of long dark grass that hangs, with bare earth, roots, stones and moss in it here
  * and there; then the foot, in the deepest shade, where tall grass and old leaves gather and which
  * fades into the lower lawn. Nothing of it has a cut edge: where the light changes it does so in lobes
@@ -55,6 +55,8 @@ interface Node {
   side: number;
   /** how bare its face is, 0 to 1 */
   bare: number;
+  /** how much of it there is: none where a stream has banks of its own */
+  share: number;
 }
 /** What a slope's strokes are laid with (verdure.ts). */
 export interface Brush {
@@ -114,6 +116,15 @@ export const isLitter = (c: readonly number[]) =>
 /** How broad the face at world point (wx, wy) of a line is, 0 to 1. */
 const broadAt = (wx: number, wy: number) =>
   unit((surfaceNoise(wx / 1.7 - 3, wy / 1.7 + 8, 5263) - 0.25) / 0.5);
+/**
+ * How overgrown the line is there, 0 to 1: in stretches of some three tiles the long grass hangs over a deep shade,
+ * and between them the lawn just runs down, so that no slope looks dug.
+ */
+const wildAt = (wx: number, wy: number) =>
+  unit((surfaceNoise(wx / 2.1 + 41, wy / 2.1 + 13, 5307) - 0.36) / 0.24);
+/** Where in winter the snow lies right down the face, 0 to 1: in lengths of a tile or two. */
+const bridgeAt = (wx: number, wy: number) =>
+  unit((surfaceNoise(wx / 1.15 - 27, wy / 1.15 + 9, 5309) - 0.51) / 0.08);
 /** How much of it lies bare, 0 to 1: in hollows a tile long, and sooner where it is broad. */
 const bareAt = (wx: number, wy: number) =>
   unit(
@@ -132,6 +143,7 @@ export class TurfSlopes {
   private crest = new Float32Array(0);
   /** how it lies, and where on its line */
   private facing = new Int8Array(0);
+  private much = new Uint8Array(0);
   private sides = new Int8Array(0);
   private lineX = new Float32Array(0);
   private lineY = new Float32Array(0);
@@ -159,8 +171,8 @@ export class TurfSlopes {
     heightAt: (x: number, y: number) => number,
     area: { x: number; y: number; w: number; h: number },
     picture: { left: number; top: number; width: number; height: number; scale: number },
-    /** whether the slopes of map point (x, y) are of this kind */
-    has: (x: number, y: number) => boolean,
+    /** how much the slopes of map point (x, y) are of this kind, 0 to 1 */
+    has: (x: number, y: number) => number,
   ) {
     this.any = false;
     this.laid.length = 0;
@@ -198,6 +210,7 @@ export class TurfSlopes {
       this.low = new Float32Array(size);
       this.crest = new Float32Array(size);
       this.facing = new Int8Array(size);
+      this.much = new Uint8Array(size);
       this.sides = new Int8Array(size);
       this.lineX = new Float32Array(size);
       this.lineY = new Float32Array(size);
@@ -260,7 +273,7 @@ export class TurfSlopes {
   }
 
   /** The stretch of the line at height `at` that crosses a cell of the lattice. */
-  private cell(i: number, j: number, at: number, has: (x: number, y: number) => boolean) {
+  private cell(i: number, j: number, at: number, has: (x: number, y: number) => number) {
     const k = j * this.cols + i,
       f = this.field,
       q = [f[k], f[k + 1], f[k + this.cols + 1], f[k + this.cols]],
@@ -269,7 +282,8 @@ export class TurfSlopes {
     if (n === 0 || n === 4) return;
     const x = (this.i0 + i) / NODES,
       y = (this.j0 + j) / NODES;
-    if (!has(x, y)) return;
+    const share = has(x, y);
+    if (share <= 0) return;
     const cuts: Node[] = [];
     for (let s = 0; s < 4; s++) {
       const e = (s + 1) % 4;
@@ -277,7 +291,7 @@ export class TurfSlopes {
       const t = (at - q[s]) / (q[e] - q[s]),
         u = CORNER[s][0] + (CORNER[e][0] - CORNER[s][0]) * t,
         v = CORNER[s][1] + (CORNER[e][1] - CORNER[s][1]) * t;
-      cuts.push(this.node(i, j, u, v));
+      cuts.push(this.node(i, j, u, v, has(x + u / NODES, y + v / NODES)));
     }
     const key = (this.i0 + i + this.ox * NODES) * 7919 + (this.j0 + j + this.oy * NODES) * 104729;
     for (let c = 0; c + 1 < cuts.length; c += 2)
@@ -292,7 +306,7 @@ export class TurfSlopes {
     out[1] = f[k - this.cols] - f[k + this.cols];
   }
 
-  private node(i: number, j: number, u: number, v: number): Node {
+  private node(i: number, j: number, u: number, v: number, share: number): Node {
     let nx = 0,
       ny = 0;
     for (const [a, b] of CORNER) {
@@ -323,7 +337,7 @@ export class TurfSlopes {
       hid = [head[0] + (foot[0] - head[0]) * 0.5, head[1] - 0.5] as const,
       seen = [foot[0] + (hid[0] - foot[0]) * away, foot[1] + (hid[1] - foot[1]) * away] as const;
     return {
-      ...{ wx, wy, near, side: (nx - ny) / Math.SQRT2, bare: bareAt(wx, wy) },
+      ...{ wx, wy, near, side: (nx - ny) / Math.SQRT2, bare: bareAt(wx, wy), share },
       at: [
         at(-0.5 * wide - SHOULDER * (1 + 0.5 * away), z + this.step),
         head,
@@ -382,6 +396,7 @@ export class TurfSlopes {
         }
         const t = clamp(u * along[0] + v * along[1] + w * along[2], 0, 1);
         this.facing[k] = Math.round(100 * (a.near + (b.near - a.near) * t));
+        this.much[k] = Math.round(255 * (a.share + (b.share - a.share) * t));
         this.sides[k] = Math.round(100 * (a.side + (b.side - a.side) * t));
         this.lineX[k] = a.wx + (b.wx - a.wx) * t;
         this.lineY[k] = a.wy + (b.wy - a.wy) * t;
@@ -415,6 +430,8 @@ export class TurfSlopes {
     const near = this.facing[p] / 100,
       side = this.sides[p] / 100;
     let own = slopeLight(v, near, side);
+    // (the level is told there too: two thirds of the shade stay)
+    own = 1 + (own - 1) * (own < 1 ? 0.68 + 0.32 * wildAt(this.lineX[p], this.lineY[p]) : 1);
     if (this.front[p] > 0) {
       // the shade of the step above ends at this one's edge, and not at a line
       if (this.low[p] > 1.02)
@@ -450,6 +467,7 @@ export class TurfSlopes {
   /** Lays the slope at pixel `p` over the ground's `color`, as much of it as `share` says. */
   paint(p: number, color: number[], share: number, winter: number) {
     const at = this.at(p);
+    share *= this.much[p] / 255;
     if (at >= 2 || share <= 0) return;
     const v = this.ragged(p, at),
       light = this.light(p, v),
@@ -502,7 +520,9 @@ export class TurfSlopes {
       crumb =
         0.6 * surfaceNoise(X * 0.16, Y * 0.3, 5299) + 0.4 * surfaceNoise(X * 0.6, Y * 0.9, 5301),
       front = unit((this.facing[p] / 100 + 0.75) / 0.4),
-      open = unit((v - 0.16) / 0.1) * (1 - unit((v - 0.86) / 0.16)) * front,
+      // its edges are torn as those of all snow
+      bridge = unit((bridgeAt(x, y) - 0.5 + 0.9 * (crumb - 0.5)) / 0.3 + 0.5) * front,
+      open = unit((v - 0.16) / 0.1) * (1 - unit((v - 0.86) / 0.16)) * front * (1 - bridge),
       // here and there the sun has had it
       long = unit((surfaceNoise(x * 0.8 + 21, y * 0.8 - 2, 5295) - 0.24) / 0.1),
       cap = unit((v + 0.7) / 0.3) * (1 - unit((v - 0.16) / 0.1)) * long,
@@ -518,11 +538,17 @@ export class TurfSlopes {
       v > 0.9 && fallen > 0 && fallen < 0.97
         ? unit((fallen - 0.5 + 0.9 * (crumb - 0.5)) / 0.3 + 0.5)
         : fallen;
-    return Math.max(torn * (1 - 0.94 * open), Math.min(1, 1.2 * winter) * Math.max(cap, drift));
+    const lies = Math.max(
+      torn * (1 - 0.94 * open),
+      Math.min(1, 1.2 * winter) *
+        Math.max(cap, drift, 0.94 * bridge * unit(v + 0.7) * (1 - unit(v - 1.1))),
+    );
+    return fallen + ((lies - fallen) * this.much[p]) / 255;
   }
   /** Lights the snow at pixel `p`, `share` of the ground: white on the shoulder, blue below it. */
   snow(p: number, color: number[], share: number) {
     const at = this.at(p);
+    share *= this.much[p] / 255;
     if (at >= 2 || share <= 0) return;
     const light = this.light(p, this.ragged(p, at)),
       // (of a step that falls away the shade is all there is to tell it)
@@ -540,8 +566,9 @@ export class TurfSlopes {
       const x = (a.wx + b.wx) / 2 - this.ox,
         y = (a.wy + b.wy) / 2 - this.oy;
       if (!free(x, y)) continue;
-      const roll = (n: number) => hash2(key + n * 131, n * 17 - key, 5281),
-        depth = (a.at[1][1] + b.at[1][1]) / 2,
+      const roll = (n: number) => hash2(key + n * 131, n * 17 - key, 5281);
+      if (roll(990) >= (a.share + b.share) / 2) continue;
+      const depth = (a.at[1][1] + b.at[1][1]) / 2,
         layer = (k: number, draw: () => void) =>
           out.push({ depth: depth + k * 14 + roll(900 + k), draw });
       if (a.near + b.near < -0.7) layer(0, () => this.behind(a, b, brush, roll));
@@ -559,13 +586,20 @@ export class TurfSlopes {
     const bare = (a.bare + b.bare) / 2;
     // in tufts: some stretches have little of it
     const lush = unit((surfaceNoise(a.wx * 2.3 - 6, a.wy * 2.3 + 3, 5293) - 0.25) / 0.4);
+    const wild = wildAt(a.wx, a.wy);
     const broad = Math.hypot(a.at[2][0] - a.at[1][0], a.at[2][1] - a.at[1][1]) / 14;
-    for (let n = 0; n < (4 + Math.round(8 * lush)) * Math.max(1, Math.min(1.8, broad)); n++) {
+    for (
+      let n = 0;
+      n < (1 + 3 * wild + Math.round(8 * lush * wild)) * Math.max(1, Math.min(1.8, broad));
+      n++
+    ) {
       const t = roll(n),
         v = -0.05 + 0.95 * roll(20 + n),
         [X, Y, dx, dy] = on(a, b, t, v),
         long = Math.hypot(dx, dy) || 1,
-        reach = (2.2 + 6.5 * roll(40 + n) ** 2) * (1 - 0.45 * bare * roll(60 + n)),
+        reach =
+          (1.5 + (1.2 + 7.5 * roll(40 + n) ** 2) * (0.3 + 0.85 * wild)) *
+          (1 - 0.45 * bare * roll(60 + n)),
         // it hangs the way the slope falls, and the lower end more
         ex = (dx / long) * reach * 0.62 + (roll(80 + n) - 0.5) * 3,
         ey = (dy / long) * reach * 0.5 + reach * 0.55;
@@ -613,7 +647,8 @@ export class TurfSlopes {
         68 + 34 * roll(360 + n),
       );
     }
-    const many = 1 + Math.round(6 * thick);
+    // (in tall stands and next to none between)
+    const many = Math.round(7 * thick * wildAt(x, y));
     for (let n = 0; n < many; n++) {
       const t = roll(400 + n),
         [X, Y] = on(a, b, t, 0.82 + 0.5 * roll(410 + n) ** 1.4);
@@ -645,6 +680,27 @@ export class TurfSlopes {
       y = (a.wy + b.wy) / 2,
       lock = unit((surfaceNoise(x * 1.9 + 2, y * 1.9 + 6, 5287) - 0.34) / 0.32),
       away = a.near + b.near < -0.5;
+    // leaves that lie at its foot lie over the edge as well, fewer and fewer: they do not end on its line
+    const [, , fx, fy] = on(a, b, 0.5, 0),
+      far = Math.hypot(fx, fy) || 1;
+    if (
+      !away &&
+      brush.dip(x - this.ox + reachX(a, b), y - this.oy + reachY(a, b), COOLED) &&
+      brush.litter
+    )
+      for (let n = 0; n < 7; n++) {
+        const up = roll(560 + n) ** 1.6,
+          [X, Y] = on(a, b, roll(570 + n), 0.9 - 1.9 * up);
+        if (roll(580 + n) > 1 - 0.55 * up) continue;
+        fallen(
+          brush,
+          X - (fx / far) * 6 * up,
+          Y - (fy / far) * 6 * up,
+          1 + 0.6 * roll(590 + n),
+          6.3 * roll(595 + n),
+          roll(597 + n),
+        );
+      }
     for (let n = 0; n < 4 + Math.round(5 * lock); n++) {
       const t = roll(500 + n),
         v = (away ? -0.25 : -0.45) + (away ? 0.3 : 0.62) * roll(510 + n),
@@ -679,12 +735,13 @@ export class TurfSlopes {
     const thick = unit(
       (surfaceNoise(((a.wx + b.wx) / 2) * 0.9, ((a.wy + b.wy) / 2) * 0.9, 5289) - 0.28) / 0.36,
     );
-    for (let n = 0; n < 2 + Math.round(6 * thick); n++) {
+    const wild = wildAt((a.wx + b.wx) / 2, (a.wy + b.wy) / 2);
+    for (let n = 0; n < 1 + Math.round(6 * thick * wild); n++) {
       const t = roll(600 + n),
         [X, Y] = on(a, b, t, 1.02 + 0.3 * roll(610 + n));
       if (!brush.dip(lerp(a.wx, b.wx, t) - this.ox, lerp(a.wy, b.wy, t) - this.oy, COOLED))
         continue;
-      const high = (2 + 4.5 * roll(620 + n) ** 1.7) * (0.6 + 0.6 * thick);
+      const high = (1.4 + (0.6 + 5.4 * roll(620 + n) ** 1.7) * wild) * (0.6 + 0.6 * thick);
       brush.blade(
         standing(X, Y + 1.4, high, (roll(630 + n) - 0.5) * high, 0.9 + 0.4 * roll(640 + n)),
         48 + 36 * roll(650 + n),
@@ -703,6 +760,10 @@ const CORNER = [
   DRY = [1.16, 0.98, 0.66],
   COOL = [-0.34, 0.03, -0.06],
   SNOW_SHADE = [0.62, 0.42, 0.18];
+/** From the middle of a stretch of the line a third of a tile down its fall, tiles along either axis. */
+const reachX = (a: Node, b: Node) =>
+    0.35 * ((a.near + b.near + a.side + b.side) / (2 * Math.SQRT2)),
+  reachY = (a: Node, b: Node) => 0.35 * ((a.near + b.near - a.side - b.side) / (2 * Math.SQRT2));
 const stray: [number, number] = [0, 0],
   fall: [number, number] = [0, 0];
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;

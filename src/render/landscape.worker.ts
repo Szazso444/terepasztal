@@ -49,7 +49,7 @@ import { pavingFade, RoadPaint } from './roadPaint';
 import { TUFT_HIDDEN, baseShows, ledgeAt, tuftShows } from './cliffFace';
 import { PEAK, clusterDensity } from './clusters';
 import { hash2 } from '../engine/rng';
-import { Biome, Terrain, climateAtIndex } from '../world/tiles';
+import { Biome, Terrain } from '../world/tiles';
 import { shoreOf, type Shore } from './water/shore';
 import { BED_SINK } from './water/bed';
 import { TALL_FROM, TALL_GRASS } from './grassTufts';
@@ -57,15 +57,8 @@ import { LandPainter, highGround } from './land/ground';
 import { LANDS } from './land';
 import { CAST_FOOT, POOL_SIZE, ShadePainter } from './land/shade';
 import { wornBy } from './land/places';
-import {
-  bankAt,
-  bankShade,
-  LAWN_BANKS,
-  lightBank,
-  lightSnow,
-  noBank,
-  SOFT_BANKS,
-} from './land/bank';
+import { bankAt, bankShade, lightBank, lightSnow, noBank } from './land/bank';
+import { bankKindAt } from './land/bankKinds';
 import { Verdure } from './land/verdure';
 import { Outcrops, type StoneSheet } from './land/outcrop';
 import { MesaRock, redShare } from './mesaRock';
@@ -267,6 +260,7 @@ self.onmessage = async (event: MessageEvent) => {
       const area = { x, y, w, h },
         picture = { left, top, width, height, scale };
       outcrops.begin(map, relief, area, picture, bareTile);
+      banks.k = -1;
       verdure.begin(map, relief, area, picture, bareTile, (tx, ty, out) => land.grown(tx, ty, out));
     }
     wash.begin(x, y, w, h);
@@ -623,11 +617,16 @@ self.onmessage = async (event: MessageEvent) => {
         // a grassy bank has a light of its own (land/bank.ts), and little of the broad one
         const turned = raised && !solid && red < 1 && relief.tiles !== undefined;
         if (turned) {
+          banksAt(tx, ty);
           if (!block && nearEdge(tileIndex))
-            bankAt(map, relief, heightAt, tx, ty, land.breaks(), bank, shareAt(SOFT_BANKS, tx, ty));
+            bankAt(
+              ...([map, relief, heightAt, tx, ty, land.breaks(), bank] as const),
+              // (the line of a slope wanders as that of a soft bank does)
+              banks.soft + banks.lawn,
+            );
           else bank.on = bank.face = bank.crest = bank.foot = bank.soft = 0;
           unshaded = lumaOf(color);
-          lawn = shareAt(LAWN_BANKS, tx, ty);
+          lawn = banks.lawn;
           if (grown > 0) {
             for (let c = 0; c < 3; c++) turf[c] = color[c];
             // the blades have one colour each, under the light and the season of the ground they stand on
@@ -1200,20 +1199,27 @@ function nearEdge(k: number) {
     if (tiles[row - 1] !== here || tiles[row] !== here || tiles[row + 1] !== here) return true;
   return !!relief.rails?.size || !!relief.lift;
 }
-/** How much of the ground at map point (x, y) is of the climates `of`, by the four tiles round it. */
-function shareAt(of: ReadonlySet<number>, x: number, y: number) {
+/**
+ * How much of the ground at a map point has soft banks, `soft`, and slopes of turf, `lawn` (land/bankKinds.ts), by the
+ * four tiles round it. They are asked once for all the pixels between them.
+ */
+const banks = { soft: 0, lawn: 0, k: -1, kinds: ['', '', '', ''] as string[] };
+function banksAt(x: number, y: number) {
   const x0 = Math.max(0, Math.min(map.w - 2, Math.floor(x))),
     y0 = Math.max(0, Math.min(map.h - 2, Math.floor(y))),
     k = y0 * map.w + x0,
-    is = (i: number) => (of.has(climateAtIndex(map, i)) ? 1 : 0),
-    a = is(k),
-    b = is(k + 1),
-    c = is(k + map.w),
-    d = is(k + map.w + 1);
-  if (a === b && b === c && c === d) return a;
+    of = banks.kinds;
+  if (banks.k !== k) {
+    banks.k = k;
+    [0, 1, map.w, map.w + 1].forEach((d, n) => (of[n] = bankKindAt(map, k + d, relief.tiles)));
+  }
   const u = Math.max(0, Math.min(1, x - x0)),
-    v = Math.max(0, Math.min(1, y - y0));
-  return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
+    v = Math.max(0, Math.min(1, y - y0)),
+    share = (kind: string) =>
+      (+(of[0] === kind) * (1 - u) + +(of[1] === kind) * u) * (1 - v) +
+      (+(of[2] === kind) * (1 - u) + +(of[3] === kind) * u) * v;
+  banks.soft = share('soft');
+  banks.lawn = share('lawn');
 }
 /** Whether the steps of tile `k` may carry stones: not under a rail, a road or a town. */
 const bareTile = (k: number) =>

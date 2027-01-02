@@ -8,12 +8,11 @@
  * On low dark ground, the moss and heath of the cold country, and in the glades of a forest, a fringe of grass and a dark line below it
  * read as a ditch. There a bank is `soft`: the edge above it is sunlit half a tile wide, fading inward, and
  * right below it a cool shade begins, which runs out softly. Its line wanders in wide waves.
- * The steps of a land in `LAWN_BANKS` are slopes with a face of their own (turfSlope.ts) instead.
+ * The steps of the kind `lawn` (bankKinds.ts) are slopes with a face of their own (turfSlope.ts) instead.
  */
 import type { LandscapeMap } from '../landscapeModel';
 import type { TerrainRelief } from '../terrainRelief';
 import { surfaceNoise } from '../terrainMaterials';
-import { Biome } from '../../world/tiles';
 
 export interface Bank {
   /** how much of the point lies on a bank, 0 to 1 */
@@ -36,10 +35,7 @@ export const noBank = (): Bank => ({
   ...{ on: 0, face: 0, crest: 0, foot: 0, near: 0, up: 0 },
   ...{ soft: 0, tone: 0 },
 });
-/** The lands whose banks are soft, and how far (tiles) out of the tiles' own line theirs may lie. */
-export const SOFT_BANKS: ReadonlySet<number> = new Set([Biome.Taiga, Biome.Forest]);
-/** Those of them whose steps are slopes with a face (turfSlope.ts). */
-export const LAWN_BANKS: ReadonlySet<number> = new Set([Biome.Forest]);
+/** How far (tiles) out of the tiles' own line a soft bank may lie (bankKinds.ts says which lands have them). */
 const WAVES = 0.8,
   MOST = 0.32;
 /** Tiles over which the slope and the bend of the surface are read. */
