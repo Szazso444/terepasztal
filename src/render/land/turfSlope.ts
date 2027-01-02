@@ -35,6 +35,8 @@ const DISC = RINGS.flatMap((r, k) =>
     return [Math.cos(a) * r, Math.sin(a) * r, r] as const;
   }),
 );
+/** How far (levels) from its own level the middle of a tile may be read: the line is at a half. */
+const NEAR_ENOUGH = 0.24;
 const DISC_SUM = DISC.reduce((sum, [, , r]) => sum + r, 0);
 /** Tiles the face is wide, at the least and the most, and the shoulder above and the shade below it. */
 const FACE = [0.24, 0.6],
@@ -162,6 +164,7 @@ export class TurfSlopes {
   ) {
     this.any = false;
     this.laid.length = 0;
+    this.misses.clear();
     Object.assign(this, picture);
     this.step = step;
     this.ox = map.originX;
@@ -206,20 +209,47 @@ export class TurfSlopes {
     for (const { a, b } of this.laid) this.strip(a, b);
   }
 
-  /** The height round map point (x, y) in levels, its line moved by the waves of a soft bank. */
-  private rounded(heightAt: (x: number, y: number) => number, x: number, y: number) {
-    strayAt(x + this.ox, y + this.oy, 0, stray, 1);
-    const px = x + 0.8 * stray[0],
-      py = y + 0.8 * stray[1],
-      here = heightAt(px, py);
+  /** The mean height round map point (px, py), in levels. */
+  private mean(heightAt: (x: number, y: number) => number, px: number, py: number) {
+    const here = heightAt(px, py);
     // most of the land is level as far as the widest ring: nothing has to be averaged there
     let level = true;
     for (let k = 2 * ROUND; k < DISC.length && level; k++)
       level = heightAt(px + DISC[k][0], py + DISC[k][1]) === here;
+    if (level) return here / this.step;
     let sum = 0;
-    if (!level) for (const [a, b, r] of DISC) sum += heightAt(px + a, py + b) * r;
-    const mean = (level ? here : sum / DISC_SUM) / this.step,
-      between = mean - Math.floor(mean);
+    for (const [a, b, r] of DISC) sum += heightAt(px + a, py + b) * r;
+    return sum / DISC_SUM / this.step;
+  }
+  /**
+   * How far the mean at the middle of tile (x, y) is from telling the tile's own level. A level that is
+   * one tile wide would be averaged away, and no level may be hidden from the player.
+   */
+  private miss(heightAt: (x: number, y: number) => number, x: number, y: number) {
+    const key = (x + 4096) * 8192 + y + 4096;
+    let miss = this.misses.get(key);
+    if (miss === undefined) {
+      const off = Math.round(heightAt(x, y) / this.step) - this.mean(heightAt, x, y);
+      this.misses.set(key, (miss = Math.sign(off) * Math.max(0, Math.abs(off) - NEAR_ENOUGH)));
+    }
+    return miss;
+  }
+  private readonly misses = new Map<number, number>();
+
+  /** The height round map point (x, y) in levels, its line moved by the waves of a soft bank. */
+  private rounded(heightAt: (x: number, y: number) => number, x: number, y: number) {
+    strayAt(x + this.ox, y + this.oy, 0, stray, 1);
+    const px = x + 0.8 * stray[0],
+      py = y + 0.8 * stray[1];
+    let mean = this.mean(heightAt, px, py);
+    const x0 = Math.floor(px),
+      y0 = Math.floor(py);
+    for (let ty = y0; ty <= y0 + 1; ty++)
+      for (let tx = x0; tx <= x0 + 1; tx++) {
+        const near = unit((0.8 - Math.hypot(tx - px, ty - py)) / 0.5);
+        if (near > 0) mean += near * this.miss(heightAt, tx, ty);
+      }
+    const between = mean - Math.floor(mean);
     // spurs and bays about a tile across, where it is on its way from level to level
     return (
       mean +

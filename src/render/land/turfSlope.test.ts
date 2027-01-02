@@ -81,6 +81,38 @@ describe('a slope with a face', () => {
       }
   });
 
+  it('hides no level, not even one that is a single tile wide', () => {
+    // all over the world's waves: a knoll and a hole in every seventh tile
+    const spots = emptyMap(3, 64, 64),
+      levels = (spots.generatedLevel = new Uint8Array(64 * 64).fill(1));
+    spots.biome!.fill(Biome.Forest);
+    const tiles: [number, number][] = [];
+    for (let y = 6; y < 58; y += 7)
+      for (let x = 6; x < 58; x += 7) {
+        levels[y * 64 + x] = (x + y) % 2 ? 2 : 0;
+        tiles.push([x, y]);
+      }
+    const rises = buildRelief(spots, new Set());
+    for (const [x, y] of tiles) {
+      const green = new Verdure(),
+        left = (x - y) * 32 - 100,
+        top = (x + y) * 16 - 90;
+      green.begin(
+        spots,
+        rises,
+        { x: x - 2, y: y - 2, w: 5, h: 5 },
+        { left, top, width: 200, height: 180, scale: 1 },
+        () => true,
+      );
+      let dark = 0;
+      for (let p = 0; p < 200 * 180; p++) {
+        const v = green.slopes.at(p);
+        if (v > 0.2 && v < 1.2) dark++;
+      }
+      expect(dark, `tile ${x}, ${y}`).toBeGreaterThan(60);
+    }
+  });
+
   it('has no cut edge: its light never jumps', () => {
     for (const near of [1, 0, -1])
       for (let v = -1; v < 2; v += 0.02)
