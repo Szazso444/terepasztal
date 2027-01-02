@@ -2,14 +2,16 @@ import { Sprite, type Container, type Texture } from 'pixi.js';
 import type { AtlasRegistry } from '../engine/atlas';
 import { depthKey, ELEV_PX, TILE_H, TILE_W } from '../engine/iso';
 import { hash2 } from '../engine/rng';
-import { Terrain } from '../world/tiles';
+import { Biome, Terrain } from '../world/tiles';
 import { groundFrame, type BirdSpecies } from '../art/wildlife';
 import { setOwnTint } from './atmosphere';
 import { animalTint } from './ambientLife';
 import { MeadowLife } from './land/meadowLife';
+import { darkAt } from './land/taiga';
 import { BirdArt, BirdFlocks, beatFrame, type SkyWind, type View } from './birdFlocks';
 import {
   FRIGHT_RADIUS,
+  biomeOf,
   HOME_CELL,
   ALONE,
   PAINTED,
@@ -195,12 +197,13 @@ export class Wildlife {
     );
   }
 
-  /** Whether one of the large painted animals would stand behind a tree at world point (x, y). */
+  /** Whether one of the large painted animals would be lost to the eye at world point (x, y): behind a tree, or dark on dark. */
   private hidden(who: Member, x: number, y: number) {
     if (!PAINTED[who]) return false;
-    return !!this.ground.hides?.(
-      Math.round(x) - this.land.originX,
-      Math.round(y) - this.land.originY,
+    const tx = Math.round(x) - this.land.originX,
+      ty = Math.round(y) - this.land.originY;
+    return (
+      !!this.ground.hides?.(tx, ty) || (biomeOf(this.land, tx, ty) === Biome.Taiga && darkAt(x, y))
     );
   }
 

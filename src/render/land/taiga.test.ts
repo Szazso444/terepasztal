@@ -9,7 +9,7 @@ import { BODY_PX, PAINTED, habitatsAt, type Land, type Member } from '../wildlif
 import { swells, type Spot } from './ground';
 import { TAIGA_PLACES } from './places/taiga';
 import { placesFor } from './places';
-import { taiga, wetAt } from './taiga';
+import { darkAt, taiga, wetAt } from './taiga';
 
 const frames: Record<string, { w: number }> = atlas.frames;
 const spot = (wx: number, wy: number, more: Partial<Spot> = {}): Spot => ({
@@ -99,6 +99,19 @@ describe('the cold country', () => {
         }
       }
     expect(stands).toBeGreaterThan(50);
+  });
+
+  it('tells what ground is dark: every pool and its rim, and some of the bog about it, but not most of the land', () => {
+    const pool = taiga('summer').layers.find((l) => STILL.includes(l.surface))!.lies!;
+    let dark = 0;
+    for (let k = 0; k < 20000; k++) {
+      const x = (k % 160) * 0.37,
+        y = Math.floor(k / 160) * 0.41;
+      if (darkAt(x, y)) dark++;
+      if (pool(spot(x, y)) > 0) expect(darkAt(x, y), `${x} ${y}`).toBe(true);
+    }
+    expect(dark / 20000).toBeGreaterThan(0.01);
+    expect(dark / 20000).toBeLessThan(0.3);
   });
 
   it('lies under its own snow in winter only', () => {

@@ -968,6 +968,14 @@ function humpAt(s: Point) {
   }
   return hump;
 }
+/**
+ * Whether world point (wx, wy) of the cold country lies on a dark hummock of a bog, or in or by a pool: a large
+ * dark animal stands on the light moss beside it, where it is seen.
+ */
+export function darkAt(wx: number, wy: number) {
+  const s = { wx, wy, ...swells(wx, wy), water: 0, marsh: 0, wood: 0, calm: 1, root: 0 };
+  return hollow(s) > 0 && (humpAt(s).deep > -0.2 || pool(s, 0.6) > 0);
+}
 /** The low ground of the bog: it gives way to the meadow beside it in patches, not on a line. */
 const peaty = (s: Spot) =>
   Math.min(

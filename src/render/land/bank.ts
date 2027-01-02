@@ -30,13 +30,15 @@ export interface Bank {
   /** how much of it is the broad kind, 0 to 1, and that kind's tone: 1 at the foot, -1 on the edge above */
   soft: number;
   tone: number;
+  /** how much of the ground round it lies higher, past what a straight step has: 0, or up to 1 in a hole of one tile */
+  sunk: number;
   /** what the wind has made of the snow on a broad one: 0 where it lies thin to 1 where it is heaped */
   blown: number;
 }
 /** No bank. */
 export const noBank = (): Bank => ({
   ...{ on: 0, face: 0, crest: 0, foot: 0, near: 0, up: 0 },
-  ...{ soft: 0, tone: 0, blown: 0.5 },
+  ...{ soft: 0, tone: 0, blown: 0.5, sunk: 0 },
 });
 /** The lands whose banks are soft, and how far (tiles) out of the tiles' own line theirs may lie. */
 export const SOFT_BANKS: ReadonlySet<number> = new Set([Biome.Taiga]);
@@ -110,9 +112,12 @@ export function softTone(
   const v = sum / (RINGS.length * 8) / relief.style.step,
     // the light ends at the line itself, the shade comes on more softly, and runs out as the rings leave the step
     begun = Math.min(1, Math.abs(v) / (v > 0 ? 0.22 : 0.07));
+  enclosed = unit((v - 0.42) / 0.25);
   // a corner lies no deeper than a side: it would be a tongue
   return Math.sign(v) * Math.min(v > 0 ? 0.8 : 1, 0.5 * unit(begun) + 2.1 * Math.abs(v));
 }
+/** `Bank.sunk` of the point last asked for. */
+let enclosed = 0;
 const ROUND8 = Array.from({ length: 8 }, (_, k) => [
   Math.cos((k * Math.PI) / 4),
   Math.sin((k * Math.PI) / 4),
@@ -144,6 +149,7 @@ export function bankAt(
       1.3 * (surfaceNoise(wx / 2.7, wy / 2.7, 5237) - 0.5);
     out.blown = Math.max(0, Math.min(1, out.blown));
   }
+  out.sunk = soft > 0 ? enclosed : 0;
   // level ground out of reach of every bank, most of what is asked for
   const { step } = relief.style,
     flat = height(x, y);
@@ -334,14 +340,15 @@ const SNOW_TURNED = [-0.25, -0.17, -0.07],
 
 /** Lays the light of `bank` over snow, lit and capped already; `share` of the ground is snow. */
 export function lightSnow(color: number[], bank: Bank, share: number) {
-  const { soft, tone, blown } = bank,
+  const { soft, tone, blown, sunk } = bank,
     // its edge runs out in streaks and is nowhere cut, but the step is told all along
     deep = Math.max(0, Math.abs(tone) - 0.15 * (1 - blown));
   if (soft > 0)
     for (let c = 0; c < 3; c++)
       // snow has no edge as sharp as moss has, and no even one: the wind heaps it here and thins it there
       if (tone > 0)
-        color[c] *= 1 + share * soft * deep ** 1.5 * (0.95 + 0.4 * blown) * SNOW_SOFT[c];
+        color[c] *=
+          1 + share * soft * deep ** 1.5 * (0.95 + 0.4 * blown) * (1 - 0.65 * sunk) * SNOW_SOFT[c];
       else color[c] += (SNOW_LIP[c] - color[c]) * (0.45 + 0.35 * blown) * deep * soft * share;
   if (soft >= 1) return;
   share *= 1 - soft;
