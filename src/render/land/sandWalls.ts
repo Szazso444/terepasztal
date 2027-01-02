@@ -101,6 +101,8 @@ export class SandWalls {
   /** whether any stands on the chunk */
   any = false;
   sheet: StoneSheet | null = null;
+  /** the season's tint of the ground, which the rock in it takes too (winter has its own) */
+  tint = 0xffffff;
   private px = new Float32Array(0);
   /** per pixel: how deep the ground may lie that still shows it, and the heights it lies between */
   private at = new Float32Array(0);
@@ -579,7 +581,7 @@ export class SandWalls {
           a *= unit((y - rim) / 1.4 + 0.5);
         }
         if (a <= 0) continue;
-        for (let n = 0; n < 3; n++) tone[n] = (got[n] / got[3]) * (this.cold ? COLD[n] : 1);
+        for (let n = 0; n < 3; n++) tone[n] = (got[n] / got[3]) * (this.cold ? COLD[n] : ((this.tint >> (16 - n * 8)) & 255) / 255);
         // it was looked at whether it is seen (`seen`): nothing cuts it here
         this.put(j * pic.width + i, tone, a, a > 0.3 ? 1e6 : p.d + 0.5, a > 0.3 ? -9 : p.lo, 1e6);
       }

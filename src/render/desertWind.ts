@@ -414,6 +414,8 @@ export class DesertWind {
       // the painted ball's picture has a wide clear rim, and it is airier: a little larger
       if (weed.ball.texture.width !== 2 * BALL_R + 8)
         weed.ball.scale.set((w.radius * 2 * PAINTED) / weed.ball.texture.width);
+      // dry twigs with the sand seen through them, no solid ball
+      weed.ball.alpha = 0.72;
       weed.ball.zIndex = z;
       weed.light.zIndex = z + 0.01;
     }

@@ -255,6 +255,7 @@ self.onmessage = async (event: MessageEvent) => {
       bareTile,
       winter > 0.3,
     );
+    sandWalls.tint = tint;
     if (hilly) sandWalls.begin(map, relief, { x, y, w, h }, picture, bareTile, winter > 0.3);
     else sandWalls.any = false;
     rims.begin(width, height);
