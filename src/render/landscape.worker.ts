@@ -53,7 +53,7 @@ import { shoreOf, type Shore } from './water/shore';
 import { BED_SINK } from './water/bed';
 import { LandPainter } from './land/ground';
 import { LANDS } from './land';
-import { MesaRock, redShare } from './mesaRock';
+import { FLOOR_TOP, MesaRock, redShare } from './mesaRock';
 import { MesaWash } from './mesaWash';
 import { MesaReady } from './land/mesaReady';
 import { mesaSnow } from './land/mesaSnow';
@@ -401,7 +401,7 @@ const work = async (data: MessageEvent['data']) => {
         if (open > 0) {
           blade = land.strokes(py * width + px, color, open);
           form = land.lit(color, open);
-          if (z < 1.5) cliffs.floor(tx, ty, color, open, land.form());
+          if (z < FLOOR_TOP) cliffs.floor(tx, ty, color, open, land.form());
           if (wash.any && z < 1.5) wash.paint(tx, ty, color, open);
         }
         // The green of an island comes over its sand, and any green ground ends on the sand in a rim.

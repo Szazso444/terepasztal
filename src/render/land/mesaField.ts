@@ -1,4 +1,5 @@
 import type { Buttress } from './mesaWalls';
+import { surfaceNoise } from '../terrainMaterials';
 
 /** Points a tile of the field, and how far from a rim it is known, tiles. */
 const FINE = 6,
@@ -102,6 +103,42 @@ export class RimField {
       }
     }
   }
+  /**
+   * The light left to ground of level `own` at map point (x, y) by the walls over it that fall away from
+   * the eye: their shade lies wide and soft behind them.
+   */
+  behind(own: number, x: number, y: number) {
+    let light = 1;
+    for (let n = own + 1; n <= this.most; n++) {
+      const d = -this.at(n, x, y);
+      if (d <= -0.2 || d > FAR) continue;
+      // the wall hides the first of the ground behind it, the more the higher it is: there it is darkest,
+      // and it fades from where the ground comes into sight
+      const hidden = Math.min(0.9, 0.27 * (n - own)),
+        left = 1 - Math.max(0, d - hidden) / 1.15;
+      if (left <= 0) continue;
+      const away = unit((0.3 - this.face) / 0.65) * this.strong;
+      light *= 1 - 0.44 * away * left * left * (1.6 - 0.6 * left);
+    }
+    if (light > 0.98 || own <= 0) return light;
+    // the rim of a narrow step stands out into the light again, or it would be darker than the floor below
+    const d = this.at(own, x, y);
+    if (d > 0.7) return light;
+    const rim = (1 - unit((d - 0.08) / 0.55)) * unit((0.3 - this.face) / 0.5) * this.strong;
+    return light + (1 - light) * 0.8 * rim;
+  }
+  /** How far the nearest wall over ground of level `own` looks at the eye, 0 to 1; 1 where none is near. */
+  before(own: number, x: number, y: number) {
+    let least = FAR,
+      front = 1;
+    for (let n = own + 1; n <= this.most; n++) {
+      const d = Math.abs(this.at(n, x, y));
+      if (d >= least) continue;
+      least = d;
+      front = unit((this.face - 0.02) / 0.4);
+    }
+    return front;
+  }
   /** Tiles from map point (x, y) to the rim of `level`, on the rock above 0; beyond `FAR` where none is near. */
   at(level: number, x: number, y: number) {
     const plane = this.planes[level];
@@ -121,4 +158,16 @@ export class RimField {
     this.strong = (s[o] * (1 - u) + s[o + 1] * u) * (1 - v) + (s[q] * (1 - u) + s[q + 1] * u) * v;
     return (d[o] * (1 - u) + d[o + 1] * u) * (1 - v) + (d[q] * (1 - u) + d[q + 1] * u) * v;
   }
+}
+
+const unit = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+/**
+ * How far in from the rim the bedrock comes through the sand of a top at world point (wx, wy), tiles: in
+ * lobes, with long stretches where there is none (0 or less) and the sand itself is the edge.
+ */
+export function bareTo(wx: number, wy: number) {
+  const broad = surfaceNoise(wx * 0.62 + 11, wy * 0.62, 5621),
+    lobes = surfaceNoise(wx * 2.3, wy * 2.3 + 5, 5623) - 0.5,
+    fine = surfaceNoise(wx * 7, wy * 7, 5625) - 0.5;
+  return 0.5 * unit((broad - 0.4) / 0.28) * (1 + 1.5 * lobes) + 0.34 * lobes + 0.09 * fine - 0.05;
 }

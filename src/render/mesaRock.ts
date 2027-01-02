@@ -4,7 +4,7 @@
  * fallen stone, the pale flat tops, and the drawn edge of every rim. The painter asks for it on
  * raised ground of the mesa only; no other land's rock is touched.
  */
-import type { RimField } from './land/mesaField';
+import { bareTo, type RimField } from './land/mesaField';
 import { surfaceNoise } from './terrainMaterials';
 import { plateAt, FORM, insideOf, skirtFrom } from './mesaCliff';
 import { hash2 } from '../engine/rng';
@@ -90,7 +90,7 @@ const LEVELS: readonly (readonly [number, RGB])[] = [
   [9, [1.06, 1.11, 1.18]],
   [12, [1.08, 1.15, 1.25]],
 ];
-function toned(color: number[], level: number, share: number) {
+export function toned(color: number[], level: number, share: number) {
   let n = 1;
   while (n < LEVELS.length - 1 && LEVELS[n][0] < level) n++;
   const [from, low] = LEVELS[n - 1],
@@ -98,6 +98,9 @@ function toned(color: number[], level: number, share: number) {
     f = Math.max(0, Math.min(1, (level - from) / (to - from)));
   for (let c = 0; c < 3; c++) color[c] *= 1 + (low[c] * (1 - f) + high[c] * f - 1) * share;
 }
+
+/** Up to this height ground is the open floor, world px. */
+export const FLOOR_TOP = 1.5;
 
 const unit = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
@@ -529,19 +532,23 @@ export class MesaRock {
             (1 - 0.85 * Math.min(1, 2 * worn) * (1 - tall));
     this.walls[p] = wall;
     let shade = flat ? LEVEL : levelLight(sun);
+    // neither its debris nor its shade lies behind a wall that falls away from the eye
+    const before = wall < 1 ? (this.field?.before(low, x, y) ?? 1) : 1;
     if (ground) {
-      const lies = unit((foot - 0.8 - 0.7 * skirtFrom(wx, wy)) / 8);
+      const lies = unit((foot - 0.8 - 0.7 * skirtFrom(wx, wy)) / 14) * before;
       this.pale(x, y, z, color, red * high * (1 - lies));
       for (let c = 0; c < 3; c++) color[c] += (DUST[c] - color[c]) * lies * 0.5;
-      shade = 1;
-      const near = unit((foot - 0.5) / 14);
+      shade = LEVEL;
+      const near = unit((foot - 0.5) / 14) * before;
       // the wall's own shade on its foot, deeper where the wall looks away from the sun
       shade *= 1 - near * (0.3 + 0.16 * Math.max(0, broadSide));
     } else if (wall < 1) {
       this.pale(x, y, z, color, red * high);
-      shade *= 1 - 0.1 * unit(foot / 8);
+      shade *= 1 - 0.1 * unit(foot / 8) * before;
     }
     if (wall < 1) {
+      // the floor under a wall rises a little: it is the floor still (`floor` tones what lies lower)
+      if (z >= FLOOR_TOP) toned(color, 0, (1 - high) * red);
       toned(color, (ground || flat ? low * style.step : z) / style.step, high * red);
       shade *= this.beside(x, y, ground || flat ? low * style.step : z, color, red);
     }
@@ -556,7 +563,8 @@ export class MesaRock {
       shade += (face - shade) * wall;
     }
     // where the shades of two walls meet it is deep, never black
-    shade = Math.max(shade, mixed ? 0.84 : 0.52);
+    if (mixed) shade = Math.max(shade, 0.84);
+    else if (shade < 0.74) shade = 0.52 + 0.22 * Math.exp((shade - 0.74) / 0.22);
     const warm = warmth(shade);
     for (let c = 0; c < 3; c++)
       color[c] *= warm > 0 ? 1 + (LIT[c] - 1) * warm : 1 - (SHADED[c] - 1) * warm;
@@ -572,15 +580,10 @@ export class MesaRock {
     const { field } = this;
     if (!field || !field.most) return 1;
     const own = Math.round(z / this.relief.style.step);
-    let shade = 1;
+    let shade = field.behind(own, x, y);
     for (let n = own + 1; n <= field.most; n++) {
       const d = -field.at(n, x, y);
       if (d <= -0.2 || d > 2.1) continue;
-      // the wall hides the first of the ground behind it: the more the higher it is
-      const reach = Math.min(2, 0.8 + 0.4 * (n - own)),
-        away = unit((0.3 - field.face) / 0.65) * field.strong,
-        left = 1 - Math.max(0, d) / reach;
-      if (left > 0) shade *= 1 - 0.58 * away * left * Math.sqrt(left);
       // before a wall that looks at the eye its debris slopes out into the plain, here far, there not at all
       const front = unit((field.face - 0.05) / 0.4) * red * field.strong;
       if (front > 0) {
@@ -600,11 +603,23 @@ export class MesaRock {
         const away = unit((0.22 - field.face) / 0.4) * field.strong,
           wx = x + this.map.originX,
           wy = y + this.map.originY,
-          worn = 1 - unit(d / (0.2 + 0.5 * surfaceNoise(wx * 1.3, wy * 1.3, 4187)));
-        for (let c = 0; c < 3; c++)
-          color[c] += (LIP[c] - color[c]) * 0.3 * worn * red * field.strong;
-        // the lip stands up a little: its inner foot lies in a thin shade
-        shade *= 1 - 0.15 * away * unit((d - 0.06) / 0.05) * (1 - unit((d - 0.11) / 0.16));
+          patchy = surfaceNoise(wx * 1.3, wy * 1.3, 4187),
+          worn = (1 - unit(d / (0.25 + 0.6 * patchy))) * (0.25 + 0.75 * unit((patchy - 0.3) / 0.3)),
+          // bedrock comes through: here it breaks off against the sand, there it runs out under it
+          past = bareTo(wx, wy) - d,
+          runs = surfaceNoise(wx * 1.9 + 3, wy * 1.9, 4199),
+          bare =
+            unit(past / (0.03 + 0.3 * unit((runs - 0.42) / 0.2))) *
+            (0.35 + 0.65 * away) *
+            field.strong,
+          grain =
+            surfaceNoise(wx * 5, wy * 9, 4201) + 0.6 * surfaceNoise(wx * 17, wy * 17, 4203) - 0.8;
+        for (let c = 0; c < 3; c++) {
+          color[c] += (LIP[c] - color[c]) * 0.26 * worn * red * field.strong;
+          color[c] += (LIP[c] * (1 + 0.16 * grain) - color[c]) * 0.55 * bare * red;
+        }
+        // where it breaks off its side lies in a thin shade
+        if (past < 0 && past > -0.05 && runs < 0.44) shade *= 1 - 0.1 * away * (1 + past / 0.05);
       }
     }
     return 1 + (shade - 1) * red;
@@ -799,7 +814,7 @@ export class MesaRock {
     gravel(wx, wy, color, a * unit((surfaceNoise(wx * 0.37, wy * 0.37, 4197) - 0.5) / 0.12));
     // the cracks keep to hard pans: a skin of clay in the hollows, a little paler and smooth
     const pan =
-      unit((this.slowly(1, wx, wy) - 0.7 - 0.2 * Math.max(-0.5, form)) / 0.05) * a * (1 - high);
+      unit((this.slowly(1, wx, wy) - 0.7 - 0.2 * Math.max(-0.5, form)) / 0.16) * a * (1 - high);
     if (pan > 0) {
       for (let c = 0; c < 3; c++) color[c] += (PAN[c] - color[c]) * 0.5 * pan;
       this.crackle(wx, wy, color, pan, 0.6);

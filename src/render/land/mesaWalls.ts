@@ -12,7 +12,8 @@
  *
  * Everything is a function of the seed, the position and the levels a few tiles round.
  */
-import { RimField } from './mesaField';
+import { bareTo, RimField } from './mesaField';
+import { toned } from '../mesaRock';
 import { hash2 } from '../../engine/rng';
 import { surfaceNoise } from '../terrainMaterials';
 import { Terrain } from '../../world/tiles';
@@ -71,8 +72,6 @@ const STRAW: readonly RGB[] = [
 ];
 const EDGE_LIT: RGB = [250, 198, 146],
   EDGE_DULL: RGB = [226, 152, 102],
-  /** the side one sees of a block on a rim over a wall that falls away from the eye */
-  LIP_FACE: RGB = [158, 86, 58],
   FACE_LIT: RGB = [230, 148, 98],
   FACE_DARK: RGB = [180, 98, 68],
   INK: RGB = [66, 28, 24],
@@ -1332,13 +1331,26 @@ export class MesaWalls {
     for (let j = Math.max(0, Math.floor(y0)); j < Math.min(pic.height, y0 + f.h / down); j++) {
       const v0 = Math.max(0, (j - y0) * down),
         v1 = Math.min(f.h, (j + 1 - y0) * down),
-        // it goes into the sand along an uneven line
-        kept = 1 - unit((v0 / f.h - 1 + sunk + 0.1) / 0.1);
-      if (v1 <= v0 || kept <= 0) continue;
+        down0 = v0 / f.h - 1 + sunk;
+      if (v1 <= v0 || down0 > 0.06) continue;
       for (let i = Math.max(0, Math.floor(x0)); i < Math.min(pic.width, x0 + f.w / across); i++) {
         const u0 = Math.max(0, (i - x0) * across),
           u1 = Math.min(f.w, (i + 1 - x0) * across);
         if (u1 <= u0) continue;
+        // it goes into the sand along an uneven line, higher at its sides
+        const aside = (2 * u0) / f.w - 1,
+          kept =
+            sunk > 0
+              ? 1 -
+                unit(
+                  (down0 +
+                    0.5 * sunk * aside * aside +
+                    0.3 * Math.min(0.3, sunk) * (surfaceNoise(X + u0 * 0.11, Y, 5627) - 0.5) +
+                    0.06) /
+                    0.1,
+                )
+              : 1;
+        if (kept <= 0) continue;
         let r = 0,
           g = 0,
           b = 0,
@@ -1423,23 +1435,22 @@ export class MesaWalls {
         at = [a.hi, a.x + a.y] as const;
       if (strong <= 0.02) continue;
       if (away > 0.02) {
-        // where the wall falls away from the eye its top ends in a worn crust, here thick, there thin,
-        // that stands up a little: one sees the side of it where it is thick (its blocks: `crest`)
-        const thick = unit((surfaceNoise(wx * 1.7, wy * 1.7, 5563) - 0.36) / 0.3),
-          rough = surfaceNoise(wx * 8, wy * 8, 5565) - 0.5,
-          wide = (1 + 2.8 * thick * Math.min(1, (a.hi - a.lo) / 20) + 0.6 * rough) * away,
-          level = Math.min(1, a.hi / 32),
-          tone = 0.97 + 0.08 * meets + 0.1 * rough,
-          top: RGB = [
-            (232 + 16 * level) * tone,
-            (158 + 36 * level) * tone,
-            (106 + 44 * level) * tone,
-          ],
-          share = strong * Math.min(1, away * 1.5) * unit((strong - 0.2) / 0.3);
-        this.stroke(from, to, wide, top, (0.5 + 0.35 * thick) * share, wide / 2 - 0.5, at, pic);
+        // where the wall falls away from the eye the top ends against lower ground: one smooth line lies
+        // over the pixels' own stair, in the colour of what ends there, bedrock or sand
+        const bare = unit(bareTo(wx, wy) / 0.12),
+          tone = [238 + 8 * bare, 168 + 18 * bare, 115 + 20 * bare];
+        toned(tone, a.hi / this.relief.style.step, 1);
+        // it lies in the shade its top lies in
+        const dim = this.rimField.behind(Math.round(a.hi / this.relief.style.step), a.x, a.y);
+        for (let n = 0; n < 3; n++) tone[n] *= dim;
         this.stroke(
-          ...([from, to, 0.5 + 0.9 * thick, LIP_FACE, 0.6 * share * thick] as const),
-          ...([wide - 0.1 + 0.4 * thick, at, pic] as const),
+          ...([from, to, 1.9, [tone[0], tone[1], tone[2]]] as const),
+          ...([
+            strong * Math.min(1, away * 1.5) * unit((strong - 0.2) / 0.3) * dim,
+            0.15,
+            at,
+            pic,
+          ] as const),
         );
       }
       if (away < 0.98)
@@ -1547,31 +1558,58 @@ export class MesaWalls {
       this.stroke(mid, [x + lean * high * 0.62, Y - high], 0.55, tone, 0.96, 0, at, pic);
     }
   }
-  /** Blocks that have broken off the crust of a rim over a wall that falls away from the eye, and lie on it. */
+  /**
+   * Blocks that have broken off a rim over a wall that falls away from the eye: a heap here and there, one
+   * great block and what came off it, some half buried further in, some fallen to the ground below.
+   */
   private crest({ points, long, id }: Buttress, blocks: Block[]) {
-    for (let n = 0; n * 0.15 < long; n++) {
-      const s = (n + hash2(id, n, 5601)) * 0.15,
+    for (let n = 0; n * 0.5 < long; n++) {
+      const s = (n + hash2(id, n, 5601)) * 0.5,
         p = points.find((q) => q.s >= s);
-      if (!p || p.strong < 0.5) continue;
-      const away = unit((0.22 - (p.nx + p.ny) * 0.707) / 0.4);
-      // in groups, with bare rim between them
-      const there = surfaceNoise(
-        (p.x + this.map.originX) * 0.9,
-        (p.y + this.map.originY) * 0.9,
-        5603,
-      );
-      if (hash2(id, n, 5605) > away * (0.07 + 0.8 * unit((there - 0.46) / 0.16))) continue;
-      const big = hash2(id, n, 5607) ** 3,
-        inn = -0.03 + 0.14 * hash2(id, n, 5609),
-        x = p.x - p.nx * inn,
-        y = p.y - p.ny * inn,
-        ids = big > 0.3 ? BOULDERS.slice(1) : [...PEBBLES, ...BOULDERS.slice(1)];
-      blocks.push({
-        ...{ depth: x + y, X: (x - y) * 32, Y: (x + y) * 16 - p.top + 1.2, lo: p.hi, sunk: 0.12 },
-        id: ids[Math.floor(hash2(id, n, 5611) * ids.length)],
-        wide: 0.4 + 0.75 * big + 0.2 * hash2(id, n, 5613),
-        tall: 0.42 + 0.7 * big,
-      });
+      if (!p || p.strong < 0.5 || hash2(id, n, 5605) > 0.42) continue;
+      const wx = p.x + this.map.originX,
+        wy = p.y + this.map.originY;
+      // long stretches have none
+      if (surfaceNoise(wx * 0.55, wy * 0.55, 5603) < 0.5) continue;
+      if (hash2(id, n, 5606) > unit((0.22 - (p.nx + p.ny) * 0.707) / 0.4)) continue;
+      const many = 1 + Math.floor(5.5 * hash2(id, n, 5607) ** 1.6),
+        great = 0.55 + 0.9 * hash2(id, n, 5608);
+      for (let k = 0; k < many; k++) {
+        const seed = id * 131 + n * 17 + k,
+          size = k ? great * (0.18 + 0.45 * hash2(seed, 1, 5609)) : great,
+          along = k ? (hash2(seed, 2, 5609) - 0.5) * 0.9 : 0,
+          fell = k > 0 && hash2(seed, 3, 5609) < 0.3,
+          inn = fell
+            ? // clear of what the wall hides
+              -(0.033 * (p.hi - p.lo) + 0.1 + 0.4 * hash2(seed, 4, 5609))
+            : k
+              ? -0.02 + 0.85 * hash2(seed, 4, 5609) ** 2
+              : 0.06 + 0.3 * hash2(seed, 4, 5609) ** 2,
+          x = p.x - p.nx * inn - p.ny * along,
+          y = p.y - p.ny * inn + p.nx * along,
+          level = (fell ? p.lo : p.hi) / this.relief.style.step,
+          ids = size > 0.5 ? BOULDERS.slice(1) : [...PEBBLES, ...BOULDERS.slice(1)];
+        if (
+          this.relief.tiles![Math.round(y) * this.map.w + Math.round(x)] !== Math.round(level) ||
+          !this.free(Math.round(y) * this.map.w + Math.round(x)) ||
+          (!fell && this.rimField.at(Math.round(level), x, y) < -0.04)
+        )
+          continue;
+        blocks.push({
+          ...{
+            depth: x + y,
+            X: (x - y) * 32,
+            Y: (x + y) * 16 - level * this.relief.style.step + 1.2,
+          },
+          ...{
+            lo: fell ? p.lo : p.hi,
+            sunk: 0.1 + 0.28 * hash2(seed, 5, 5609) * (inn > 0.15 ? 1 : 0.4),
+          },
+          id: ids[Math.floor(hash2(seed, 6, 5609) * ids.length)],
+          wide: size * (0.85 + 0.4 * hash2(seed, 7, 5609)),
+          tall: size * (0.8 + 0.3 * hash2(seed, 8, 5609)),
+        });
+      }
     }
   }
   /** Dry grass and a loose stone here and there along the rim of a top. */
