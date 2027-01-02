@@ -1,4 +1,5 @@
 import { Container, Sprite, Texture } from 'pixi.js';
+import { setOwnTint } from './atmosphere';
 import { beamEnd, beamInWater, beamSnow } from '../art/trackIllustrated';
 
 type Overlay = NonNullable<ReturnType<typeof beamSnow>>;
@@ -36,8 +37,8 @@ interface Tile {
 
 /**
  * What lies over the guideway's own pictures while it runs on the ground: the face where it stops,
- * towards the camera, its posts where they stand in water, and the snow along its kerbs. In `layer`, the tracks', over the piece of its
- * tile. A raised guideway has both in its own pictures (`raisedBeam.ts`).
+ * towards the camera, its posts where they stand in water, and the snow along its kerbs. In `layer`, where the guideway
+ * stands, over the piece of its tile. A raised guideway has both in its own pictures (`raisedBeam.ts`).
  */
 export class GuidewayExtras {
   private readonly tiles = new Map<number, Tile>();
@@ -76,9 +77,11 @@ export class GuidewayExtras {
     const s = new Sprite({ texture: art.texture, cullable: true });
     s.anchor.copyFrom(art.anchor);
     const shown = tile.seat(s);
-    shown.tint = label === 'snow' ? snowTint(tile.tint) : tile.tint;
     shown.zIndex = tile.depth + over;
-    return this.layer.addChild(shown);
+    this.layer.addChild(shown);
+    // under the colour of the hour where the layer has one (atmosphere.ts), as the guideway is
+    setOwnTint(shown, label === 'snow' ? snowTint(tile.tint) : tile.tint);
+    return shown;
   }
   private whiten(tile: Tile) {
     if (this.snow > 0) tile.snow ??= this.sprite(tile, 'snow', 0.3, () => beamSnow(tile.frame));
@@ -102,8 +105,8 @@ export class GuidewayExtras {
   tint(of: (i: number) => number) {
     for (const [i, tile] of this.tiles) {
       tile.tint = of(i);
-      for (const s of tile.ends) s.tint = tile.tint;
-      if (tile.snow) tile.snow.tint = snowTint(tile.tint);
+      for (const s of tile.ends) setOwnTint(s, tile.tint);
+      if (tile.snow) setOwnTint(tile.snow, snowTint(tile.tint));
     }
   }
 }

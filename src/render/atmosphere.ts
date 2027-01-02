@@ -125,6 +125,11 @@ export class AtmosphereTint {
     this.refresh(object);
   }
 
+  /** `object` is no longer set straight, or drawn by others: it is written as the rest. */
+  release(object: Container) {
+    this.eager.delete(object);
+  }
+
   /** The colour the objects are multiplied by now. */
   get current() {
     return this.color;
@@ -239,4 +244,8 @@ export function setOwnTint(object: Container, base: number, share?: number) {
 /** `AtmosphereTint.keep` for `object`, under the atmosphere of the layer it is in, if any. */
 export function keepTinted(object: Container) {
   if (object.parent) atmospheres.get(object.parent)?.keep(object);
+}
+/** End `keepTinted` for `object`. */
+export function releaseTinted(object: Container) {
+  if (object.parent) atmospheres.get(object.parent)?.release(object);
 }

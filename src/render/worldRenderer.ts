@@ -552,7 +552,7 @@ export class WorldRenderer {
   /** The guideway's beam where it stands off the ground, in the objects layer. */
   readonly beams = new RaisedBeams(this.objects);
   /** What lies over the guideway's pictures on the ground: its ends, and snow. */
-  private readonly guideway = new GuidewayExtras(this.track);
+  private readonly guideway = new GuidewayExtras(this.objects);
   /**
    * Where the guideway on tile (x, y) stops: the sides it has a port on with no guideway beyond, a
    * depot's included. The game says; without it a guideway shows no end.
@@ -3947,7 +3947,7 @@ export class WorldRenderer {
       frame,
       ([1, 0] as const).filter((dir) => ends.includes(dir ? Dir.E : Dir.S)),
       this.map.terrain[i] === Terrain.Water && !this.railBeds.get(i)?.bridge,
-      x + y,
+      lineDepth(x, y) + ON_LINE.track,
       this.nightColour(i),
       (s) => this.seated(s, x, y),
     );

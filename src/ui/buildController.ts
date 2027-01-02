@@ -1479,7 +1479,9 @@ export class BuildController {
     // where the line may not cross another on the level, the game puts a stretch in, or says why
     // it cannot
     if (this.offersWays && trail.length > 1) {
-      const auto = planGround(this.builder, trail, item.cls, this.groundCross);
+      const { w } = this.builder.map,
+        platforms = new Map(bridged?.decks.map((d) => [d.y * w + d.x, d.defId])),
+        auto = planGround(this.builder, trail, item.cls, this.groundCross, platforms);
       if (auto.crosses) {
         this.updateAutoStretch(auto, trail, released);
         return true;

@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { Container, Rectangle, Sprite, Texture, TextureSource } from 'pixi.js';
+import { Container, Matrix, Rectangle, Sprite, Texture, TextureSource } from 'pixi.js';
 import type { FrameInfo } from '../engine/atlas';
 import { depthKey, HALF_W } from '../engine/iso';
+import { AtmosphereTint, setOwnTint } from './atmosphere';
+import { ChunkCull } from './chunkCull';
 import { bodyStrips, depthOn, shareOfStrip, Slices, stripsOf } from './slices';
 import { lineDepth } from './lineDepth';
 import { SwingSprite } from './swingSprite';
@@ -136,6 +138,41 @@ describe('a picture drawn in strips', () => {
   });
 });
 
+describe('the colour of a picture drawn in strips', () => {
+  it('is that of the hour and its own, in view and out of it, though the picture itself is culled', () => {
+    const layer = new Container(),
+      atmosphere = new AtmosphereTint(layer),
+      cull = new ChunkCull(layer),
+      slices = new Slices(layer);
+    atmosphere.follow(cull);
+    atmosphere.apply(0xffffff);
+    const plain = layer.addChild(new Sprite({ texture: picture(190), cullable: true })),
+      owner = layer.addChild(new Sprite({ texture: picture(190), cullable: true }));
+    slices.set(owner, foot(0, 0, 3, 1));
+    const frame = () => {
+      slices.follow();
+      cull.update(800, 600, new Matrix());
+    };
+    const colours = () => new Set(slices.of(owner).map((p) => p.tint));
+    frame();
+    for (const hour of [0x5c6bad, 0x20304f, 0xffffff]) {
+      atmosphere.apply(hour);
+      frame();
+      expect(plain.tint).toBe(hour);
+      expect(colours()).toEqual(new Set([hour]));
+    }
+    atmosphere.apply(0x5c6bad);
+    setOwnTint(owner, 0xff0000);
+    frame();
+    expect(colours()).toEqual(new Set([0x5c0000]));
+    // whole again it goes on with the rest
+    slices.drop(owner);
+    frame();
+    expect(owner.culled).toBe(false);
+    atmosphere.apply(0xffffff);
+    expect(owner.tint).toBe(0xff0000);
+  });
+});
 describe('a picture that is given back', () => {
   // what is still drawn from a source that is gone stops the whole frame
   const lost = (layer: Container) =>
