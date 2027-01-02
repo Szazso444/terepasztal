@@ -33,13 +33,16 @@ export interface CanyonWorld {
   region(w: number, h: number, eligible: (x: number, y: number) => boolean): Uint8Array;
 }
 
-export type CanyonKind = 'gorge' | 'river';
+/** Canyon country is a river's canyon on a plateau broad enough for side gorges. */
+export type CanyonKind = 'country' | 'gorge' | 'river';
 
 /** A region's canyon, as planes over a rectangle of world tiles. */
 export interface CanyonPlan {
   kind: CanyonKind;
   /** a world tile on the floor, about the middle of the canyon */
   at: readonly [number, number];
+  /** the two world tiles the walled main floor runs between */
+  ends: readonly [readonly [number, number], readonly [number, number]];
   /** what the plan's noise is drawn from */
   id: number;
   x: number;
@@ -59,19 +62,22 @@ const COARSE = 4;
 /** The most points of that grid a region has; a larger one has no canyon. */
 const MOST = 5000;
 /** The fewest points, and the fewest tiles across, of a region that may have a canyon. */
-const LEAST = 60;
-const ACROSS = 40;
+const LEAST = 40;
+const ACROSS = 32;
 /** The share of those regions that try for one. */
 const SHARE = 1;
 /** How far the plan's rectangle reaches past the region's points. */
 const AROUND = 16;
 /** The fewest tiles of plateau a canyon is cut into. */
-const PLATEAU = 250;
+const PLATEAU = 180;
 /** The tiles of length, in one piece, a canyon's main floor has walls on both sides for. */
-export const BOTH_BANKS = 14;
-export const WALL_DEPTH = 4;
+export const BOTH_BANKS = 10;
+/** How deep high ground is to count as a wall. */
+export const WALL_DEPTH = 3;
 /** The widest floor between two walls that is a canyon's, the river in it included. */
-export const FLOOR_MOST = 14;
+export const FLOOR_MOST = 18;
+/** The fewest tiles of floor between two walls, along a row, a column or down the screen. */
+export const GAP = 3;
 /** How wide a dry gorge's floor is, wall to wall. */
 const GORGE = [5, 9] as const;
 /** A plateau this wide, floor and walls, gets side gorges beside its river. */
@@ -362,10 +368,11 @@ function planCanyon(
   // (only the region's own water)
   const own = water.map((v, i) => v & region[i]);
   const river = riverFloor(walls(s), own);
+  let ends: CanyonPlan['ends'];
   if (river) {
-    kind = 'river';
     at = river.at;
-    sideGorges(s, water, own, outside, river, id);
+    kind = sideGorges(s, water, own, outside, river, id) ? 'country' : 'river';
+    ends = farthest(river.points);
   } else {
     const course = dryCourse(s, id);
     if (course) noPockets(s, water, outside);
@@ -375,8 +382,23 @@ function planCanyon(
     const middle = course[floor.from + (floor.length >> 1)];
     kind = 'gorge';
     at = [Math.round(middle.x), Math.round(middle.y)];
+    ends = farthest(course.slice(floor.from, floor.from + floor.length));
   }
-  return { kind, at, id, ...s };
+  return { kind, at, ends, id, ...s };
+}
+
+/** The two tiles of `points` about the farthest apart. */
+function farthest(points: readonly Point[]): CanyonPlan['ends'] {
+  const from = (a: Point) =>
+    points.reduce((best, p) =>
+      Math.hypot(p.x - a.x, p.y - a.y) > Math.hypot(best.x - a.x, best.y - a.y) ? p : best,
+    );
+  const a = from(points[0]);
+  const b = from(a);
+  return [
+    [Math.round(a.x), Math.round(a.y)],
+    [Math.round(b.x), Math.round(b.y)],
+  ];
 }
 
 /** Whether the floor at `p` is a dry gorge's: walls on both sides, narrow, and no water in it. */
@@ -481,7 +503,7 @@ export function riverFloor(s: Walls, water: Uint8Array): River | null {
 /**
  * The side gorges of a broad plateau beside its river, 4 to 5 tiles wide and 5 to 14 long, one to
  * three of them, and a butte where the first meets the floor. A cut stays only if the river keeps
- * its walls.
+ * its walls. Says whether any was cut.
  */
 function sideGorges(
   s: Sheet,
@@ -490,7 +512,7 @@ function sideGorges(
   outside: Uint8Array,
   river: River,
   id: number,
-) {
+): boolean {
   const roll = (k: number) => hash2(id, k, 4113);
   /** The plateau from `from` tiles to the side of `p` on, without a break. */
   const depth = (p: Point, side: number, from: number) => {
@@ -551,6 +573,7 @@ function sideGorges(
       });
     side = -side;
   }
+  return mouths.length > 0;
 }
 
 /** A way for a floor through the plateau: `v` across at each tile `u` along from `u0`. */
@@ -732,6 +755,11 @@ function noPockets(s: Sheet, water: Uint8Array, outside: Uint8Array) {
     const tiles = piece([i], (n) => high(s, n), seen);
     if (tiles.length < CRUMB) for (const n of tiles) s.ground[n] = 0;
   }
+  // the gaps are widened here too, so the walls are asked about as they will stand
+  const stand = new Uint8Array(size);
+  for (let i = 0; i < size; i++) if (high(s, i)) stand[i] = 1;
+  const wide = widened(stand, w, h);
+  for (let i = 0; i < size; i++) if (stand[i] && !wide[i]) s.ground[i] = 0;
   const open = new Uint8Array(size);
   const edge: number[] = [];
   for (let i = 0; i < size; i++) if (outside[i] && !high(s, i)) edge.push(i);
@@ -779,8 +807,10 @@ export interface CanyonTiles {
 
 /** How far round a tile its level reads the floor. */
 const RIM = 5;
+/** And how much further the widening of gaps and of steps may carry. */
+const SETTLE = 4;
 /** How far canyonLevels reads `free` and `water` round the window it answers for. */
-export const CANYON_READ = RIM + 1 + BANK_NEAR + 1;
+export const CANYON_READ = RIM + SETTLE + BANK_NEAR + 1;
 
 /**
  * The plateaus' levels on the world tiles of the `w` x `h` window from (`x0`, `y0`): 0 where the
@@ -797,7 +827,7 @@ export function canyonLevels(
 ): Uint8Array {
   const out = new Uint8Array(w * h);
   // the plateau on the window and RIM + 1 tiles round it
-  const m = RIM + 1;
+  const m = RIM + SETTLE;
   const near = plans.filter(
     (p) => p.x < x0 + w + m && p.y < y0 + h + m && p.x + p.w > x0 - m && p.y + p.h > y0 - m,
   );
@@ -838,29 +868,89 @@ export function canyonLevels(
       owner[n] = ground.id;
       if (on) butte[n] = 1;
     }
-  const low = thick(up, bw, bh);
+  const low = widened(up, bw, bh);
   const tall = new Uint8Array(bw * bh);
   for (let j = RIM; j < bh - RIM; j++)
     for (let i = RIM; i < bw - RIM; i++) {
       const n = j * bw + i;
       if (!low[n]) continue;
-      // 0 where the terrace is missing, else 1 to 3 tiles of it
+      // 1 to 3 tiles of terrace: the step between two walls is 2 tiles wide or more
       const t = fbm((x0 - m + i) / 10, (y0 - m + j) / 10, owner[n] + 7, 2);
-      const terrace = butte[n] ? 1 : t < 0.37 ? 0 : t < 0.5 ? 1 : t < 0.63 ? 2 : 3;
+      const terrace = butte[n] || t < 0.5 ? 1 : t < 0.63 ? 2 : 3;
       const need = 1 + terrace;
-      const k = Math.floor(need);
       let deep = true;
-      for (let b = -k; deep && b <= k; b++)
-        for (let a = -k; deep && a <= k; a++)
+      for (let b = -need; deep && b <= need; b++)
+        for (let a = -need; deep && a <= need; a++)
           if (a * a + b * b <= need * need && !low[n + b * bw + a]) deep = false;
       if (deep) tall[n] = 1;
     }
-  const top = thick(tall, bw, bh);
+  const top = stepped(low, thick(tall, bw, bh), bw, bh);
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
       const n = (y + m) * bw + x + m;
       if (low[n]) out[y * w + x] = top[n] ? walls[0] + walls[1] : walls[0];
     }
+  return out;
+}
+
+/**
+ * The high ground of `mask`, nothing of it one tile thin, and no gap of floor narrower than GAP
+ * between two walls of it, along a row, a column or down the screen: such walls would run into one
+ * another in the picture, and the near one would hide the floor. A narrower gap is widened at the
+ * side nearer the camera.
+ */
+function widened(mask: Uint8Array, w: number, h: number) {
+  let out = thick(mask, w, h);
+  for (let changed = true; changed;) {
+    changed = false;
+    const next = out.slice();
+    for (const [dx, dy] of [
+      [1, 0],
+      [0, 1],
+      [1, 1],
+    ])
+      for (let y = 0; y < h; y++)
+        for (let x = 0; x < w; x++) {
+          if (!out[y * w + x]) continue;
+          for (let d = 1; d <= GAP; d++) {
+            const a = x + dx * d;
+            const b = y + dy * d;
+            if (a >= w || b >= h) break;
+            if (!out[b * w + a]) continue;
+            // a wall again, and floor between: the far end of the gap gives way
+            if (d > 1) {
+              next[b * w + a] = 0;
+              changed = true;
+            }
+            break;
+          }
+        }
+    if (changed) out = thick(next, w, h);
+  }
+  return out;
+}
+
+/**
+ * The upper step of the walls, `top`, cut back where the step below it would be one tile wide: a
+ * tile of the lower step with the floor on one side of it and the upper on the other.
+ */
+function stepped(low: Uint8Array, top: Uint8Array, w: number, h: number) {
+  let out = top;
+  for (let changed = true; changed;) {
+    changed = false;
+    const next = out.slice();
+    for (let y = 1; y < h - 1; y++)
+      for (let x = 1; x < w - 1; x++) {
+        const n = y * w + x;
+        if (!low[n] || out[n]) continue;
+        for (const d of [1, -1, w, -w])
+          if (out[n + d] && !low[n - d]) {
+            next[n + d] = 0;
+            changed = true;
+          }
+      }
+    if (changed) out = thick(next, w, h);
+  }
   return out;
 }
 

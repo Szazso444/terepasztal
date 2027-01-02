@@ -3,6 +3,8 @@ import {
   BANK,
   BANK_NEAR,
   BOTH_BANKS,
+  FLOOR_MOST,
+  GAP,
   canyonLevels,
   canyonPlans,
   riverFloor,
@@ -46,7 +48,7 @@ describe('a planned canyon', () => {
     const made = plans(true);
     expect(made.length).toBeGreaterThan(3);
     for (const p of made) {
-      expect(p.kind).toBe('river');
+      expect(['river', 'country']).toContain(p.kind);
       const lv = canyonLevels(p.x, p.y, p.w, p.h, [p], [3, 3], tiles(true));
       const water = new Uint8Array(p.w * p.h);
       for (let k = 0; k < water.length; k++)
@@ -99,9 +101,166 @@ describe('a planned canyon', () => {
   });
 });
 
-/** Seeds whose 224 x 224 world has a canyon: rivers and dry gorges. */
-const SEEDS = [188, 328, 52, 184, 449];
+/** Seeds whose 224 x 224 world has a canyon: every kind. */
+const SEEDS = [9, 14, 18, 19, 21, 24, 28, 42, 46, 52, 55, 56, 188, 328];
 const SIZE = { w: 224, h: 224, originX: -64, originY: -64 };
+
+/** The canyon walls of a world: the tiles the mesa raised on a canyon's plateau. */
+function plateau(seed: number) {
+  const { map: m, canyons } = generateMapPlanes(seed, SIZE);
+  // the ground before the mesa: its own hills are not the canyon's walls
+  const before = generateMap(seed, SIZE, undefined, null);
+  const { w, h } = m;
+  const level = new Uint8Array(w * h);
+  const own = new Uint8Array(w * h);
+  for (const p of canyons)
+    for (let j = 0; j < p.h; j++)
+      for (let i = 0; i < p.w; i++) {
+        const x = p.x + i - m.originX;
+        const y = p.y + j - m.originY;
+        if (p.ground[j * p.w + i] && x >= 0 && y >= 0 && x < w && y < h) own[y * w + x] = 1;
+      }
+  for (let i = 0; i < w * h; i++) {
+    const v = m.generatedLevel![i];
+    if (!own[i] || m.climate![i] !== Biome.Mesa || v <= before.generatedLevel![i]) continue;
+    if (v === 3 || v === 6) level[i] = v;
+  }
+  return { m, canyons, level, own };
+}
+
+describe('the levels of a canyon stay apart in the picture', () => {
+  const made = SEEDS.map((seed) => [seed, () => plateau(seed)] as const);
+  const known = new Map<number, ReturnType<typeof plateau>>();
+  const each = (f: (seed: number, p: ReturnType<typeof plateau>) => void) => {
+    for (const [seed, make] of made) {
+      let p = known.get(seed);
+      if (!p) known.set(seed, (p = make()));
+      f(seed, p);
+    }
+  };
+
+  it('has no step one tile wide between two walls', () => {
+    each((seed, { m, level }) => {
+      const { w, h } = m;
+      let thin = 0;
+      for (let y = 1; y < h - 1; y++)
+        for (let x = 1; x < w - 1; x++) {
+          const n = y * w + x;
+          if (level[n] !== 3) continue;
+          for (const d of [1, -1, w, -w]) if (level[n + d] === 6 && !level[n - d]) thin++;
+        }
+      expect(thin, `seed ${seed}`).toBe(0);
+    });
+  }, 90_000);
+
+  it('leaves three tiles of floor or more between two walls, along a row, column or screen', () => {
+    each((seed, { m, level }) => {
+      const { w, h } = m;
+      let narrow = 0;
+      for (const [dx, dy] of [
+        [1, 0],
+        [0, 1],
+        [1, 1],
+      ])
+        for (let y = 0; y < h; y++)
+          for (let x = 0; x < w; x++) {
+            if (!level[y * w + x]) continue;
+            for (let d = 1; d <= GAP; d++) {
+              const a = x + dx * d;
+              const b = y + dy * d;
+              if (a >= w || b >= h) break;
+              if (!level[b * w + a]) continue;
+              if (d > 1) narrow++;
+              break;
+            }
+          }
+      expect(narrow, `seed ${seed}`).toBe(0);
+    });
+  }, 90_000);
+
+  it('has a level floor away from the water', () => {
+    each((seed, { m, level }) => {
+      const { w, h } = m;
+      const before = generateMap(seed, SIZE, undefined, null);
+      // the floor between walls: dry, not the ground's own hills, a wall within 3 tiles
+      const near = (n: number, r: number, is: (k: number) => boolean) => {
+        const x = n % w;
+        const y = (n - x) / w;
+        for (let b = Math.max(0, y - r); b <= Math.min(h - 1, y + r); b++)
+          for (let a = Math.max(0, x - r); a <= Math.min(w - 1, x + r); a++)
+            if (is(b * w + a)) return true;
+        return false;
+      };
+      let raised = 0;
+      let floor = 0;
+      for (let i = 0; i < w * h; i++) {
+        if (level[i] || m.climate![i] !== Biome.Mesa || !near(i, 3, (k) => level[k] > 0)) continue;
+        if (near(i, 2, (k) => m.terrain[k] === Terrain.Water)) continue;
+        if (before.generatedLevel![i] > 0 && m.generatedLevel![i] > 0) continue;
+        floor++;
+        if (m.generatedLevel![i]) raised++;
+      }
+      expect(floor, `seed ${seed}`).toBeGreaterThan(30);
+      expect(raised, `seed ${seed}`).toBe(0);
+    });
+  }, 90_000);
+
+  it('opens at both ends of the walled floor', () => {
+    each((seed, { m, canyons, level }) => {
+      const { w, h } = m;
+      for (const p of canyons) {
+        const inside = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h;
+        const ends = p.ends.map(([x, y]) => [x - m.originX, y - m.originY]);
+        if (!ends.every(([x, y]) => inside(x, y))) continue;
+        // the walled floor barred across its middle, from wall to wall
+        const [[x0, y0], [x1, y1]] = ends;
+        const mx = (x0 + x1) / 2;
+        const my = (y0 + y1) / 2;
+        const len = Math.hypot(x1 - x0, y1 - y0);
+        const bar = new Set<number>();
+        for (const side of [1, -1])
+          for (let t = 0; t <= FLOOR_MOST; t += 0.5) {
+            const a = Math.round(mx - ((y1 - y0) / len) * side * t);
+            const b = Math.round(my + ((x1 - x0) / len) * side * t);
+            if (!inside(a, b) || level[b * w + a]) break;
+            for (const n of [b * w + a, b * w + a + 1]) bar.add(n);
+          }
+        // each end has its own way out to open ground
+        for (const k of [0, 1]) {
+          const [x, y] = ends[k];
+          const open = (a: number, b: number) =>
+            a === 0 ||
+            b === 0 ||
+            a === w - 1 ||
+            b === h - 1 ||
+            m.climate![b * w + a] !== Biome.Mesa ||
+            Math.hypot(a - mx, b - my) > len / 2 + FLOOR_MOST;
+          const queue = [y * w + x];
+          const seen = new Set(queue);
+          let out = false;
+          for (let head = 0; head < queue.length && !out; head++) {
+            const a = queue[head] % w;
+            const b = (queue[head] - a) / w;
+            out = open(a, b);
+            for (const [i, j] of [
+              [a - 1, b],
+              [a + 1, b],
+              [a, b - 1],
+              [a, b + 1],
+            ]) {
+              const n = j * w + i;
+              if (inside(i, j) && !seen.has(n) && !bar.has(n) && !level[n]) {
+                seen.add(n);
+                queue.push(n);
+              }
+            }
+          }
+          expect(out, `seed ${seed} end ${p.ends[k]}`).toBe(true);
+        }
+      }
+    });
+  }, 90_000);
+});
 
 describe('the canyons of a generated world', () => {
   const made = new Map<number, [GameMap, GameMap]>();
@@ -185,7 +344,7 @@ describe('the canyons of a generated world', () => {
   }, 90_000);
 
   it('are the same on a grown map', () => {
-    for (const seed of [188, 184]) {
+    for (const seed of [188, 46]) {
       const [, small] = world(seed);
       const big = generateMap(seed, { w: 288, h: 288, originX: -96, originY: -96 });
       let moved = 0;
@@ -204,8 +363,14 @@ describe('the canyons of a generated world', () => {
     /** The generator as it was: the mesa with no canyons. */
     const old: MapGenerator = (seed, params) =>
       generateMapPlanes(seed, params, undefined, 'middle', false).map;
-    for (const seed of [188, 184]) {
-      const first = buildMap(seed, { w: 160, h: 160, originX: -32, originY: -32 }, {}, old);
+    for (const seed of [188, 46]) {
+      const frame = { w: 160, h: 160, originX: -32, originY: -32 };
+      const first = buildMap(seed, frame, {}, old);
+      // an older save loads as it was: nothing made anew, no tile moved
+      const loaded = buildMap(seed, frame, first.chunks);
+      expect([loaded.added, loaded.unreadable]).toEqual([[], []]);
+      for (const k of ['terrain', 'biome', 'climate', 'generatedLevel'] as const)
+        expect(loaded.map[k], `seed ${seed} ${k}`).toEqual(first.map[k]);
       const grown = buildMap(seed, SIZE, first.chunks);
       for (const [key, text] of Object.entries(first.chunks)) expect(grown.chunks[key]).toBe(text);
       const { w, h, generatedLevel } = grown.map;
