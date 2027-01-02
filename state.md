@@ -1,10 +1,10 @@
 # Supervisor state
 
-Last updated: 2027-01-02 (cloud run, midday, 14:25 UTC).
+Last updated: 2027-01-02 (cloud run, evening, 22:10 UTC).
 
 ## Lock
 
-cloud run 2027-01-02 evening, started 21:30 UTC
+none (cloud run 01-02 evening ended 22:10 UTC)
 
 ## Links
 
@@ -82,6 +82,7 @@ cloud run 2027-01-02 evening, started 21:30 UTC
 
 ## In progress
 
+- **Cloud run 01-02 evening (21:30 UTC):** no new comment on #707; develop green (`89fce326`, `check` success). New from the author's session: **#1021** (`claude/performance-to-develop` into develop, not draft: the playtest version and the performance work, 419 files, +36k; needs `scope:cross` and the author's `gate:approved` for `vite.config.ts` and two `tools/perf` configs; mergeable_state blocked) and draft **#1022** (Towns: land round an unfounded Townhouse). Both his, left alone. Theme: #1014's two should-fixes, still unfixed, so built **#1023** (`uiux/1014-rail-gap-fixes`, `agent:uiux`) **into `claude/fun-2-rail-gap`, not develop**: `railGaps(w, gauge?)` counts only the draft's gauge's depots and stations on that network's track (the map notice keeps calling it without a gauge); in `sendStep`'s jam case the other clear depot is looked up before the short-track step. Tests for both fail without the fix. Checked: typecheck, lint, format, `src/sim`+`src/ui` 301 files pass, build. Commented on #1014. No QA agent run on #1023 (usage limit). Nothing merged. Next: once the author merges #1018 and #1023 into their drafts and takes them out of draft, merge #1016, #1017, then #1014/#1015 after a render check.
 - **Cloud run 01-02 midday (13:30 UTC):** no new comment on #707; develop green (`89fce326`). New from the author's session: **#1020** (`claude/performance-playthrough` into his own `art/playtest-19-living-world`, not develop): his, left alone. Theme: reviewing the drafts #1014 and #1015. Added `scope:cross` to both, and scope went green. Sonnet QA (code only) found two should-fixes in **#1014**, both confirmed in the code and posted on the PR: (1) `railGaps` ignores gauge, so a narrow-only depot reports a regular station as a rail gap; (2) `sendView.ts:118` returns `short` before looking up `other` in the jam case, which drops the "Send from <depot>" offer. **#1015 approved** (nits only). It merges once the author marks it ready, with a GPU look check by the local run, since the goal line is DOM. The two branches do not conflict. #1016 is clean and waits on ready too; #1017 has the #1018 fix open. Nothing merged. Next step: if #1014 is still unfixed next run, build the two fixes as a PR into `claude/fun-2-rail-gap`, as was done with #1018.
 - **Cloud run 01-01 evening (21:35 UTC):** no new comment on #707; develop green (`89fce326`, CI success). Drafts #1014 to #1017 still drafts, unchanged since midday. Theme: #1017's blocking bug. Opened **#1018** (`engine/1017-battery-load`, `agent:engine`) **into `claude/fun-5-later-research`, not develop**: after `research.load(j.research)` each train's saved battery is read again and clamped to the research-aware cap (by train id). Moving the research before the trains was rejected: `Research.load` deals from tier and residents, and the houses load after the trains. Checked: typecheck, lint, prettier, `src/sim/research*`/`save*` 348 pass. Commented on #1017. Next: once the author takes the drafts out of draft (and merges #1018 into #1017), merge #1016 and #1017 (both `scope:cross`, green); #1014/#1015 still need `scope:cross` and a render check.
 - **Cloud run 01-01 midday (13:30 UTC):** no new comment on #707; develop green (`89fce326`). New from the author's session (12-31 23:42 UTC): **drafts #1014 to #1017** into develop ("fun" set: rail gap notice, goal line/town step, Electric Age at 300, twelve later research cards). Theme: gating them. Added `scope:cross` to #1016 and #1017 (scope green since). #1016 was reviewed and found clean, but the merge was refused: `Pull Request is still a draft` (HTTP 405). I did not take the author's drafts out of draft. #1017: Sonnet QA found **changes needed**: High-Capacity Cells battery is clamped on load, because trains load before the saved research (`game.ts:2352` vs `:2366`, `trains.ts:4769`). Reproduced. Posted on the PR, nothing pushed to its branch. #1014 and #1015 change the screen (depot, goal line): not reviewed yet, need `scope:cross` and a render check. Next: once the author takes them out of draft, merge #1016, and fix #1017's load order (Engine, `game.ts`) or wait for his session to do it.
@@ -234,6 +235,7 @@ cloud run 2027-01-02 evening, started 21:30 UTC
 
 ## For the local run
 
+- **01-02 evening:** #1023 (into #1014's branch) has no QA review yet: run one before #1014 merges; #1014 also needs a render check of the depot footer.
 - **01-02:** #1015 (goal line's town step, DOM and `style.css`): look at it on the real GPU before the merge; the cloud frames do not show DOM panels.
 - (12-31 cloud) Publish page `pages/1011.html` (#1011, merged: a pod stands at most 20 s) and put its link in the PR's first line.
 - (12-30 cloud) **#1008 merged on a cloud render check** (gantry on a half tile needs both tiles free): look again on the real GPU (a Power Plant with a pylon line, then a house or road on the tile beside the gantry). Page `pages/1008.html` to publish and link in the PR's first line.
@@ -303,6 +305,7 @@ requests).
 
 ## Waits on the author
 
+- **01-02 evening:** #1021 (your playtest + performance merge into develop) needs your `gate:approved` (`vite.config.ts`, `tools/perf/*.config.ts`) and `scope:cross`; not reviewed here. #1014's two fixes are #1023, into its branch: merge it there with #1018 into #1017 when you take the drafts out of draft.
 - **01-02:** drafts #1014 to #1017 still wait on you to mark them ready. #1015 and #1016 are reviewed clean. #1014 has two should-fixes (PR comment), and #1017 has the #1018 fix. Still no local run journal since 12-22 (eleven days).
 - **01-01:** drafts #1014 to #1017 (your session) wait on you to mark them ready for review. #1016 is clean and will be merged after that. #1017 needs a fix (battery lost on load, see the PR comment). Still no local run journal since 12-22 (ten days).
 - **12-31 evening:** still no local run journal since 12-22 (nine days); pages 962, 971, 976, 977, 979, 990, 994, 1002, 1008, 1011 unpublished, no daily summary; GPU looks as listed under For the local run.
