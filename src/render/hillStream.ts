@@ -220,6 +220,48 @@ const FOAM: RGB = [221, 230, 227],
 const ACROSS = 0.8,
   DOWN = 0.62;
 
+/**
+ * Broken rock as the crags' pictures have it: blocks fitted side by side, each of one tone with a lit
+ * top, a shaded right side and a dark joint round it. (sx, sy) is a place on the screen, world px, so
+ * a slope draws none of them out; `size` is how large a block is, px.
+ */
+export function cobble(sx: number, sy: number, size: number, out: number[]) {
+  // no two alike in size: the field they are cut from is drawn together here and apart there
+  const u = sx / size + 1.5 * n2(sx / size / 2.7, sy / size / 2.7),
+    v = sy / (size * 0.8) + 1.3 * n2(sx / size / 2.3 + 40, sy / size / 2.3),
+    cu = Math.floor(u),
+    cv = Math.floor(v);
+  let near = 9,
+    next = 9,
+    dx = 0,
+    dy = 0,
+    own = 0;
+  for (let j = cv - 1; j <= cv + 1; j++)
+    for (let i = cu - 1; i <= cu + 1; i++) {
+      const roll = hash2(i, j, 1301),
+        a = i + 0.18 + 0.64 * roll - u,
+        b = j + 0.18 + 0.64 * ((roll * 37.7) % 1) - v,
+        // straight sides: blocks, not pebbles
+        d = Math.max(Math.abs(a), Math.abs(b)) * 0.6 + (Math.abs(a) + Math.abs(b)) * 0.4;
+      if (d < near) {
+        next = near;
+        near = d;
+        dx = a;
+        dy = b;
+        own = (roll * 91.3) % 1;
+      } else if (d < next) next = d;
+    }
+  // earth lies where one has gone, and in the joints
+  const joint = own < 0.16 ? 0 : smooth((next - near - 0.05) / 0.09),
+    // the light comes from the upper left
+    face = dy > 0.1 + 0.2 * dx ? 1.14 : dx < -0.12 ? 0.76 : 0.95,
+    tone = (0.84 + 0.24 * own) * face,
+    dirt = 0.8 + 0.5 * n2(sx * 0.7, sy * 0.9);
+  out[0] = 74 * dirt + (184 * tone - 74 * dirt) * joint;
+  out[1] = 64 * dirt + (174 * tone - 64 * dirt) * joint;
+  out[2] = 46 * dirt + ((154 + 8 * own) * tone - 46 * dirt) * joint;
+}
+
 /** A step of the stream as the painter needs it (`Fall` of waterPaint.ts). */
 export interface Step {
   mx: number;

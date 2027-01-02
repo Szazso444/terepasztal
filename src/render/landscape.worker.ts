@@ -43,7 +43,7 @@ import {
   type Lay,
   type RiverPoint,
 } from './waterPaint';
-import { streamAt, type StreamSite } from './hillStream';
+import { cobble, streamAt, type StreamSite } from './hillStream';
 import { FRINGE_EARTH, PAVING_FAR, PAVING_FRINGE, PAVING_SOLID, TownPaving } from './townPaving';
 import { BuildingYards } from './buildingYard';
 import { pavingFade, RoadPaint } from './roadPaint';
@@ -120,20 +120,18 @@ let sink = 0;
 const aside: RiverPoint = { water: 0, still: 0, bank: 0 };
 /** The point of a stream being painted (hillStream.ts). */
 const streamSite = {
+  /** the height there, world px */
+  z: 0,
   stone(out: number[]) {
-    const x = (this.x + map.originX) * 2.1,
-      y = (this.y + map.originY) * 2.1;
-    surfaceColor(sheet, Material.Bank, x, y, out);
-    // grey as the rocks of the hills
-    const l = lumaOf(out);
-    for (let c = 0; c < 3; c++) out[c] = (out[c] + (l * STREAM_STONE[c] - out[c]) * 0.7) * 1.05;
+    this.rock(3.6, out);
   },
   gravel(out: number[]) {
-    const x = (this.x + map.originX) * 1.7,
-      y = (this.y + map.originY) * 1.7;
-    surfaceColor(sheet, Material.Moraine, x, y, out);
-    const l = lumaOf(out);
-    for (let c = 0; c < 3; c++) out[c] += (l * STREAM_STONE[c] * 1.12 - out[c]) * 0.9;
+    this.rock(6.2, out);
+  },
+  rock(size: number, out: number[]) {
+    const wx = this.x + map.originX,
+      wy = this.y + map.originY;
+    cobble((wx - wy) * 32, (wx + wy) * 16 - this.z, size, out);
   },
   lineAt(dx: number, dy: number) {
     const x = this.x + dx,
@@ -147,7 +145,7 @@ const streamSite = {
   fall(u: number, v: number, out: number[]) {
     wildTexel(sheet, Material.FallLit, u, v, out);
   },
-} as StreamSite;
+} as StreamSite & { z: number; rock(size: number, out: number[]): void };
 const rubbleAt = (out: number[]) => streamSite.gravel(out);
 const lay: Lay = { r: 0, g: 0, b: 0, a: 0, dark: 0 };
 self.onmessage = async (event: MessageEvent) => {
@@ -811,6 +809,7 @@ self.onmessage = async (event: MessageEvent) => {
             lay.a = lay.dark = 0;
             streamSite.x = tx;
             streamSite.y = ty;
+            streamSite.z = z;
             if (icy)
               iceSideAt(
                 channels,
@@ -1354,7 +1353,6 @@ const SNOW_SHADE = [0.2, 0.14, 0.05],
  */
 const ICE_TONE = [0.76, 0.82, 0.78];
 /** The moraine's rubble: grey, under the same light. */
-const STREAM_STONE = [1.1, 1, 0.83];
 const RUBBLE_TONE = [0.72, 0.76, 0.74];
 /** What the grass between patches of snow keeps of its light in red, green and blue: straw. */
 const WINTER_GRASS = [1.1, 1.0, 0.72];

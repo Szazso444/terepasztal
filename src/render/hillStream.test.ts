@@ -1,10 +1,11 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { generateMap } from '../world/mapgen';
-import type { GameMap } from '../world/tiles';
+import { Terrain, type GameMap } from '../world/tiles';
 import { isTree } from './assetScale';
 import { fallDrop } from '../world/waterfalls';
 import {
   HILL_HALF,
+  cobble,
   courseAt,
   coursePoint,
   plumb,
@@ -15,7 +16,7 @@ import {
   type StreamSite,
 } from './hillStream';
 import { bankFor } from './riverBank';
-import { YOUNG, streamStones, treeHeight } from './streamStones';
+import { YOUNG, snowByIce, streamStones, treeHeight } from './streamStones';
 import { channelsOf, isRiver, riverAt, type Channels, type RiverPoint } from './waterPaint';
 
 const DX = [0, 1, 0, -1],
@@ -55,6 +56,25 @@ describe('the course of a stream through a tile', () => {
         // and it goes on in a bend, so no streak of the picture stands still there
         expect(Math.abs(runAt(from, to, 7, 9, 1) - runAt(from, to, 7, 9, 0))).toBeGreaterThan(0.15);
       }
+  });
+});
+
+describe('the rock beside the stream', () => {
+  it('has blocks with lit and shaded sides, earth between them, and no colour of its own', () => {
+    const c = [0, 0, 0];
+    let light = 0,
+      dark = 0;
+    for (let y = 0; y < 60; y++)
+      for (let x = 0; x < 60; x++) {
+        cobble(x, y, 6, c);
+        expect(c.every((v) => v > 20 && v < 232)).toBe(true);
+        // warm, as the crags are
+        expect(c[0]).toBeGreaterThan(c[2]);
+        if (c[0] > 165) light++;
+        if (c[0] < 100) dark++;
+      }
+    expect(light).toBeGreaterThan(300);
+    expect(dark).toBeGreaterThan(300);
   });
 });
 
@@ -190,5 +210,22 @@ describe('the falls of a world', () => {
       }
     expect(YOUNG[0]).toBeGreaterThan(16);
     expect(young).toBeGreaterThan(3);
+  });
+
+  it('lay old snow near the ice alone, and only on ground that stands high', () => {
+    let n = 0;
+    for (let y = 0; y < map.h; y++)
+      for (let x = 0; x < map.w; x++)
+        for (const p of snowByIce(map, x, y)) {
+          n++;
+          expect(p.flat).toBe(true);
+          expect([Math.round(p.x), Math.round(p.y)]).toEqual([x, y]);
+          let near = false;
+          for (let b = -3; b <= 3; b++)
+            for (let a = -3; a <= 3; a++)
+              near ||= map.terrain[(y + b) * map.w + x + a] === Terrain.Ice;
+          expect(near).toBe(true);
+        }
+    expect(n).toBeGreaterThan(0);
   });
 });

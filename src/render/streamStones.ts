@@ -5,7 +5,7 @@
  * function of the seed and the position.
  */
 import { hash2 } from '../engine/rng';
-import { Biome, climateAtIndex, type GameMap } from '../world/tiles';
+import { Biome, Terrain, climateAtIndex, type GameMap } from '../world/tiles';
 import { fallDrop } from '../world/waterfalls';
 import { coursePoint } from './hillStream';
 import type { BankPiece } from './riverBank';
@@ -58,10 +58,61 @@ export function iceStones(map: GameMap, x: number, y: number): BankPiece[] {
       const [px, py] = put(Math.min(0.47, o + 0.06)),
         [id, size] = RIM[Math.floor(roll(2) * RIM.length)];
       out.push({ id, x: px, y: py, foam: false, scale: size * (0.7 + 0.6 * roll(3)) });
+      // grass comes up between them, and one has rolled out on the ice
+      if (roll(4) < 0.55) {
+        const [gx, gy] = put(Math.min(0.49, o + 0.09)),
+          side = 0.1 * (roll(5) < 0.5 ? -1 : 1);
+        out.push({
+          id: GROWS[Math.floor(roll(6) * GROWS.length)],
+          x: gx - dirY(d) * side,
+          y: gy + dirX(d) * side,
+          foam: false,
+          scale: 0.4 + 0.3 * roll(7),
+        });
+      }
+      if (roll(8) < 0.3 && o > 0.3) {
+        const [ix, iy] = put(o - 0.06 - 0.1 * roll(9));
+        out.push({
+          id: roll(10) < 0.5 ? 'land_stone/stones' : 'land_stone/crag',
+          x: ix,
+          y: iy,
+          foam: false,
+          scale: roll(10) < 0.5 ? 0.26 : 0.15,
+        });
+      }
     }
   }
   return out;
 }
+const GROWS = ['land_stone/pale_grass', 'land_stone/moss_flowers', 'land_stone/pale_grass'];
+
+/** Old snow in the hollows near a glacier: a patch here and there within three tiles of it. */
+export function snowByIce(map: GameMap, x: number, y: number): BankPiece[] {
+  const { w, h, terrain } = map,
+    i = y * w + x;
+  if (!HIGH_GROUND.has(terrain[i])) return [];
+  let far = 9;
+  for (let b = Math.max(0, y - 3); b <= Math.min(h - 1, y + 3); b++)
+    for (let a = Math.max(0, x - 3); a <= Math.min(w - 1, x + 3); a++)
+      if (terrain[b * w + a] === Terrain.Ice) far = Math.min(far, Math.hypot(a - x, b - y));
+  if (far > 3.2) return [];
+  const wx = x + map.originX,
+    wy = y + map.originY,
+    roll = (k: number) => hash2(wx * 3 + k * 7, wy * 3 - k * 5, map.seed + 5569);
+  if (roll(0) > 0.24 - 0.04 * far) return [];
+  return [
+    {
+      id: 'land_stone/old_snow',
+      x: x + 0.3 * (roll(1) - 0.5),
+      y: y + 0.3 * (roll(2) - 0.5),
+      foam: false,
+      flat: true,
+      scale: 0.38 + 0.66 * roll(3),
+      ...(roll(4) < 0.5 && { flip: true }),
+    },
+  ];
+}
+const HIGH_GROUND: ReadonlySet<number> = new Set([Terrain.Hill, Terrain.Rock, Terrain.Mountain]);
 const RIM: readonly (readonly [string, number])[] = [
   ['land_stone/crag', 0.34],
   ['land_stone/slab', 0.32],
