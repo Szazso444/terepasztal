@@ -175,13 +175,11 @@ export const TAIGA_PLACES: PlaceBook = {
       ],
     },
     {
-      name: 'cotton grass and stunted spruces',
+      name: 'stunted spruces',
       weight: 3,
       fits: (s) => s.form < -0.3,
       pieces: [
-        { id: own('cotton_wide'), x: 0, y: 0, scale: 1.1 },
-        { id: own('cotton_tall'), x: 0.5, y: -0.2 },
-        { id: own('cotton_tall'), x: -0.35, y: 0.4, scale: 0.7 },
+        { id: own('birch_dwarf'), x: -0.35, y: 0.4, scale: 0.7 },
         { id: own('birch_dwarf'), x: 0.35, y: 0.5, scale: 0.8 },
         { id: BENT, x: 0.1, y: -0.75, scale: 0.8 },
         { id: YOUNG, x: -0.75, y: -0.7, scale: 0.9, odds: 0.7 },
@@ -232,7 +230,8 @@ export const TAIGA_PLACES: PlaceBook = {
       size: [0.5, 1.1],
     },
     {
-      of: [own('cotton_tall'), own('birch_dwarf'), own('cotton_tall'), own('cotton_wide')],
+      // (the cotton grass of a bog stands in its ground, taiga.ts)
+      of: [own('birch_dwarf'), own('heather_low'), own('birch_dwarf')],
       mixed: true,
       size: [0.55, 1.15],
       across: 5,

@@ -29,7 +29,7 @@
  * as shares of the picture), and each leg swings about that height.
  *
  * `"drifts"` makes snow blown up against a foot (`driftOf`), `"feet"` darkens an animal's pale legs (`dimFeet`),
- * `"rims"` lights its outline (`rimOn`), `"cuts"` takes one thing out of a painted pair by an outline (`cutOut`),
+ * `"rims"` lights its outline (`rimOn`), `"coats"` is how much of its red, green and blue stays, `"cuts"` takes one thing out of a painted pair by an outline (`cutOut`),
  * `"variants"` makes more plants out of a painted one (`variantOf`), `"trodden"` bare earth and paths
  * round a place (`troddenOf`).
  *
@@ -509,6 +509,7 @@ export function run(
       drifts = {},
       feet = {},
       rims = {},
+      coats = {},
       variants = {},
       trodden = {},
       mist = {},
@@ -528,6 +529,10 @@ export function run(
   for (const [id, of] of Object.entries(cuts)) items.push(...cutOut(dir, group, id, of));
   for (const [id, [from, tone]] of Object.entries(feet))
     dimFeet(items.find((f) => f.key === `${group}/${id}`).png, from, tone);
+  for (const [id, tone] of Object.entries(coats)) {
+    const { data } = items.find((f) => f.key === `${group}/${id}`).png;
+    for (let k = 0; k < data.length; k++) if (k % 4 < 3) data[k] *= tone[k % 4];
+  }
   for (const [id, [wide, much]] of Object.entries(rims))
     rimOn(items.find((f) => f.key === `${group}/${id}`).png, wide, much);
   for (const [id, of] of Object.entries(legs))

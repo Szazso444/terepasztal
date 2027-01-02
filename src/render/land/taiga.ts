@@ -273,6 +273,93 @@ defineStroke('granite', [15, 12, 16, 6], (pen, roll, s) => {
   if (roll() < 0.55) one(8.5 * s, 1.2 * s, 0.42 * s);
   one(-1 * s, 0, (0.6 + 0.4 * roll()) * s);
 });
+/** A thick low dome of bog moss, its top in the light and a dark line at its foot. */
+defineStroke('hassock', [17, 13, 17, 9], (pen, roll, s) =>
+  grow(pen, roll, s, 11, 2 + Math.floor(roll() * 2), { ...MOSSY, relief: 1.6, play: 0.14 }),
+);
+/** A tuft of cotton grass: thin stems with white heads that hang a little. */
+defineStroke('cotton', [9, 13, 10, 3], (pen, roll, s) => {
+  pen.shade(0.6 * s, 0.6 * s, 6 * s, 1.9 * s, 0.5);
+  for (let i = 0; i < 12; i++) {
+    const x = (roll() - 0.5) * 9 * s;
+    pen.blade(x, 0.8 * s, x + (roll() - 0.5) * 5 * s, -(2 + 3.4 * roll()) * s, 1 * s, 0.1, 0.8);
+  }
+  for (let i = 0; i < 6; i++) {
+    const x = (roll() - 0.5) * 12 * s,
+      y = (i / 5 - 0.6) * 2.6 * s,
+      high = (5.5 + 4.5 * roll()) * s,
+      to = x + (0.3 + 1.6 * roll()) * s,
+      r = (0.62 + 0.4 * roll()) * s;
+    pen.blade(x, y, to, y - high, 0.75 * s, 0.25, 0.7);
+    pen.oval(to + 0.3 * s, y - high + 0.5 * s, r, r * 1.1, 0.35, 0, 0, 0.7, 1);
+    pen.oval(to, y - high, r, r * 1.05, 0.8, 0.5, 0, 1, 1);
+  }
+});
+/** Sedge that stands in water or at it: its stems, and under them what the water gives back of them. */
+defineStroke('sedge', [8, 11, 8, 6], (pen, roll, s) => {
+  const stems = Array.from({ length: 10 }, () => [
+    (roll() - 0.5) * 9 * s,
+    (roll() - 0.5) * 1.6 * s,
+    (roll() - 0.42) * 4.5 * s,
+    (3.6 + roll() * 5.4) * s,
+  ]);
+  for (const [x, y, lean, high] of stems)
+    for (let k = 0; k < 3; k++)
+      pen.oval(
+        x + lean * 0.16 * (k + 1),
+        y + high * 0.17 * (k + 0.8),
+        0.55 * s,
+        high * 0.07,
+        0.08,
+        0,
+        0,
+        0,
+        0,
+        0.5 - 0.13 * k,
+      );
+  pen.oval(0, 0.5 * s, 5.4 * s, 1.1 * s, 0, 0, 0, 0, 0, 0.45);
+  for (const [x, y, lean, high] of stems)
+    pen.blade(x, y, x + lean, y - high, 1 * s, 0.18, 0.72 + 0.28 * roll());
+});
+/** Wet mud: flat smears over each other. */
+defineStroke('mud', [13, 5, 13, 5], (pen, roll, s) => {
+  for (let i = 0; i < 4; i++)
+    pen.oval(
+      (roll() - 0.5) * 11 * s,
+      (roll() - 0.5) * 4.4 * s,
+      (4 + roll() * 5) * s,
+      (1.3 + roll() * 1.3) * s,
+      0.3 + 0.36 * roll(),
+      0.16,
+      (roll() - 0.5) * 0.24,
+      0,
+      0,
+      0.9,
+    );
+});
+/** A film of water on mud: one thin ragged shine. */
+defineStroke('film', [12, 4, 12, 4], (pen, roll, s) => {
+  for (let i = 0; i < 5; i++)
+    pen.oval(
+      (roll() - 0.5) * 13 * s,
+      (roll() - 0.5) * 3 * s,
+      (2 + roll() * 4.5) * s,
+      (0.6 + 0.6 * roll()) * s,
+      0.4 + 0.35 * roll(),
+      0,
+      0,
+      0,
+      0,
+      0.8,
+    );
+});
+/** A soft stretch of still water, its rim running out. */
+defineStroke('sheen', [15, 6, 15, 6], (pen, roll, s) => {
+  const wide = (7 + roll() * 5) * s,
+    high = (1.9 + roll() * 1.3) * s;
+  for (let k = 5; k > 0; k--)
+    pen.oval(0, 0, (wide * k) / 5, (high * k) / 5, 0.5 + 0.2 * roll(), 0, 0, 0, 0, 0.3);
+});
 /** A little of the sky on still water, or a crack and blown snow on ice: flat thin streaks. */
 defineStroke('glint', [12, 4, 12, 4], (pen, roll, s) => {
   for (let i = 0; i < 4; i++)
@@ -426,19 +513,19 @@ const MOSS: Ramp = [
   ],
   // of a low one, which keeps back beside those of the heart
   RUSSET_DIM: Ramp = [
-    [26, 22, 21],
-    [50, 38, 29],
-    [76, 57, 38],
+    [34, 27, 24],
+    [70, 51, 36],
+    [106, 79, 50],
   ],
   RUSSET_BACK: Ramp = [
-    [40, 30, 25],
-    [82, 60, 38],
-    [122, 92, 54],
+    [54, 40, 29],
+    [110, 80, 47],
+    [158, 120, 69],
   ],
   RUSSET_LIT: Ramp = [
-    [60, 43, 30],
-    [118, 86, 50],
-    [168, 128, 76],
+    [84, 59, 36],
+    [156, 113, 62],
+    [214, 168, 100],
   ],
   // the shaded side of green moss
   DARK: Ramp = [
@@ -446,27 +533,58 @@ const MOSS: Ramp = [
     [32, 52, 40],
     [60, 80, 54],
   ],
-  // the wet moss of the flats: dark and of nearly one light
-  PEAT: Ramp = [
-    [32, 32, 24],
-    [52, 50, 34],
-    [74, 69, 45],
-  ],
   // the lawn round them, green in one stretch and russet in the next
   LAWN: Ramp = [
-    [44, 51, 30],
-    [82, 88, 48],
-    [120, 122, 68],
+    [74, 90, 46],
+    [124, 138, 66],
+    [176, 182, 98],
   ],
-  LAWN_DUSK: Ramp = [
-    [36, 39, 27],
-    [62, 62, 38],
-    [92, 88, 52],
+  LAWN_SUN: Ramp = [
+    [98, 110, 46],
+    [156, 164, 70],
+    [212, 210, 112],
+  ],
+  LAWN_SHADE: Ramp = [
+    [40, 68, 58],
+    [74, 108, 82],
+    [124, 154, 110],
+  ],
+  HASSOCK_SUN: Ramp = [
+    [70, 86, 38],
+    [158, 168, 70],
+    [232, 228, 130],
+  ],
+  // white heads on stems
+  COTTON: Ramp = [
+    [84, 88, 50],
+    [150, 152, 86],
+    [206, 200, 134],
+    [248, 246, 236],
+  ],
+  MUD: Ramp = [
+    [62, 53, 39],
+    [86, 74, 52],
+    [116, 102, 74],
+  ],
+  PEATY: Ramp = [
+    [34, 30, 25],
+    [84, 70, 46],
+    [150, 130, 86],
+  ],
+  MUD_DIM: Ramp = [
+    [44, 36, 28],
+    [66, 53, 37],
+    [94, 78, 54],
+  ],
+  DEPTH: Ramp = [
+    [20, 32, 36],
+    [30, 46, 50],
+    [44, 64, 68],
   ],
   LAWN_RUST: Ramp = [
-    [50, 41, 27],
-    [92, 73, 41],
-    [128, 104, 60],
+    [104, 92, 44],
+    [164, 146, 74],
+    [216, 196, 116],
   ],
   PEAT_DRY: Ramp = [
     [56, 48, 30],
@@ -616,15 +734,21 @@ const ORANGE = 0,
 interface Heart {
   x: number;
   y: number;
+  /** 1, or -1 where all about it stands the other way round */
+  turn: number;
   deep: number;
   round: readonly Hummock[];
 }
 /** Tiles to a square of the land that may hold one, the half depth of its pool, and how far it keeps others off. */
 const HEART = 12,
-  WIDE = 1.12,
+  WIDE = 1.02,
   OWN = 4.8,
   // and how far off its last hummock ends
-  LAST = 6.4;
+  LAST = 6.4,
+  // and how far its light is told from it
+  LIGHT = 7.8;
+/** Where its cotton grass stands, along the screen and down it. */
+const COTTONED = [-2.4, 4.1] as const;
 /** Beside its pool, along the screen and down it: two behind it with a gap between, the rest lower and at its sides, one far before it. */
 const ROUND: readonly (readonly [across: number, down: number, r: number, kind: number])[] = [
   [-1.3, -2.35, 1.2, ORANGE],
@@ -682,6 +806,7 @@ const deepest = kept((a, b): Heart | null => {
     x,
     y,
     deep: most,
+    turn,
     round: ROUND.map(([across, down, r, kind], n) => {
       const e = across * turn + (roll(n * 3 + 2) - 0.5) * 0.5,
         f = down + (roll(n * 3 + 3) - 0.5) * 0.4;
@@ -735,8 +860,9 @@ const pool = (s: Point, more = 0) => {
       Math.hypot((s.wx - p.x - s.wy + p.y) * 0.6, (s.wx - p.x + s.wy - p.y) * 0.95),
     // every edge of it is ragged: where the hollow or the level ends it, it would run straight
     ragged =
-      (surfaceNoise(s.wx / 0.7, s.wy / 0.7, 2923) - 0.5) * 1.3 +
-      (surfaceNoise(s.wx / 0.28, s.wy / 0.28, 2925) - 0.5) * 0.4;
+      (surfaceNoise(s.wx / 1.35, s.wy / 1.35, 2921) - 0.5) * 0.7 +
+      (surfaceNoise(s.wx / 0.6, s.wy / 0.6, 2923) - 0.5) * 1.1 +
+      (surfaceNoise(s.wx / 0.25, s.wy / 0.25, 2925) - 0.5) * 0.45;
   return Math.min(
     (Math.max(own.r - away(own), heart ? WIDE - away(heart) : -9) + more + ragged) * 2.4,
     (deep - 0.22 + 0.3 * ragged) * 4,
@@ -822,7 +948,7 @@ const flat = (s: Spot) => {
   return Math.max(
     Math.min(pool(s, 0.62), hollow(s) * 3),
     Math.min(
-      (2 - away + ragged) * 1.2,
+      (1.75 - away + ragged) * 1.2,
       (hollow(s) - 0.12) * 4,
       (s.calm - 0.8) * 5,
       1 - s.grass * 4,
@@ -832,13 +958,50 @@ const flat = (s: Spot) => {
 /** Which of the two mosses the lawn is of, in broad patches: above 0 the russet one. */
 const russet = (s: Spot) =>
   surfaceNoise(s.wx / 2.4, s.wy / 2.4, 2981) -
-  0.52 +
+  0.6 +
   (surfaceNoise(s.wx / 0.5, s.wy / 0.5, 2983) - 0.5) * 0.3;
-/** Where the lawn darkens, slowly, over some six tiles. */
-const dusk = (s: Spot) =>
-  surfaceNoise(s.wx / 5.5, s.wy / 5.5, 2985) -
+/**
+ * The light on the bog, 0 in the cool shade to 1 in the sun: one broad stretch from the upper left over its
+ * large pool, and where it has none the slow change of a wide swell.
+ */
+const sunlit = (s: Spot) => {
+  const h = heartAt(s.wx, s.wy, LIGHT),
+    wide = 0.62 + (surfaceNoise(s.wx / 5.5, s.wy / 5.5, 2985) - 0.5) * 1.5,
+    fine =
+      (surfaceNoise(s.wx / 1.6, s.wy / 1.6, 2987) - 0.5) * 0.34 +
+      (surfaceNoise(s.wx / 0.45, s.wy / 0.45, 2989) - 0.5) * 0.2 -
+      // at its end it is as dim as the moss beside it
+      0.34 * inside(1 - hollow(s) * 3.2);
+  if (!h) return wide + fine;
+  const dx = s.wx - h.x,
+    dy = s.wy - h.y,
+    near = inside((LIGHT - Math.hypot(dx, dy)) / 2.5),
+    own = 0.86 - 0.085 * (dx - dy) - 0.05 * (dx + dy);
+  return wide + (own + (wide - 0.62) * 0.3 - wide) * near + fine;
+};
+/** Above 0 where the moss has swollen into cushions that lie close. */
+const swollen = (s: Spot) =>
+  surfaceNoise(s.wx / 2.9, s.wy / 2.9, 2991) -
+  0.46 +
+  (surfaceNoise(s.wx / 0.7, s.wy / 0.7, 2993) - 0.5) * 0.24 -
+  (cottony(s) > -0.1 ? 0.4 : 0);
+/** How much of a thing there is along an edge, 0 to 1, over a tile or so. */
+const uneven = (s: Point) => surfaceNoise(s.wx / 1.05, s.wy / 1.05, 2995);
+/** Above 0 where still water has the sky on it, or mud a film of water. */
+const filmy = (s: Spot) =>
+  surfaceNoise((s.wx - s.wy) / 2.6, (s.wx + s.wy) / 1.2, 2997) -
   0.5 +
-  (surfaceNoise(s.wx / 0.8, s.wy / 0.8, 2987) - 0.5) * 0.4;
+  (surfaceNoise(s.wx / 0.4, s.wy / 0.4, 2998) - 0.5) * 0.12;
+/** The stand of cotton grass, one to a bog: above 0 within it. */
+const cottony = (s: Spot) => {
+  const h = heartAt(s.wx, s.wy, LAST);
+  if (!h) return -1;
+  const e = s.wx - h.x - s.wy + h.y - h.turn * COTTONED[0],
+    f = s.wx - h.x + s.wy - h.y - COTTONED[1];
+  return (
+    1 - Math.hypot(e / 2.5, f / 1.35) + (surfaceNoise(s.wx / 0.9, s.wy / 0.9, 2999) - 0.5) * 1.1
+  );
+};
 /** Where sedge stands in it: at the water and at the foot of a hummock. The flats between lie open. */
 const sedgy = (s: Spot) => {
   const h = humpAt(s).deep;
@@ -1138,30 +1301,54 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
     {
       // peat in the hollows, low and calm between its hummocks
       surface: Material.Forest,
-      tone: autumn ? [82, 64, 38] : [74, 74, 43],
+      tone: autumn ? [82, 64, 38] : [96, 102, 54],
       grain: autumn ? 0.4 : 0.25,
       rim: 0,
       fray: 1.5,
       lies: peaty,
       body: [
         ...wetVerge,
-        { shape: 'stalks', share: (s) => 0.2 * sedgy(s), ramp: STRAW, size: [0.7, 1.2] },
-        { shape: 'moss pad', share: 0.07, ramp: MOSS, size: [0.6, 1.1], gather: 2 },
+        { shape: 'stalks', share: (s) => 0.16 * sedgy(s), ramp: STRAW, size: [0.7, 1.2] },
         {
-          shape: 'cushion',
-          share: (s) => (autumn ? 0 : 0.5 * inside(dusk(s) * 4)),
-          ramp: LAWN_DUSK,
-          size: [0.6, 1.3],
+          shape: 'cotton',
+          share: (s) => (autumn ? 0.3 : 0.62) * inside(cottony(s) * 3),
+          ramp: COTTON,
+          size: [0.8, 1.3],
         },
         {
           shape: 'cushion',
-          share: (s) => (autumn || russet(s) > 0 ? 0.66 : 0),
+          share: (s) => (autumn || (russet(s) > 0 && sunlit(s) > 0.48) ? (autumn ? 0.66 : 0.9) : 0),
           ramp: autumn ? PEAT_DRY : LAWN_RUST,
           size: [0.6, 1.3],
         },
-        { shape: 'cushion', share: autumn ? 0 : 0.66, ramp: LAWN, size: [0.6, 1.3] },
+        // closed: between them no ground is seen, so the light on the bog is theirs
+        {
+          shape: 'cushion',
+          share: (s) => (!autumn && sunlit(s) > 0.6 ? 0.96 : 0),
+          ramp: LAWN_SUN,
+          size: [0.6, 1.4],
+        },
+        {
+          shape: 'cushion',
+          share: (s) => (!autumn && sunlit(s) < 0.34 ? 0.96 : 0),
+          ramp: LAWN_SHADE,
+          size: [0.6, 1.4],
+        },
+        { shape: 'cushion', share: autumn ? 0 : 0.96, ramp: LAWN, size: [0.6, 1.4] },
       ],
       finds: [
+        {
+          shape: 'hassock',
+          share: (s) => (!autumn && sunlit(s) > 0.56 ? 0.9 * inside(swollen(s) * 5) : 0),
+          ramp: HASSOCK_SUN,
+          size: [0.5, 1.25],
+        },
+        {
+          shape: 'hassock',
+          share: (s) => (autumn ? 0 : 0.85 * inside(swollen(s) * 5)),
+          ramp: MOSS,
+          size: [0.5, 1.2],
+        },
         {
           shape: 'leaf pad',
           share: (s) => 0.1 * ashore(s) * inside(s.small * 3),
@@ -1196,50 +1383,95 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
       })),
     },
     {
-      // the wet flats, dark and still, blackest at the water
+      // the wet flats: open mud with a film of water on it, black at the pool in a rim of changing width
       surface: Material.Forest,
-      tone: autumn ? [48, 38, 28] : [46, 45, 33],
+      tone: autumn ? [48, 38, 28] : [40, 37, 29],
       grain: 0.35,
       rim: 0.4,
-      lies: (s) => (humpAt(s).deep > -0.06 ? -1.5 : Math.max(flat(s), pool(s, swell + 0.17))),
+      lies: (s) =>
+        humpAt(s).deep > -0.06 ? -1.5 : Math.max(flat(s), pool(s, swell + 0.1 + 0.34 * uneven(s))),
       body: [
         {
-          shape: 'stalks',
-          share: (s) => (pool(s, 0.4) > 0 ? 0.24 : 0.02),
+          shape: 'sedge',
+          share: (s) => (pool(s, 0.3) > 0 ? 0.3 : 0),
           ramp: STRAW,
-          size: [0.8, 1.3],
-          gather: 1.1,
+          size: [0.8, 1.35],
+          gather: 1.3,
+        },
+        // crumbs of peat and single shoots on the mud
+        {
+          shape: 'duff',
+          share: (s) => (pool(s, swell + 0.3) < 0 ? 0.12 : 0),
+          ramp: autumn ? MUD_DIM : PEATY,
+          size: [0.6, 1],
         },
         {
-          shape: 'cushion',
-          share: (s) => (pool(s, swell) < -0.4 ? 0.5 : 0),
-          ramp: autumn ? PEAT_DRY : PEAT,
-          size: [0.6, 1.2],
+          shape: 'moss pad',
+          share: (s) => (pool(s, swell + 0.3) < 0 ? 0.3 * inside(swollen(s) * 6) : 0.02),
+          ramp: autumn ? MOSS : SUNNY,
+          size: [0.45, 1],
+        },
+        // moss that hangs over the edge
+        {
+          shape: 'moss pad',
+          share: (s) => (pool(s, swell + 0.12) > 0 ? 0.55 * inside(uneven(s) * 6 - 2.4) : 0),
+          ramp: autumn ? GOLD : MOSS,
+          size: [0.6, 1.3],
+        },
+        {
+          shape: 'film',
+          share: (s) => (pool(s, swell + 0.3) < 0 ? 0.6 * inside(filmy(s) * 7 + 0.5) : 0),
+          ramp: SKY,
+          size: [0.7, 1.5],
+          cover: 0.62,
+        },
+        {
+          shape: 'mud',
+          share: (s) => (pool(s, swell + 0.06 + 0.3 * uneven(s)) < 0 ? 1 : 0),
+          ramp: autumn ? MUD_DIM : MUD,
+          size: [0.5, 1.15],
         },
       ],
     },
     {
-      // the pools: black still water in the peat, sedge in the shallows, the sky further in
+      // the pools: clear brown at the edge and black further in, moss afloat in rafts, sedge in the shallows
       surface: Material.River,
-      tone: [54, 74, 78],
-      grain: 0.4,
-      rim: 0,
+      tone: [62, 80, 78],
+      grain: 0.3,
+      rim: -0.7,
       fray: 0.8,
       lies: (s) => pool(s, swell),
       body: [
         {
-          shape: 'glint',
-          share: (s) => 0.75 * inside(pool(s, swell) * 1.6 - 0.35),
-          ramp: SKY,
-          size: [0.9, 1.5],
-          cover: 0.6,
+          shape: 'sedge',
+          share: (s) => (pool(s, swell) < 0.3 ? 0.4 * inside(3.2 - uneven(s) * 6) : 0),
+          ramp: STRAW,
+          size: [0.7, 1.3],
+          gather: 1.3,
         },
         {
-          shape: 'stalks',
-          share: (s) => (pool(s, swell) < 0.4 ? 0.3 : 0),
-          ramp: STRAW,
-          size: [0.7, 1.2],
-          gather: 0.9,
+          shape: 'moss pad',
+          share: (s) => {
+            const p = pool(s, swell);
+            return p < 0.36 ? 0.8 * inside(uneven(s) * 9 - 5) : 0;
+          },
+          ramp: autumn ? GOLD : SUNNY,
+          size: [0.5, 1.1],
+        },
+        // the sky lies on it in one soft patch
+        {
+          shape: 'sheen',
+          share: (s) => 0.75 * inside(pool(s, swell) * 4 - 0.8) * inside(filmy(s) * 6),
+          ramp: SKY,
+          size: [0.8, 1.5],
+          cover: 0.5,
+        },
+        {
+          shape: 'sheen',
+          share: (s) => 0.95 * inside(pool(s, swell) * 4 - 1),
+          ramp: DEPTH,
+          size: [0.9, 1.6],
+          cover: 0.7,
         },
       ],
     },

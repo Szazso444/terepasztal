@@ -77,7 +77,8 @@ const ROOTED: readonly Foot[] = [
     blades: 1,
     skirt: true,
   },
-  { of: /^land_taiga\/(spruce|larch|scratched|deadtree)/, pool: 1.15, blades: 0.5 },
+  // (from the trunk on, and no disc beside it)
+  { of: /^land_taiga\/(spruce|larch|scratched|deadtree)/, pool: 0.95, blades: 0.5, thin: 0.72 },
   { of: /^land_taiga\/(boulders|slab_)/, pool: 1.2, blades: 0.95, skirt: true },
   // what lies along the ground shades a narrow strip
   { of: /^land_taiga\/(root_plate|log_)/, pool: 0.95, blades: 0.9, skirt: true, low: 0.5 },
@@ -205,7 +206,7 @@ export function underOf(
     const k = (Math.min(92, width * foot.pool) / POOL) * (0.94 + 0.14 * roll(1));
     out.push({
       key: `land_under/pool_${Math.floor(roll(2) * 3)}`,
-      dx: width * (foot.thin ? 0.05 : foot.skirt ? 0.12 : 0.2),
+      dx: width * (foot.skirt ? (foot.thin ? 0.05 : 0.12) : foot.thin ? 0.14 : 0.2),
       dy: foot.thin ? -1 : width * (foot.skirt ? 0.02 : 0.05),
       sx: roll(3) < 0.5 ? -k : k,
       sy: k,

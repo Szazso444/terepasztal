@@ -504,6 +504,8 @@ function setOn(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[
       ),
     clear = (id: string, px: number, py: number, list: readonly IslePiece[], under = false) =>
       !book.wet?.(px + map.originX, py + map.originY) &&
+      // nor does a tall tree stand right before one: it would seem to grow out of it
+      !(TALL.test(id) && book.wet?.(px - 0.75 + map.originX, py - 0.75 + map.originY)) &&
       list.every(
         (o) =>
           o === undefined || o.flat || Math.hypot(o.x - px, o.y - py) >= roomOf(o.id) + roomOf(id),
@@ -702,6 +704,8 @@ const STREWN: ReadonlySet<PropKind> = new Set<PropKind>([
   ...(['stump', 'log', 'fern', 'mushrooms', 'heather', 'dryshrub', 'flowers', 'bush'] as const),
   ...(['rock', 'boulder'] as const),
 ]);
+/** What stands higher than a pool is deep on the screen. */
+const TALL = /^land_taiga\/(spruce|larch)/;
 /** The share of them that shows, all in the same stretches. */
 const KEPT = 0.3;
 /**

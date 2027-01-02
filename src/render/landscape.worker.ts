@@ -91,7 +91,7 @@ let land: LandPainter;
 const pooled = new ShadePainter();
 /** Half a pool's width, world px, from which it is a tree's: a bush sheds nothing that shows. And of what has roots. */
 const TREE_POOL = 25,
-  ROOTS = 9;
+  ROOTS = 5;
 /** The trees whose pools those are: the foot of each on the map, found under its height, and how far its leaves fall. */
 function treesOf(pools: ArrayLike<number> | undefined) {
   const out: { x: number; y: number; r: number; sheds: boolean }[] = [];

@@ -334,12 +334,14 @@ const SNOW_TURNED = [-0.25, -0.17, -0.07],
 
 /** Lays the light of `bank` over snow, lit and capped already; `share` of the ground is snow. */
 export function lightSnow(color: number[], bank: Bank, share: number) {
-  const { soft, tone, blown } = bank;
+  const { soft, tone, blown } = bank,
+    // its edge runs out in streaks and is nowhere cut
+    deep = Math.max(0, Math.abs(tone) - 0.3 * (1 - blown));
   if (soft > 0)
     for (let c = 0; c < 3; c++)
       // snow has no edge as sharp as moss has, and no even one: the wind heaps it here and thins it there
-      if (tone > 0) color[c] *= 1 + share * soft * tone * tone * (0.5 + blown) * SNOW_SOFT[c];
-      else color[c] += (SNOW_LIP[c] - color[c]) * (0.22 + 0.5 * blown) * -tone * soft * share;
+      if (tone > 0) color[c] *= 1 + share * soft * deep * deep * (0.5 + 0.8 * blown) * SNOW_SOFT[c];
+      else color[c] += (SNOW_LIP[c] - color[c]) * (0.2 + 0.5 * blown) * deep * soft * share;
   if (soft >= 1) return;
   share *= 1 - soft;
   const { on, face, crest, foot } = bank,
