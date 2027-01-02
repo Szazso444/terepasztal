@@ -57,7 +57,15 @@ import { LandPainter, highGround } from './land/ground';
 import { LANDS } from './land';
 import { CAST_FOOT, POOL_SIZE, ShadePainter } from './land/shade';
 import { wornBy } from './land/places';
-import { bankAt, bankShade, lightBank, lightSnow, noBank, SOFT_BANKS } from './land/bank';
+import {
+  bankAt,
+  bankShade,
+  LAWN_BANKS,
+  lightBank,
+  lightSnow,
+  noBank,
+  SOFT_BANKS,
+} from './land/bank';
 import { Verdure } from './land/verdure';
 import { Outcrops, type StoneSheet } from './land/outcrop';
 import { MesaRock, redShare } from './mesaRock';
@@ -114,7 +122,7 @@ function treesOf(pools: ArrayLike<number> | undefined) {
       x = (Y + up) / 32 + X / 64;
       y = (Y + up) / 32 - X / 64;
     }
-    out.push({ x, y, r: Math.min(1.7, 0.5 + half / 44), hue, carpet });
+    out.push({ x, y, r: Math.min(1.7, 0.26 + half / 33), hue, carpet });
   }
   return out;
 }
@@ -614,7 +622,10 @@ self.onmessage = async (event: MessageEvent) => {
         const turned = raised && !solid && red < 1 && relief.tiles !== undefined;
         if (turned) {
           if (!block && nearEdge(tileIndex))
-            bankAt(map, relief, heightAt, tx, ty, land.breaks(), bank, softAt(tx, ty));
+            bankAt(
+              ...([map, relief, heightAt, tx, ty, land.breaks(), bank] as const),
+              ...([shareAt(SOFT_BANKS, tx, ty), shareAt(LAWN_BANKS, tx, ty)] as const),
+            );
           else bank.on = bank.face = bank.crest = bank.foot = bank.soft = 0;
           unshaded = lumaOf(color);
           if (grown > 0) {
@@ -716,7 +727,8 @@ self.onmessage = async (event: MessageEvent) => {
           );
           // the shade of a soft bank is broad: the slope's own, a narrow dark line, is little of it
           if (turned && bank.soft > 0 && shade < 1)
-            shade += (1 - shade) * 0.7 * bank.soft * (1 - Math.max(steep ?? 0, sand));
+            shade +=
+              (1 - shade) * (0.7 + 0.25 * bank.lawn) * bank.soft * (1 - Math.max(steep ?? 0, sand));
           // the bank's own shade, the slope's and what falls on it from above are one: together they
           // leave the ground readable
           if (turned && !block && banked * shade < 1)
@@ -1186,12 +1198,12 @@ function nearEdge(k: number) {
     if (tiles[row - 1] !== here || tiles[row] !== here || tiles[row + 1] !== here) return true;
   return !!relief.rails?.size || !!relief.lift;
 }
-/** How much of the ground at map point (x, y) has soft banks (land/bank.ts), by the four tiles round it. */
-function softAt(x: number, y: number) {
+/** How much of the ground at map point (x, y) is of the climates `of`, by the four tiles round it. */
+function shareAt(of: ReadonlySet<number>, x: number, y: number) {
   const x0 = Math.max(0, Math.min(map.w - 2, Math.floor(x))),
     y0 = Math.max(0, Math.min(map.h - 2, Math.floor(y))),
     k = y0 * map.w + x0,
-    is = (i: number) => (SOFT_BANKS.has(climateAtIndex(map, i)) ? 1 : 0),
+    is = (i: number) => (of.has(climateAtIndex(map, i)) ? 1 : 0),
     a = is(k),
     b = is(k + 1),
     c = is(k + map.w),

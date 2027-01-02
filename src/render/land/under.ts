@@ -110,6 +110,8 @@ const POOL = 60,
   SKIRT = 50,
   UNCUT = 46;
 
+/** A tree narrower than this, world px, is a young one: thin in its crown, and so is its shade. */
+const YOUNG = 36;
 /** Bushes: their own leaves come down to the ground, and a tone's `cast` lies close under them. */
 const BUSH = /shrub_|bush|rose|broom|raspberry|thornbush|willow/;
 
@@ -182,18 +184,19 @@ export function underOf(
   onLand(map);
   // a tree in a meadow under the scythe keeps the grass at its foot; nobody mows in a wood
   const tree = TREE.test(key),
+    young = tree && !tone.cast && width < YOUNG ? 0.55 + 0.45 * (width / YOUNG) ** 2 : 1,
     ring =
       tree &&
       map.terrain[i] !== Terrain.Forest &&
       !!parcelAt(map.seed, x + map.originX, y + map.originY, -0.4);
   if (even && foot.pool) {
-    const k = (Math.min(92, width * foot.pool) / POOL) * (0.94 + 0.14 * roll(1)),
+    const k = (Math.min(92, width * foot.pool * young) / POOL) * (0.94 + 0.14 * roll(1)),
       one = {
         key: `land_under/pool_${Math.floor(roll(2) * 3)}`,
         sx: roll(3) < 0.5 ? -k : k,
         sy: k,
         tint: tone.pool,
-        alpha: tone.cover,
+        alpha: tone.cover * young,
         flat: true,
       };
     // of a tree it begins at the foot of the trunk; a bush's own leaves come down to the ground
@@ -233,7 +236,7 @@ export function underOf(
   // (blades before a bush were a pale skirt round it)
   if (foot.blades && !covered && !(tone.cast && BUSH.test(key))) {
     const [name, wide] = foot.skirt ? ['skirt', SKIRT] : ['collar', COLLAR],
-      k = (width * foot.blades) / wide,
+      k = (width * foot.blades * young) / wide,
       // small ones are not flattened to a line
       high = Math.max(0.5, Math.min(0.85, k));
     out.push({

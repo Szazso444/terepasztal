@@ -4,7 +4,7 @@
  * (woods.ts) has plants of its own.
  */
 import type { Drift, PlaceBook, PlaceSpot } from '../places';
-import { flowersAt, thicketAt, woodAt, type Wood } from '../woods';
+import { flowersAt, heartAt, thicketAt, woodAt, type Wood } from '../woods';
 
 const own = (name: string) => `land_forest/${name}`;
 const inWood = (s: PlaceSpot, ...of: Wood[]) => of.includes(woodAt(s.wx, s.wy));
@@ -380,7 +380,7 @@ export const FOREST_PLACES: PlaceBook = {
         own('stump_moss'),
         own('log_ivy'),
         own('mushrooms'),
-        own('roots'),
+        own('bracken_b'),
         own('mushrooms'),
       ],
       mixed: true,
@@ -402,7 +402,7 @@ export const FOREST_PLACES: PlaceBook = {
       where: (s) => (!s.bank && s.wood && s.wood < 6 && s.open ? 0.8 : s.wood && s.bank ? 0.7 : 0),
     },
     {
-      // over the steps of the ground a thicket here and there, with roots and a rock; between two of
+      // over the steps of the ground a thicket here and there, with fern and a rock; between two of
       // them the step lies open
       of: [
         own('shrub_hazel'),
@@ -412,7 +412,7 @@ export const FOREST_PLACES: PlaceBook = {
         own('moss_stones'),
         own('shrub_elder'),
         own('bracken_b'),
-        own('roots'),
+        own('bracken'),
         own('shrub_bramble'),
       ],
       mixed: true,
@@ -421,6 +421,25 @@ export const FOREST_PLACES: PlaceBook = {
       thick: 5,
       size: [0.7, 1.35],
       where: (s) => (s.bank && !s.wood ? thicketAt(s.wx, s.wy) : 0),
+    },
+    {
+      // in the middle of a clearing what is scattered elsewhere stands together: a fallen stem or two,
+      // fern over it, a sapling that had the light
+      of: [
+        own('log_ivy'),
+        own('bracken'),
+        own('maple_b'),
+        own('bracken_rust'),
+        own('moss_stones'),
+        own('bracken_b'),
+        'banks/foxgloves',
+      ],
+      mixed: true,
+      across: 3,
+      land: 1,
+      thick: 12,
+      size: [0.7, 1.25],
+      where: (s) => (s.bank ? 0 : clearing(s) * heartAt(s.wx, s.wy)),
     },
   ],
 };

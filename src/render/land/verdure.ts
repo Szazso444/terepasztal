@@ -13,7 +13,7 @@ import { Biome, Terrain, climateAtIndex } from '../../world/tiles';
 import type { LandscapeMap } from '../landscapeModel';
 import { surfaceNoise } from '../terrainMaterials';
 import { reliefHeight, type TerrainRelief } from '../terrainRelief';
-import { bladeOf, SOFT_BANKS, strayAt } from './bank';
+import { bladeOf, LAWN_BANKS, lawnRise, SOFT_BANKS, strayAt } from './bank';
 
 type Point = [number, number];
 
@@ -45,7 +45,9 @@ const FACE = 20,
   // and those in the gaps between them
   GAP = 54,
   // and the most cushions along a side of a soft bank
-  CUSHIONS = 6;
+  CUSHIONS = 6,
+  // and the most tufts along one of a lawn
+  HANGING = 12;
 /**
  * The outline of a blade that stands at (X, Y), `high` world px high and `wide` at its foot: it
  * narrows all the way up to its point, which leans out by `lean`.
@@ -150,6 +152,13 @@ export class Verdure {
     for (const i of [k, n]) {
       const climate = climateAtIndex(map, i);
       if (!TURFED.has(map.terrain[i]) || climate === Biome.Desert || climate === Biome.Mesa) return;
+    }
+    if (LAWN_BANKS.has(climateAtIndex(map, k)) && LAWN_BANKS.has(climateAtIndex(map, n))) {
+      this.items.push({
+        depth: x + y,
+        draw: () => this.lawn(map, relief, x, y, axis, levels[k] > levels[n]),
+      });
+      return;
     }
     this.items.push({
       depth: x + y,
@@ -285,6 +294,64 @@ export class Verdure {
         const high = (3 + 4.5 * own(38) ** 1.6) * (0.7 + 0.4 * much);
         this.tuft(p[0], p[1] + 1.4, high, 5 + Math.floor(5 * own(39)), near ? LIT : FAR, much, own);
       } else if (grass >= 0) this.crumbs(p[0], p[1], much, own);
+    }
+  }
+
+  /**
+   * The edge of a lawn's step (land/bank.ts) between tile (x, y) and the next one: grass on its crest, in
+   * groups, long here and short there, some of its blades bent down over the shade below.
+   */
+  private lawn(
+    map: LandscapeMap,
+    relief: TerrainRelief,
+    x: number,
+    y: number,
+    axis: 0 | 1,
+    near: boolean,
+  ) {
+    const wx = x + map.originX,
+      wy = y + map.originY,
+      roll = (q: number) => hash2(wx * 2 + axis + q * 127, wy + q * 19, map.seed + 5337),
+      height = (px: number, py: number) => reliefHeight(map, relief, px, py),
+      at = (t: number, o: number): Point => (axis ? [x + t, y + 0.5 + o] : [x + 0.5 + o, y + t]),
+      rise = (t: number, o: number) => lawnRise(map, relief, height, ...at(t, near ? o : -o));
+    for (let q = 0; q < HANGING; q++) {
+      const t = (q + roll(100 + q)) / HANGING - 0.5,
+        [ex, ey] = at(t, 0),
+        thick =
+          surfaceNoise((ex + map.originX) * 0.9, (ey + map.originY) * 0.9, 5339) -
+          0.4 +
+          0.3 * (roll(200 + q) - 0.5);
+      if (thick < 0) continue;
+      // down from the upper level to where the line is
+      let o = -0.8,
+        was = 1;
+      for (; o <= 0.8; o += 0.08) {
+        const r = rise(t, o) || was;
+        if (was >= 0.5 && r < 0.5 && was - r < 0.6) {
+          o -= (0.08 * (0.5 - r)) / (was - r);
+          break;
+        }
+        was = r;
+      }
+      if (o > 0.8) continue;
+      const [px, py] = at(t, near ? o : -o),
+        p = this.place([px, py], height(px, py));
+      if (this.look(p) <= 0.5) continue;
+      const own = (i: number) => roll(1000 + q * 60 + i),
+        long = (1.8 + 3.6 * own(38) ** 1.7) * (0.75 + Math.min(0.6, thick * 1.6));
+      this.tuft(p[0], p[1] + 1, long, 3 + Math.floor(5 * own(39)), near ? LIT : FAR, 0.8, own);
+      for (let i = 0; near && i < 3; i++)
+        this.blade(
+          bladeAt(
+            p[0] + (own(40 + i) - 0.5) * 6,
+            p[1] + 0.4,
+            -(1.2 + 2 * own(44 + i)),
+            (own(48 + i) - 0.3) * 2.6,
+            0.9,
+          ),
+          LIT[Math.floor(LIT.length * own(52 + i))] - 14,
+        );
     }
   }
 
