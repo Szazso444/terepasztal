@@ -581,7 +581,9 @@ export class SandWalls {
           a *= unit((y - rim) / 1.4 + 0.5);
         }
         if (a <= 0) continue;
-        for (let n = 0; n < 3; n++) tone[n] = (got[n] / got[3]) * (this.cold ? COLD[n] : ((this.tint >> (16 - n * 8)) & 255) / 255);
+        for (let n = 0; n < 3; n++)
+          tone[n] =
+            (got[n] / got[3]) * (this.cold ? COLD[n] : ((this.tint >> (16 - n * 8)) & 255) / 255);
         // it was looked at whether it is seen (`seen`): nothing cuts it here
         this.put(j * pic.width + i, tone, a, a > 0.3 ? 1e6 : p.d + 0.5, a > 0.3 ? -9 : p.lo, 1e6);
       }
