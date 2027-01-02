@@ -3,7 +3,9 @@
  * so no train can come and nothing else says why: this finds the station and the tile to look at.
  */
 import { DIR_DX, DIR_DY, DIRS, opposite, type Dir } from '../engine/iso';
-import type { TrackGraph } from '../world/track';
+import { networkOf, type TrackGraph } from '../world/track';
+import type { Gauge } from '../data/content';
+import { gaugeNetwork, gaugeOf } from './compat';
 import type { Station } from './stations';
 
 export interface RailGap {
@@ -22,17 +24,28 @@ interface GapWorld {
 
 type Spot = Pick<RailGap, 'at' | 'kind'>;
 
-/** Every station that stands on rails of its own no depot's rails join; none while there is no depot. */
-export function railGaps(w: GapWorld): RailGap[] {
+/**
+ * Every station that stands on rails of its own no depot's rails join; none while there is no depot.
+ * With a `gauge`, only that gauge's depots count, and only stations with track of its network: rails
+ * of another gauge never join them, so mending track would not help there.
+ */
+export function railGaps(w: GapWorld, gauge?: Gauge): RailGap[] {
   const { track } = w;
   const keys = (s: Station) => w.platformTiles(s).map((t) => track.key(t.x, t.y));
-  const gates = w.stations.filter((s) => s.def.depot).flatMap(keys);
+  const network = gauge && gaugeNetwork(gauge);
+  const ours = (t: { x: number; y: number }) => {
+    const p = track.get(t.x, t.y);
+    return !!p && (networkOf(p.cls) === network || (!!p.cls2 && networkOf(p.cls2) === network));
+  };
+  const depots = w.stations.filter((s) => s.def.depot && (!gauge || gaugeOf(s.def) === gauge));
+  const gates = depots.flatMap(keys);
   if (!gates.length) return [];
   const joined = track.reach(gates);
   const out: RailGap[] = [];
   const parts: { tiles: Set<number>; spot: Spot }[] = [];
   for (const station of w.stations) {
     if (station.def.depot) continue;
+    if (network && !w.platformTiles(station).some(ours)) continue;
     const seeds = keys(station);
     if (!seeds.length || seeds.some((k) => joined.has(k))) continue;
     let part = parts.find((p) => seeds.some((k) => p.tiles.has(k)));

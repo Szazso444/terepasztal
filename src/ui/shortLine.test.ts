@@ -7,7 +7,7 @@ import { simWorld, station } from '../testing/simWorld';
 import { sendStep } from './sendView';
 
 /** A depot with a train out on the farm's line, and a yard on a second line `run` tiles long. */
-function world(run: number) {
+function world(run: number, second = false) {
   const w = simWorld({ terrain: 'grass', size: 48, mode: 'normal' });
   const depot = grantDepot(w.builder, 'narrow_depot', 20, 20, 0)!;
   const [left, right] = [...depot.gateTiles()].sort((a, b) => a.x - b.x);
@@ -22,6 +22,13 @@ function world(run: number) {
   station(w, 'farm', right.x + 7, right.y + 1);
   station(w, 'town', right.x + 5, right.y + 1);
   station(w, 'lumber', left.x - 2, left.y + 1);
+  if (second) {
+    // another depot further down, its line clear out to a farm of its own
+    const other = grantDepot(w.builder, 'narrow_depot', 18, 12, 0)!;
+    const gate = other.gateTiles().reduce((a, b) => (b.x > a.x ? b : a));
+    for (let i = 1; i <= 8; i++) lay(gate.x + i, gate.y);
+    station(w, 'farm', gate.x + 7, gate.y + 1);
+  }
   for (const id of ['mav490', 'rocket', 'narrow_box', 'narrow_box', 'narrow_box'])
     w.inventory.add(id, 0);
   const deps = {
@@ -54,6 +61,24 @@ describe('a free line too short for the train', () => {
       kind: 'short',
       short: { gate: left, missing: 1 },
     });
+  });
+
+  it('gives way to another depot with a clear line when it would go on the taken one', () => {
+    for (const second of [false, true]) {
+      const { deps, depot, left, goal } = world(2, second);
+      // the game's own preview would send it out onto the taken line: that is the jam case
+      const real = deps.fleet;
+      const fleet = Object.create(real) as typeof real;
+      fleet.previewModels = (...a) => ({ ...real.previewModels(...a), reason: null, gate: left });
+      fleet.jamsFrom = (g) => g === left || real.jamsFrom(g);
+      const step = sendStep(goal, { ...deps, fleet }, { depot });
+      if (!second) expect(step).toMatchObject({ kind: 'short', short: { jams: true } });
+      else {
+        expect(step).toMatchObject({ kind: 'jam' });
+        expect(step?.other).not.toBeNull();
+        expect(step?.other).not.toBe(depot);
+      }
+    }
   });
 
   it('is no matter once the track is long enough: the train takes that line', () => {

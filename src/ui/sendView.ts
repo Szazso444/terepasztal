@@ -115,13 +115,14 @@ export function sendStep(goal: TrainGoal, deps: SendDeps, how: SendHow = {}): Se
     return step('noWay', { report });
   }
   if (fleet.jamsFrom(out.gate)) {
-    const short = fleet.shortGate(goal.locos, goal.wagons, depot);
-    if (short) return step('short', { short: { ...short, jams: true } });
     const other =
       deps.builder.depotsOf(depot.def.gauge ?? 'regular').find((d) => {
         const line = d !== depot && lineFor(d, models, fleet);
         return !!line && line.free && !line.jams;
       }) ?? null;
+    // a clear line at another depot is a way out with nothing to build: it is offered first
+    const short = other ? null : fleet.shortGate(goal.locos, goal.wagons, depot);
+    if (short) return step('short', { short: { ...short, jams: true } });
     return step('jam', { other });
   }
   const meant = how.depot ? null : goalDepot(goal, deps);
