@@ -75,6 +75,8 @@ const EDGE_LIT: RGB = [250, 198, 146],
   FACE_LIT: RGB = [230, 148, 98],
   FACE_DARK: RGB = [180, 98, 68],
   INK: RGB = [66, 28, 24],
+  /** a cleft that runs on into the top */
+  CLEFT: RGB = [122, 60, 40],
   /** the plain rock of a wall that turns from the eye */
   TURN: RGB = [168, 88, 58],
   SNOW: RGB = [232, 233, 236];
@@ -135,6 +137,8 @@ interface Block {
   lo: number;
   /** how much of it is sunk in the ground */
   sunk: number;
+  /** drawn the other way round */
+  flip?: boolean;
 }
 interface Crack {
   X: number;
@@ -314,6 +318,7 @@ export class MesaWalls {
     for (const b of blocks) this.block(b, picture);
     for (const b of rims) this.edges(b, picture);
     blocks.length = 0;
+    for (const b of rims) this.heads(b, blocks);
     for (const b of rims) this.crest(b, blocks);
     blocks.sort((a, b) => a.depth - b.depth || a.X - b.X);
     for (const b of blocks) this.block(b, picture, true);
@@ -1235,11 +1240,19 @@ export class MesaWalls {
       // the skirt is low before a great buttress, so that it stands clear
       great = long > 1.4 ? 0.6 : 1,
       size0 = (rise / 30) * great,
-      lay = (q: number, s: number, down: number, size: number, sunk: number, id: string) => {
+      lay = (q: number, s: number, down: number, most: number, sunk: number, id: string) => {
         const p = points.reduce((a, b) => (Math.abs(b.s - s) < Math.abs(a.s - s) ? b : a)),
           face = p.nx + p.ny,
           X = (p.x - p.y) * 32;
         if (face < 0.12 || this.mined(X, (p.x + p.y) * 16)) return;
+        // what lies before a wall on a narrow step leaves the step to be seen, and its rim free
+        const room = this.rimField.at(
+          Math.round(p.lo / this.relief.style.step),
+          p.x + 0.2 + down / 32,
+          p.y + 0.2 + down / 32,
+        );
+        if (room < 0.28) return;
+        const size = most * (room < 0.75 ? 0.6 : 1);
         const depth = p.x + p.y + 0.2 + down / 16;
         blocks.push({
           ...{ depth, id, X, Y: (p.x + p.y) * 16 - p.lo + down, lo: p.lo, sunk },
@@ -1251,12 +1264,12 @@ export class MesaWalls {
       end = points[points.length - 1];
     // a deep cleft bites on into the top: a hand's breadth, or a long way
     const far = roll(90);
-    if (deep > 0.4 && far > 0.4 && end.wall > 0.5 && end.nx + end.ny > 0.3) {
+    if (deep > 0.5 && far > 0.55 && end.wall > 0.5 && end.nx + end.ny > 0.3) {
       this.cracks.push({
         ...{ X: (end.x - end.y) * 32, Y: (end.x + end.y) * 16 - end.top, hi: end.hi },
         ...{ depth: end.x + end.y, nx: -end.nx, ny: -end.ny },
-        long: (far < 0.78 ? 0.26 : 0.5) * (0.8 + 0.5 * roll(91)),
-        ...{ wide: 1.4 + 2.6 * deep * roll(93), seed: Math.round(roll(92) * 65536) },
+        long: (far < 0.85 ? 0.16 : 0.34) * (0.8 + 0.5 * roll(91)),
+        ...{ wide: 0.7 + 1.1 * deep * roll(93), seed: Math.round(roll(92) * 65536) },
       });
     }
     // a short stretch lies bare here and there
@@ -1319,7 +1332,11 @@ export class MesaWalls {
       }
     }
   }
-  private block({ depth, id, X, Y, wide, tall, lo, sunk }: Block, pic: Picture, crest = false) {
+  private block(
+    { depth, id, X, Y, wide, tall, lo, sunk, flip }: Block,
+    pic: Picture,
+    crest = false,
+  ) {
     const { data, width: sheetWide, resolution, frames } = this.sheet!,
       f = frames[id];
     if (!f) return;
@@ -1334,8 +1351,10 @@ export class MesaWalls {
         down0 = v0 / f.h - 1 + sunk;
       if (v1 <= v0 || down0 > 0.06) continue;
       for (let i = Math.max(0, Math.floor(x0)); i < Math.min(pic.width, x0 + f.w / across); i++) {
-        const u0 = Math.max(0, (i - x0) * across),
-          u1 = Math.min(f.w, (i + 1 - x0) * across);
+        const a0 = Math.max(0, (i - x0) * across),
+          a1 = Math.min(f.w, (i + 1 - x0) * across),
+          u0 = flip ? f.w - a1 : a0,
+          u1 = flip ? f.w - a0 : a1;
         if (u1 <= u0) continue;
         // it goes into the sand along an uneven line, higher at its sides
         const aside = (2 * u0) / f.w - 1,
@@ -1367,6 +1386,13 @@ export class MesaWalls {
           }
         }
         if (!a) continue;
+        if (flip) {
+          // the sun stays at the left
+          const k = 1.06 - 0.24 * unit((a0 / f.w - 0.35) / 0.5);
+          r *= k;
+          g *= k;
+          b *= k;
+        }
         if (this.snow > 0) {
           // on the faces of a stone that look up, which the light picks out
           const lies =
@@ -1440,17 +1466,22 @@ export class MesaWalls {
         const bare = unit(bareTo(wx, wy) / 0.12),
           tone = [238 + 8 * bare, 168 + 18 * bare, 115 + 20 * bare];
         toned(tone, a.hi / this.relief.style.step, 1);
-        // it lies in the shade its top lies in
-        const dim = this.rimField.behind(Math.round(a.hi / this.relief.style.step), a.x, a.y);
-        for (let n = 0; n < 3; n++) tone[n] *= dim;
         this.stroke(
           ...([from, to, 1.9, [tone[0], tone[1], tone[2]]] as const),
           ...([
-            strong * Math.min(1, away * 1.5) * unit((strong - 0.2) / 0.3) * dim,
+            strong * Math.min(1, away * 1.5) * unit((strong - 0.2) / 0.3),
             0.15,
             at,
             pic,
           ] as const),
+        );
+      }
+      if (away > 0.02) {
+        // and its dark side shows as a line past it, pressed here and lifted there
+        const press = unit((surfaceNoise(wx * 2.2, wy * 2.2, 5661) - 0.3) / 0.3);
+        this.stroke(
+          ...([from, to, 0.7 + 0.7 * press, INK] as const),
+          ...([strong * away * (0.25 + 0.45 * press), -0.95, at, pic] as const),
         );
       }
       if (away < 0.98)
@@ -1531,7 +1562,7 @@ export class MesaWalls {
         to: [number, number] = [x + (a - b) * 32 * run, y + (a + b) * 16 * run],
         // it closes quickly at first, then runs out as a hair
         gape = wide * (1 - n / parts) ** 1.6 + 0.35;
-      this.stroke([x, y], to, gape, INK, 0.8 * (1 - 0.75 * (n / parts) ** 2), 0, at, pic);
+      this.stroke([x, y], to, gape, CLEFT, 0.7 * (1 - 0.8 * (n / parts) ** 1.5), 0, at, pic);
       // its right side meets the light
       this.stroke([x, y], to, 0.8, EDGE_LIT, 0.5 * (1 - n / parts), gape / 2 + 0.4, at, pic);
       x = to[0];
@@ -1556,6 +1587,41 @@ export class MesaWalls {
         tone = STRAW[Math.floor(hash2(seed, n, 5587) * STRAW.length)];
       this.stroke([x, Y], mid, 0.85, tone, 0.97, 0, at, pic);
       this.stroke(mid, [x + lean * high * 0.62, Y - high], 0.55, tone, 0.96, 0, at, pic);
+    }
+  }
+  /**
+   * The rock of a wall that falls away from the eye, as far as it stands over the edge of its top: groups of
+   * heads, a broad one with lesser ones against it, each sunk in the next, and notched bare edge between.
+   */
+  private heads({ points, long, id }: Buttress, out: Block[]) {
+    let at = 0;
+    for (let n = 0; n * 0.2 < long; n++) {
+      const roll = (q: number) => hash2(id * 7 + q, n, 5641),
+        s = (n + 0.7 * roll(0)) * 0.2;
+      while (at < points.length - 2 && points[at + 1].s < s) at++;
+      const p = points[at];
+      if (p.strong < 0.5) continue;
+      const away = unit((0.34 - (p.nx + p.ny) * 0.707) / 0.4),
+        wx = p.x + this.map.originX,
+        wy = p.y + this.map.originY,
+        group = unit((surfaceNoise(wx * 0.8 + 7, wy * 0.8, 5643) - 0.34) / 0.2);
+      if (roll(3) > away * (0.1 + 0.8 * group)) continue;
+      const tall = Math.min(1, (p.hi - p.lo) / 28),
+        broad = roll(1) ** 2.4,
+        // flat slabs, lumps, and a head that stands up now and then
+        wide = (0.38 + 1.15 * broad) * (0.55 + 0.45 * tall),
+        high = wide * (0.5 + 0.42 * roll(2)) * (roll(4) < 0.14 ? 1.5 : 1),
+        sunk = 0.14 + 0.34 * roll(5),
+        // a little past the edge, or a little on the top
+        inn = -0.05 + 0.13 * roll(6),
+        x = p.x - p.nx * inn,
+        y = p.y - p.ny * inn;
+      if (!this.free(Math.round(y) * this.map.w + Math.round(x))) continue;
+      out.push({
+        ...{ depth: x + y, X: (x - y) * 32, Y: (x + y) * 16 - p.top + 1.5, lo: p.hi, sunk },
+        id: wide > 0.6 ? BOULDERS[Math.floor(roll(7) * 4)] : BOULDERS[1 + Math.floor(roll(7) * 3)],
+        ...{ wide: wide * (wide > 0.6 ? 0.85 : 1), tall: high, flip: roll(8) < 0.5 },
+      });
     }
   }
   /**

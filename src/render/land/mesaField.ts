@@ -103,30 +103,6 @@ export class RimField {
       }
     }
   }
-  /**
-   * The light left to ground of level `own` at map point (x, y) by the walls over it that fall away from
-   * the eye: their shade lies wide and soft behind them.
-   */
-  behind(own: number, x: number, y: number) {
-    let light = 1;
-    for (let n = own + 1; n <= this.most; n++) {
-      const d = -this.at(n, x, y);
-      if (d <= -0.2 || d > FAR) continue;
-      // the wall hides the first of the ground behind it, the more the higher it is: there it is darkest,
-      // and it fades from where the ground comes into sight
-      const hidden = Math.min(0.9, 0.27 * (n - own)),
-        left = 1 - Math.max(0, d - hidden) / 1.15;
-      if (left <= 0) continue;
-      const away = unit((0.3 - this.face) / 0.65) * this.strong;
-      light *= 1 - 0.44 * away * left * left * (1.6 - 0.6 * left);
-    }
-    if (light > 0.98 || own <= 0) return light;
-    // the rim of a narrow step stands out into the light again, or it would be darker than the floor below
-    const d = this.at(own, x, y);
-    if (d > 0.7) return light;
-    const rim = (1 - unit((d - 0.08) / 0.55)) * unit((0.3 - this.face) / 0.5) * this.strong;
-    return light + (1 - light) * 0.8 * rim;
-  }
   /** How far the nearest wall over ground of level `own` looks at the eye, 0 to 1; 1 where none is near. */
   before(own: number, x: number, y: number) {
     let least = FAR,

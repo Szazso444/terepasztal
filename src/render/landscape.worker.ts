@@ -489,13 +489,14 @@ const work = async (data: MessageEvent['data']) => {
             (1 - 0.6 * unit((blade - 0.35) / 0.5));
           // the red country is sand and has its own: a little in the shade of its walls and on its rims
           if (relief.mesa?.[tileIndex]) {
+            const shade = raised && cliffs.steps ? cliffs.cast(tx, ty, z) : 0;
             fallen = Math.max(
               fallen,
-              (scant = mesaSnow(map, relief, tx, ty, z, land.form())) * (1 - 0.7 * road),
+              (scant = mesaSnow(map, relief, tx, ty, z, land.form(), shade)) * (1 - 0.7 * road),
             );
             // it has a thickness: its far side throws a shade, its near one meets the light
             if (scant > 0 && scant < 0.85)
-              brink = mesaSnow(map, relief, tx - 0.045, ty + 0.01, z, land.form()) - scant;
+              brink = mesaSnow(map, relief, tx - 0.045, ty + 0.01, z, land.form(), shade) - scant;
           }
           const dry = 0.5 * (1 - Math.max(waterWeight, sand, ice)),
             luma = lumaOf(color);

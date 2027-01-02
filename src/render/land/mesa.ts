@@ -37,7 +37,7 @@ export const mesa: LandBook = () => ({
     },
     {
       surface: Material.Desert,
-      tone: [170, 92, 60],
+      tone: [181, 102, 67],
       grain: 0.5,
       rim: -0.6,
       lies: (s) => -s.form * 1.8 + s.small * 0.45 + s.stone * 1.2 - 0.62,

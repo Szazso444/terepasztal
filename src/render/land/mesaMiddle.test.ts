@@ -31,10 +31,19 @@ describe('the middle of a tile of the red country', () => {
       for (let y = 2; y < map.h - 2; y++)
         for (let x = 2; x < map.w - 2; x++) {
           const k = y * map.w + x;
-          if (!relief.mesa?.[k] || !relief.tiles![k]) continue;
+          if (!relief.mesa?.[k]) continue;
+          // the floor beside a wall as well: no buttress reaches over the middle of it
+          const high = Math.max(
+            ...[1, map.w, map.w + 1, map.w - 1].flatMap((d) => [
+              relief.tiles![k + d],
+              relief.tiles![k - d],
+            ]),
+          );
+          if (!relief.tiles![k] && !high) continue;
           all++;
           const level = relief.tiles![k] * relief.style.step;
-          if (Math.abs(reliefHeight(map, relief, x, y) - level) > 1) gone.push(`${x},${y}`);
+          if (Math.abs(reliefHeight(map, relief, x, y) - level) > (relief.tiles![k] ? 1 : 6))
+            gone.push(`${x},${y}`);
         }
       expect(all).toBeGreaterThan(20);
       expect(gone, `${gone.length} of ${all}`).toEqual([]);
