@@ -5,8 +5,10 @@
  * chunk kept from that level looks the same as one kept whole.
  *
  * Every chunk keeps level 1 and coarser where the whole map's fits the budget, so up to zoom 0.5
- * nothing has to come back; on a bigger map the chunks farthest from the view keep level 2. Level 0
- * is brought back for the chunks in and round a closer view.
+ * nothing has to come back. On a bigger map the chunks with ground levels in them keep level 1
+ * before the flat ones, the steeper first, as far as the budget and `RELIEF` reach; the others
+ * farthest from the view keep level 2. Level 0 is brought back for the chunks in and round a
+ * closer view.
  */
 
 /**
@@ -20,6 +22,11 @@ export const BUDGET = 320 * 1024 * 1024;
  * card holds does not rise.
  */
 export const AHEAD = 128 * 1024 * 1024;
+/**
+ * What the pictures with relief may take on top of `limitFor`, on a map where level 1 of every
+ * picture does not fit, so that they keep level 1. No more of it is taken than they need.
+ */
+export const RELIEF = 128 * 1024 * 1024;
 /**
  * The screen pixels a world pixel up to which that may be held: the field step after 0.5 is still
  * one step from the far side, and stepping back and forth keeps what was brought.
@@ -56,6 +63,29 @@ export interface Picture {
   top: number;
   width: number;
   height: number;
+  /** The difference between the highest and the lowest ground level in it (`levelSpan`); 0 flat. */
+  relief?: number;
+}
+
+/**
+ * The difference between the highest and the lowest of `levels` (a map `mapW` tiles wide and `mapH`
+ * high) over the tiles of a chunk and the next row and column, whose step down to it it draws.
+ */
+export function levelSpan(
+  levels: Uint8Array,
+  mapW: number,
+  mapH: number,
+  { x, y, w, h }: Rect,
+): number {
+  let low = 255,
+    high = 0;
+  for (let j = y; j <= Math.min(mapH - 1, y + h); j++)
+    for (let i = x; i <= Math.min(mapW - 1, x + w); i++) {
+      const level = levels[j * mapW + i];
+      if (level < low) low = level;
+      if (level > high) high = level;
+    }
+  return Math.max(0, high - low);
 }
 
 /** What the camera asks of the ground this frame. */
@@ -131,6 +161,8 @@ export interface Wish {
  * one level short and then at the level read; what the next step out would show, and more round the
  * view; level 1 for every picture; and, in a view that reads level 0, level 0 as far round it as
  * there is room. Where level 1 of the whole map fits in half the budget, every picture keeps it.
+ * Where it does not, the pictures with relief have level 1 before the flat ones, the steeper
+ * first, and may take `RELIEF` more than `limitFor` for it.
  */
 export function planLevels(pictures: readonly Picture[], gaze: Gaze, budget = BUDGET): Wish[] {
   const { view, scale, panX, panY, target } = gaze;
@@ -139,8 +171,19 @@ export function planLevels(pictures: readonly Picture[], gaze: Gaze, budget = BU
   // half the budget is what a view at level 0 leaves for the rest of the map
   const floor = whole <= budget / 2 ? 1 : COARSEST,
     wishes: Wish[] = pictures.map(() => ({ level: floor, rank: Infinity, now: floor }));
+  // the pictures are nearly all of one size, and the passes ask for the same few over and over
+  let width = 0,
+    height = 0,
+    sizes: number[] = [];
+  const size = (p: Picture, level: number) => {
+    if (p.width !== width || p.height !== height) {
+      ({ width, height } = p);
+      sizes = [];
+    }
+    return (sizes[level] ??= levelBytes(width, height, level));
+  };
   let spent = 0;
-  for (const p of pictures) spent += levelBytes(p.width, p.height, floor);
+  for (const p of pictures) spent += size(p, floor);
   const lead = {
     x: Math.max(-view.w, Math.min(view.w, panX * LEAD_S)),
     y: Math.max(-view.h, Math.min(view.h, panY * LEAD_S)),
@@ -170,13 +213,13 @@ export function planLevels(pictures: readonly Picture[], gaze: Gaze, budget = BU
       }))
       .sort((a, b) => a.d - b.d);
   let rank = 0;
-  const hand = (area: Rect | null, levelOf: (p: Picture) => number, cap = budget) => {
-    for (const { p, i } of order) {
+  const hand = (area: Rect | null, levelOf: (p: Picture) => number, cap = budget, from = order) => {
+    for (const { p, i } of from) {
       if (area && !overlaps(p, area)) continue;
       const level = levelOf(p),
         have = wishes[i].level;
       if (level >= have) continue;
-      const more = levelBytes(p.width, p.height, level) - levelBytes(p.width, p.height, have);
+      const more = size(p, level) - size(p, have);
       if (spent + more > cap) continue;
       spent += more;
       wishes[i] = { level, rank: Math.min(wishes[i].rank, rank++), now: wishes[i].now };
@@ -202,6 +245,14 @@ export function planLevels(pictures: readonly Picture[], gaze: Gaze, budget = BU
   if (!target && !panX && !panY && pictures.length && next(pictures[0]) < read(pictures[0])) {
     if (next(pictures[0]) === 0) most = limitFor(gaze, budget);
     hand(view, next, most);
+  }
+  // where level 1 of the whole map does not fit, the ground with levels in it has it before the
+  // flat, the steeper first: two levels short, a cliff cannot be told from the ground under it
+  if (floor === COARSEST) {
+    const steep: (typeof order)[] = [];
+    for (const one of order) if (one.p.relief) (steep[one.p.relief] ??= []).push(one);
+    const cap = limitFor(gaze, budget) + RELIEF;
+    for (let d = steep.length - 1; d > 0; d--) if (steep[d]) hand(null, () => 1, cap, steep[d]);
   }
   hand(null, () => 1, most);
   // level 0 round a view that reads it, so that a pan finds it there

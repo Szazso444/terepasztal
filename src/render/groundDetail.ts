@@ -169,7 +169,7 @@ export class GroundDetail {
    * A painted base picture at (left, top), whole on the card or about to be. It is cut at once to
    * what the view and the budget allow.
    */
-  track(id: string, texture: Texture, left: number, top: number, copy: Blob | null) {
+  track(id: string, texture: Texture, left: number, top: number, copy: Blob | null, relief = 0) {
     if (this.off) return;
     this.sweep();
     const { pixelWidth: width, pixelHeight: height } = texture.source;
@@ -180,6 +180,7 @@ export class GroundDetail {
       top,
       width,
       height,
+      relief,
       level: 0,
       copy,
       wish: { level: 0, rank: Infinity, now: 0 },
