@@ -201,7 +201,7 @@ export function atlasFrames(generate, root = '.') {
 
 /** `structures/` frames that are not buildings: bridges, track overlays, signals, markers. */
 const NOT_BUILDINGS =
-  /^(bridge_|span_|landspan_|narrowspan_|landpad_|depot_maglev_|tube_terminal_|supply_|semaphore_|signal|power_line(_tall|_corner)?(_(x|y|xy|yx))?$|pylon(_(far_)?[xy]|_tap_\d)?$|mast(_\d+|_post|_end_\d+)?$|takeoff(_(x|y|xy|yx))?$|stay_anchor$|shed_anchor_[xy]$|service_bracket$|lv_insulators$|plant_bracket_(small_)?[xy]$|windmill_sails$|warn$|alert$|note$)/;
+  /^(bridge_|span_|landspan_|narrowspan_|landpad_|depot_maglev_|tube_terminal_|supply_|semaphore_|signal|power_line(_tall|_corner)?(_(x|y|xy|yx))?$|pylon(_(far_)?[xy]|_tap_\d)?$|mast(_\d+|_post|_end_\d+)?$|takeoff(_(x|y|xy|yx))?$|stay_anchor$|shed_anchor_[xy]$|service_bracket$|lv_insulators$|plant_bracket_(small_)?[xy]$|windmill_sails$|space_elevator_|warn$|alert$|note$)/;
 
 /**
  * Every place def that has a picture, with the name its frames carry: a station by `art`, a works
@@ -212,7 +212,8 @@ export function placeDefs(root = '.') {
   const data = (file) => JSON.parse(readFileSync(join(root, 'src/data', file), 'utf8'));
   const out = [];
   const stations = data('stations.json').defs;
-  for (const d of [...stations, ...data('stations_full.json')])
+  // the Space Elevator is drawn in code, a frame a stage, and is no painted building
+  for (const d of [...stations.filter((s) => !s.elevator), ...data('stations_full.json')])
     out.push({ family: d.art, id: d.id, kind: d.depot ? 'depot' : 'station', def: d });
   for (const file of ['buildings.json', 'buildings_full.json'])
     for (const d of data(file))

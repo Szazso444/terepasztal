@@ -143,7 +143,8 @@ export function loadInventory(root = '.') {
   // family already has. The Maglev Depot got its own art name, and its pictures, after this queue
   // was settled, and the harbour, the Uranium Mine and the Tube Terminal came later still, drawn from their own models
   const seen = new Set(['depot_maglev', 'tube_terminal', 'harbour', 'uranium_mine']);
-  for (const d of data('stations.json').defs) {
+  // the Space Elevator is drawn in code, a frame a stage: no painted building (yet)
+  for (const d of data('stations.json').defs.filter((s) => !s.elevator)) {
     if (seen.has(d.art)) continue;
     seen.add(d.art);
     add({

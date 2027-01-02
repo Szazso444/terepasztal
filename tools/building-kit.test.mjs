@@ -42,7 +42,13 @@ describe('building inventory', () => {
     // one per decor that is not on the track, power or the Fuel Pump
     const data = (file) => JSON.parse(readFileSync(join('src/data', file), 'utf8'));
     const expected = [];
-    const arts = new Set(['depot_maglev', 'tube_terminal', 'harbour', 'uranium_mine']);
+    const arts = new Set([
+      'depot_maglev',
+      'tube_terminal',
+      'harbour',
+      'uranium_mine',
+      'space_elevator',
+    ]);
     for (const d of data('stations.json').defs)
       if (!arts.has(d.art)) {
         arts.add(d.art);

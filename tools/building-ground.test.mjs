@@ -628,7 +628,9 @@ describe(`the ground data of the ${GROUP} frames`, () => {
     // read from src/data and public/assets directly, and the family by the renderer's own rule
     const read = (name) => JSON.parse(readFileSync(`src/data/${name}`, 'utf8'));
     const placed = new Set([
-      ...[...read('stations.json').defs, ...read('stations_full.json')].map((d) => d.art),
+      ...[...read('stations.json').defs, ...read('stations_full.json')]
+        .filter((d) => !d.elevator)
+        .map((d) => d.art),
       ...['buildings.json', 'buildings_full.json'].flatMap((f) =>
         read(f)
           .filter((d) => !d.bridge)
