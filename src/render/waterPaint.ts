@@ -94,6 +94,8 @@ export interface Channels {
   course: Course;
   /** how many tiles of ice lie between each ice tile and its melt; 0 at the end, and off the ice */
   toMelt: Uint8Array;
+  /** And how many that is from the very top of its glacier. */
+  toTop: Uint8Array;
   any: boolean;
 }
 export type { Lay };
@@ -222,12 +224,15 @@ export function channelsOf(map: LandscapeMap, step: number, relief?: ArrayLike<n
         add(fronts, n, front);
       }
     }
-  const toMelt = new Uint8Array(w * h);
+  const toMelt = new Uint8Array(w * h),
+    toTop = new Uint8Array(w * h);
   for (const [i, list] of fronts) {
     if (terrain[i] !== Terrain.Ice || !list.some((f) => f.end)) continue;
     // up the glacier from its end
+    const way: number[] = [];
     for (let at = i, was = -1, n = 0; at >= 0 && n < 30; n++) {
       toMelt[at] = n;
+      way.push(at);
       let up = -1;
       for (let d = 0; d < 4; d++) {
         const k = at + DX[d] + DY[d] * w;
@@ -236,9 +241,10 @@ export function channelsOf(map: LandscapeMap, step: number, relief?: ArrayLike<n
       was = at;
       at = up;
     }
+    way.forEach((at, n) => (toTop[at] = way.length - 1 - n));
   }
   const course = courseOf(map),
-    made = { legs, still, rim, iced, fill, falls, fronts, course, toMelt, any };
+    made = { legs, still, rim, iced, fill, falls, fronts, course, toMelt, toTop, any };
   cache.set(map.terrain, made);
   return made;
 }
@@ -512,7 +518,7 @@ function iceLine(c: Channels, map: LandscapeMap, i: number, x: number, y: number
   return Math.max(off - iceHalf(Math.max(-0.5, n)) - wander + bay, past);
 }
 /** How wide the snowfield lies to each side, `up` tiles up from the end of its glacier. */
-const snowHalf = (up: number) => -0.3 + 0.78 * smooth((up - 0.55) / 0.75) + 0.24 * smooth(up - 1);
+const snowHalf = (up: number) => -0.3 + 0.78 * smooth((up - 0.35) / 0.8) + 0.24 * smooth(up - 1);
 /**
  * How far (x, y) is off the snowfield at the head of a glacier, tiles: negative on it. It is broader
  * than the ice, lies over the ground either side and behind, and comes to an end half way down.
@@ -525,7 +531,9 @@ function snowLine(c: Channels, map: LandscapeMap, i: number, x: number, y: numbe
     for (let kx = Math.max(0, tx - 1); kx <= Math.min(map.w - 1, tx + 1); kx++) {
       const k = ky * map.w + kx;
       if (map.terrain[k] !== Terrain.Ice) continue;
-      const own = c.toMelt[k];
+      const own = c.toMelt[k],
+        // a short glacier has its head at its top too
+        more = Math.max(0, 2 - own - c.toTop[k]);
       let fed = false,
         bx = 0,
         by = 0;
@@ -541,14 +549,14 @@ function snowLine(c: Channels, map: LandscapeMap, i: number, x: number, y: numbe
         if (own === 0) continue;
         // from its middle half way to the next, narrowing
         const t = Math.max(0, Math.min(1, (x - kx) * bx + (y - ky) * by));
-        d = Math.min(d, Math.hypot(x - kx - t * bx, y - ky - t * by) - snowHalf(own - t));
+        d = Math.min(d, Math.hypot(x - kx - t * bx, y - ky - t * by) - snowHalf(own + more - t));
       }
       // at its very top it is round, and a glacier of one tile has its snow at the back
       if (!fed)
         d = Math.min(
           d,
           own > 0
-            ? Math.hypot(x - kx, y - ky) - snowHalf(own)
+            ? Math.hypot(x - kx, y - ky) - snowHalf(own + more)
             : Math.hypot(x - kx + 0.3 * bx, y - ky + 0.3 * by) - 0.46,
         );
     }
