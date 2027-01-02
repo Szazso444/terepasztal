@@ -128,7 +128,7 @@ function endOf(x: number, y: number, edge: Edge, near: readonly Edge[]): End {
  * after it weigh together, the sums of `End`'s seen, away, x, y, own, stone, v and u. */
 const KEPT = 10;
 /** World px between two lattice points: what is kept runs straight from one to the next. */
-const APART = 2;
+const APART = 3;
 const at = new Float64Array(KEPT);
 
 /**
