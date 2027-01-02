@@ -1,15 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { forAll, SEEDS, shrinkArray } from '../testing/property';
 import type { Rng } from '../engine/rng';
+import { tileLevels } from '../world/elevation';
+import { generateMap } from '../world/mapgen';
 import {
   AHEAD,
   BUDGET,
   limitFor,
   COARSEST,
   levelBytes,
+  levelSpan,
   neededLevel,
   overlaps,
   planLevels,
+  RELIEF,
+  SPARE,
+  STEEP,
   type Gaze,
   type Picture,
 } from './groundLevels';
@@ -248,5 +254,115 @@ describe('planLevels', () => {
     const ahead = (wishes: { level: number }[]) =>
       all.filter((p, i) => p.left > 1600 && wishes[i].level === 0).length;
     expect(ahead(east)).toBeGreaterThan(ahead(still));
+  });
+});
+
+describe('levelSpan', () => {
+  const levels = new Uint8Array(20 * 20).fill(2),
+    chunk = { x: 8, y: 0, w: 8, h: 8 };
+  const withLevel = (x: number, y: number, level: number) => {
+    const copy = levels.slice();
+    copy[y * 20 + x] = level;
+    return levelSpan(copy, 20, 20, chunk);
+  };
+  it('is the difference over the chunk’s tiles and the next row and column', () => {
+    expect(levelSpan(levels, 20, 20, chunk)).toBe(0);
+    expect(withLevel(8, 0, 5)).toBe(3);
+    expect(withLevel(16, 8, 0)).toBe(2);
+    expect(withLevel(7, 0, 5)).toBe(0);
+    expect(withLevel(8, 9, 5)).toBe(0);
+    expect(withLevel(17, 0, 5)).toBe(0);
+  });
+  it('stops at the map’s edge', () => {
+    expect(levelSpan(levels, 20, 20, { x: 16, y: 16, w: 4, h: 4 })).toBe(0);
+  });
+});
+
+describe('planLevels and the relief', () => {
+  /** The pictures of a generated map, each with the level difference in its tiles. */
+  const generated = (size: number, seed = 4242) => {
+    const levels = tileLevels(generateMap(seed, { w: size, h: size }));
+    return pictures(size).map((p, i) => {
+      const chunk = { x: (i % (size / 8)) * 8, y: Math.floor(i / (size / 8)) * 8, w: 8, h: 8 };
+      return { ...p, relief: levelSpan(levels, size, size, chunk) };
+    });
+  };
+  let big: ReturnType<typeof generated>, small: ReturnType<typeof generated>;
+  const maps = () => {
+    big ??= generated(352);
+    small ??= generated(160);
+    return { big, small, flat: big.map((p) => ({ ...p, relief: 0 })) };
+  };
+
+  it('plans a map of 160 as if it had no relief', () => {
+    const { small } = maps(),
+      flat = small.map((p) => ({ ...p, relief: 0 }));
+    expect(small.some((p) => p.relief > 0)).toBe(true);
+    onPaths((gaze) => expect(planLevels(small, gaze)).toEqual(planLevels(flat, gaze)));
+  });
+
+  it('takes nothing from the view, its edge or the next zoom step out', () => {
+    const { big, flat } = maps();
+    onPaths((gaze) => {
+      const wishes = planLevels(big, gaze),
+        without = planLevels(flat, gaze),
+        out = viewAt(
+          gaze.view.x + gaze.view.w / 2,
+          gaze.view.y + gaze.view.h / 2,
+          gaze.scale / 1.5,
+        );
+      big.forEach((p, i) => {
+        expect(wishes[i].now).toBe(without[i].now);
+        // what the view and the next step out read is held where it was held without relief
+        for (const [area, scale] of [
+          [gaze.view, gaze.scale],
+          [out, gaze.scale / 1.5],
+        ] as const)
+          if (overlaps(p, area))
+            expect(wishes[i].level).toBeLessThanOrEqual(
+              Math.max(without[i].level, neededLevel(scale, p)),
+            );
+      });
+    });
+  });
+
+  it('takes no plan past budget + RELIEF that was not past it without relief', () => {
+    const { big, flat } = maps();
+    expect(RELIEF).toBeLessThanOrEqual(SPARE);
+    onPaths((gaze) => {
+      expect(bytes(big, planLevels(big, gaze))).toBeLessThanOrEqual(
+        Math.max(BUDGET + RELIEF, bytes(flat, planLevels(flat, gaze))),
+      );
+    });
+  });
+
+  it('holds level 1 of every steep picture from zoom 0.75 in, wherever the view', () => {
+    // a 1920 x 1080 view at rest; the seeds where the steep pictures take the most
+    const others = [7, 99, 11, 42, 123, 2024].map((seed) => generated(352, seed)),
+      spots = [[0, 176 * 32]];
+    for (let tx = 44; tx < 352; tx += 44)
+      for (let ty = 44; ty < 352; ty += 44) spots.push([(tx - ty) * 32, (tx + ty) * 16]);
+    for (const map of [maps().big, ...others]) {
+      expect(map.some((p) => p.relief >= STEEP)).toBe(true);
+      for (const zoom of [0.75, 1, 1.5, 2])
+        for (const [x, y] of spots) {
+          const wishes = planLevels(map, gazeAt(x, y, zoom)),
+            short = map.filter((p, i) => p.relief >= STEEP && wishes[i].level > 1);
+          expect(short.length, `zoom ${zoom} at ${x},${y}`).toBe(0);
+        }
+    }
+  }, 60_000);
+
+  it('gives a flat picture level 1 past the view only when the steeper relief has it', () => {
+    const { big } = maps(),
+      // a camera that only just moves, so that nothing is brought ahead of time
+      gaze = gazeAt(0, 5600, 1, 1, 0),
+      wishes = planLevels(big, gaze),
+      far = viewAt(0, 5600, 1 / 3);
+    const short = big.filter((p, i) => wishes[i].level > 1 && p.relief > 0).map((p) => p.relief),
+      held = big.filter((p, i) => wishes[i].level <= 1 && !overlaps(p, far)).map((p) => p.relief);
+    expect(held.length).toBeGreaterThan(0);
+    expect(Math.min(...held)).toBeGreaterThan(0);
+    expect(Math.max(0, ...short)).toBeLessThanOrEqual(Math.min(...held));
   });
 });

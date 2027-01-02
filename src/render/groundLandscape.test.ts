@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RendererType, type TextureSource } from 'pixi.js';
 import { emptyMap } from '../world/mapgen';
+import { Terrain } from '../world/tiles';
 import { Landscape, type LandscapeGpu, type PainterPool } from './landscape';
 
 afterEach(() => vi.restoreAllMocks());
@@ -48,7 +49,8 @@ function setup() {
     spawn: () => worker as unknown as Worker,
     sheet: () => 'test://sheet',
   };
-  const landscape = new Landscape(emptyMap(1, 16, 16), new Set(), new Map(), painters);
+  const map = emptyMap(1, 16, 16);
+  const landscape = new Landscape(map, new Set(), new Map(), painters);
   const levels = new Map<TextureSource, number>();
   const gpu: LandscapeGpu = {
     type: RendererType.WEBGL,
@@ -68,13 +70,32 @@ function setup() {
     now.ms += ms;
     landscape.flush();
   };
-  return { landscape, worker, frame, gpu };
+  return { landscape, worker, frame, gpu, map };
 }
 
 const HERE = { x: -200, y: -50, w: 400, h: 300 };
 const AWAY = { x: 90_000, y: 90_000, w: 400, h: 300 };
 
 describe('the landscape and its ground detail', () => {
+  it('tracks a chunk with the levels in it, anew after an edit of the ground', () => {
+    const { landscape, worker, frame, map } = setup(),
+      track = vi.spyOn(landscape.detail, 'track');
+    const reliefs = () => track.mock.calls.map((call) => call[5]);
+    const paintAll = () => {
+      for (let n = 0; n < 8; n++) {
+        frame();
+        worker.paint();
+      }
+    };
+    paintAll();
+    expect(reliefs()).toEqual([0, 0, 0, 0]);
+    map.terrain[3 * 16 + 3] = Terrain.Hill;
+    landscape.invalidate(3, 3, 'ground');
+    track.mock.calls.length = 0;
+    paintAll();
+    expect(Math.max(...(reliefs() as number[]))).toBeGreaterThan(0);
+  });
+
   it('cuts what is far off and has a picture without a copy painted again when it is near', async () => {
     const { landscape, worker, frame } = setup();
     landscape.focus(HERE, 1);

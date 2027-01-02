@@ -5,8 +5,11 @@
  * chunk kept from that level looks the same as one kept whole.
  *
  * Every chunk keeps level 1 and coarser where the whole map's fits the budget, so up to zoom 0.5
- * nothing has to come back; on a bigger map the chunks farthest from the view keep level 2. Level 0
- * is brought back for the chunks in and round a closer view.
+ * nothing has to come back. On a bigger map the chunks with ground levels in them keep level 1
+ * before the flat ones, the steeper first: steep ones (`STEEP`) as far as `RELIEF` over the budget
+ * reaches, before anything is brought ahead of time, and the rest within the budget. The others
+ * farthest from the view keep level 2. Level 0 is brought back for the chunks in and round a
+ * closer view.
  */
 
 /**
@@ -16,10 +19,23 @@
 export const BUDGET = 320 * 1024 * 1024;
 /**
  * What may be held on top of the budget while the camera is zoomed out, for the level a zoom-in
- * will read. Close-view copies, which only closer zooms make, are not there then, so the most the
- * card holds does not rise.
+ * will read. Close-view copies are made only at closer zooms, but are kept on zooming out until
+ * their chunk is painted again, so after a close view they are on the card beside this.
  */
 export const AHEAD = 128 * 1024 * 1024;
+/** The level difference from which a picture's relief is steep: its level 1 has room of its own. */
+export const STEEP = 3;
+/**
+ * How far over the budget a plan may go on a big map (`isBig`): the steep pictures to keep level 1,
+ * then the view of a resting camera a level finer than read. No more of it is taken than they need.
+ * With less, some generated maps have steep pictures at level 2.
+ */
+export const RELIEF = 196 * 1024 * 1024;
+/**
+ * How far over the budget the pictures of a big map with relief may be held at every zoom: past what a plan takes,
+ * the room keeps pictures that are no longer planned, so that going back costs nothing.
+ */
+export const SPARE = 256 * 1024 * 1024;
 /**
  * The screen pixels a world pixel up to which that may be held: the field step after 0.5 is still
  * one step from the far side, and stepping back and forth keeps what was brought.
@@ -56,6 +72,29 @@ export interface Picture {
   top: number;
   width: number;
   height: number;
+  /** The difference between the highest and the lowest ground level in it (`levelSpan`); 0 flat. */
+  relief?: number;
+}
+
+/**
+ * The difference between the highest and the lowest of `levels` (a map `mapW` tiles wide and `mapH`
+ * high) over the tiles of a chunk and the next row and column, whose step down to it it draws.
+ */
+export function levelSpan(
+  levels: Uint8Array,
+  mapW: number,
+  mapH: number,
+  { x, y, w, h }: Rect,
+): number {
+  let low = 255,
+    high = 0;
+  for (let j = y; j <= Math.min(mapH - 1, y + h); j++)
+    for (let i = x; i <= Math.min(mapW - 1, x + w); i++) {
+      const level = levels[j * mapW + i];
+      if (level < low) low = level;
+      if (level > high) high = level;
+    }
+  return Math.max(0, high - low);
 }
 
 /** What the camera asks of the ground this frame. */
@@ -103,13 +142,20 @@ const scaled = ({ x, y, w, h }: Rect, by: number): Rect => ({
   h: h * by,
 });
 
+/** Is level 1 of every picture too much to keep: more than the half a view at level 0 leaves? */
+export function isBig(pictures: readonly Picture[], budget = BUDGET): boolean {
+  let whole = 0;
+  for (const p of pictures) whole += levelBytes(p.width, p.height, 1);
+  return whole > budget / 2;
+}
+
 /**
- * What the card may hold for this gaze: the budget, and zoomed out the room for a zoom-in. A screen
- * of more pixels does not raise it: its view and the edge of it take what they take (`planLevels`),
- * and only the room past them is bounded.
+ * What the card may hold for this gaze: the budget, and zoomed out the room for a zoom-in; on a big
+ * map with relief (`hilly`) `budget + SPARE` at every zoom. A screen of more pixels does not raise it: its view and the
+ * edge of it take what they take (`planLevels`), and only the room past them is bounded.
  */
-export function limitFor(gaze: Gaze, budget = BUDGET): number {
-  return budget + (gaze.scale <= AHEAD_UP_TO ? AHEAD : 0);
+export function limitFor(gaze: Gaze, budget = BUDGET, hilly = false): number {
+  return budget + (hilly ? SPARE : gaze.scale <= AHEAD_UP_TO ? AHEAD : 0);
 }
 
 /** A picture's level to be held from, and how soon it is to get there (smaller is sooner). */
@@ -126,21 +172,33 @@ export interface Wish {
 /**
  * The level each picture is to be held from. The view, its edge, and where a zoom under way ends
  * are held as they are read whatever that takes; past them the pictures add up to no more than
- * the budget, save for the view of a resting camera a level finer than read (`limitFor`). Detail is handed out in turn, nearest the middle
- * of where the view is going first: where a zoom under way ends; the view; what is coming onto it,
- * one level short and then at the level read; what the next step out would show, and more round the
- * view; level 1 for every picture; and, in a view that reads level 0, level 0 as far round it as
- * there is room. Where level 1 of the whole map fits in half the budget, every picture keeps it.
+ * the budget, save on a big map (`isBig`) and for the view of a resting camera a level finer than
+ * read (`limitFor`). Detail is handed out in turn, nearest the middle of where the view is going
+ * first: where a zoom under way ends; the view; what is coming onto it, one level short and then at
+ * the level read; what the next step out would show, and more round the view; the view of a resting
+ * camera a level finer; level 1 for every picture; and, in a view that reads level 0, level 0 as
+ * far round it as there is room. Where level 1 of the whole map fits in half the budget, every
+ * picture keeps it. On a big map the steep pictures (`STEEP`) have level 1 before the resting
+ * camera's finer view, the steeper first, and the two of them may take the plan to
+ * `budget + RELIEF`; the other pictures with relief come before the flat ones, within the budget.
  */
 export function planLevels(pictures: readonly Picture[], gaze: Gaze, budget = BUDGET): Wish[] {
   const { view, scale, panX, panY, target } = gaze;
-  let whole = 0;
-  for (const p of pictures) whole += levelBytes(p.width, p.height, 1);
-  // half the budget is what a view at level 0 leaves for the rest of the map
-  const floor = whole <= budget / 2 ? 1 : COARSEST,
+  const floor = isBig(pictures, budget) ? COARSEST : 1,
     wishes: Wish[] = pictures.map(() => ({ level: floor, rank: Infinity, now: floor }));
+  // the pictures are nearly all of one size, and the passes ask for the same few over and over
+  let width = 0,
+    height = 0,
+    sizes: number[] = [];
+  const size = (p: Picture, level: number) => {
+    if (p.width !== width || p.height !== height) {
+      ({ width, height } = p);
+      sizes = [];
+    }
+    return (sizes[level] ??= levelBytes(width, height, level));
+  };
   let spent = 0;
-  for (const p of pictures) spent += levelBytes(p.width, p.height, floor);
+  for (const p of pictures) spent += size(p, floor);
   const lead = {
     x: Math.max(-view.w, Math.min(view.w, panX * LEAD_S)),
     y: Math.max(-view.h, Math.min(view.h, panY * LEAD_S)),
@@ -170,13 +228,13 @@ export function planLevels(pictures: readonly Picture[], gaze: Gaze, budget = BU
       }))
       .sort((a, b) => a.d - b.d);
   let rank = 0;
-  const hand = (area: Rect | null, levelOf: (p: Picture) => number, cap = budget) => {
-    for (const { p, i } of order) {
+  const hand = (area: Rect | null, levelOf: (p: Picture) => number, cap = budget, from = order) => {
+    for (const { p, i } of from) {
       if (area && !overlaps(p, area)) continue;
       const level = levelOf(p),
         have = wishes[i].level;
       if (level >= have) continue;
-      const more = levelBytes(p.width, p.height, level) - levelBytes(p.width, p.height, have);
+      const more = size(p, level) - size(p, have);
       if (spent + more > cap) continue;
       spent += more;
       wishes[i] = { level, rank: Math.min(wishes[i].rank, rank++), now: wishes[i].now };
@@ -195,14 +253,23 @@ export function planLevels(pictures: readonly Picture[], gaze: Gaze, budget = BU
   hand(out, (p) => neededLevel(scale / STEP_OUT, p));
   hand(out, rough);
   hand(out, read);
+  const next = (p: Picture) => neededLevel(scale * NEXT_STEP_IN, p);
+  const resting = !target && !panX && !panY && pictures.length > 0;
+  const ahead = resting && next(pictures[0]) < read(pictures[0]);
+  const most = ahead && next(pictures[0]) === 0 ? limitFor(gaze, budget) : budget;
+  // where level 1 of the whole map does not fit, steep ground has it before anything brought ahead
+  // of time: two levels short, a cliff cannot be told from the ground under it
+  const steps: (typeof order)[] = [];
+  if (floor === COARSEST)
+    for (const one of order) if (one.p.relief) (steps[one.p.relief] ??= []).push(one);
+  for (let d = steps.length - 1; d >= STEEP; d--)
+    if (steps[d]) hand(null, () => 1, budget + RELIEF, steps[d]);
   // a camera at rest, one step from a finer level, has the view brought that level ahead of the
   // zoom-in: any part of it, as the zoom goes toward the pointer
-  const next = (p: Picture) => neededLevel(scale * NEXT_STEP_IN, p);
-  let most = budget;
-  if (!target && !panX && !panY && pictures.length && next(pictures[0]) < read(pictures[0])) {
-    if (next(pictures[0]) === 0) most = limitFor(gaze, budget);
-    hand(view, next, most);
-  }
+  if (ahead) hand(view, next, steps.length && most > budget ? budget + RELIEF : most);
+  // the rest of the ground with levels in it comes before the flat, within the budget
+  for (let d = Math.min(steps.length, STEEP) - 1; d > 0; d--)
+    if (steps[d]) hand(null, () => 1, most, steps[d]);
   hand(null, () => 1, most);
   // level 0 round a view that reads it, so that a pan finds it there
   if (pictures.length && read(pictures[0]) === 0) hand(null, () => 0);

@@ -16,6 +16,7 @@ import { hiddenBy } from './cliffFace';
 import type { Yard } from './buildingYard';
 import { canCopy } from './groundCopy';
 import { GroundDetail, type GroundCard } from './groundDetail';
+import { levelSpan } from './groundLevels';
 import {
   buildRelief,
   updateRelief,
@@ -543,7 +544,16 @@ export class Landscape {
     this.show(c);
     this.setTufts(c.details, data.grass, data.tint, data.left, data.top);
     c.details.position.set(data.left, data.top);
-    this.detail.track(data.id, texture, data.left, data.top, data.copy ?? null);
+    // an edit of the ground paints the chunk again, which takes its relief anew
+    const { tiles } = this.relief;
+    this.detail.track(
+      data.id,
+      texture,
+      data.left,
+      data.top,
+      data.copy ?? null,
+      tiles ? levelSpan(tiles, this.map.w, this.map.h, c) : 0,
+    );
     this.paintCount++;
     this.paintMilliseconds += data.ms;
     if (old !== Texture.EMPTY) old.destroy(true);

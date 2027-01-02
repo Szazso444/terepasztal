@@ -5,7 +5,18 @@ import type { Rng } from '../engine/rng';
 import { canCopy, packPixels, unpackPixels, type Unpacker } from './groundCopy';
 import { Camera } from '../engine/camera';
 import { ending, FRAME_MS, GroundDetail, type GroundCard } from './groundDetail';
-import { AHEAD, BUDGET, levelBytes, neededLevel, overlaps } from './groundLevels';
+import {
+  AHEAD,
+  BUDGET,
+  levelBytes,
+  levelSpan,
+  neededLevel,
+  overlaps,
+  SPARE,
+  STEEP,
+} from './groundLevels';
+import { tileLevels } from '../world/elevation';
+import { generateMap } from '../world/mapgen';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -85,7 +96,7 @@ function slowUnpacker() {
   };
 }
 
-function world(size: number, copies = true) {
+function world(size: number, copies = true, relief: readonly number[] = []) {
   const card = fakeCard(),
     slow = slowUnpacker(),
     detail = new GroundDetail(
@@ -105,7 +116,8 @@ function world(size: number, copies = true) {
     textures[i] = fake;
     card.card.upload(fake.source as unknown as TextureSource);
     const copy = copies ? ({ of: painted } as unknown as Blob) : null;
-    detail.track(`${i}`, fake as unknown as Texture, places[i].left, places[i].top, copy);
+    const { left, top } = places[i];
+    detail.track(`${i}`, fake as unknown as Texture, left, top, copy, relief[i]);
   };
   return { card, slow, detail, places, textures, paint };
 }
@@ -607,4 +619,84 @@ describe('a ground copy', () => {
     expect(copy.size).toBeLessThan(pixels.length);
     expect(new Uint8ClampedArray(await unpackPixels(copy))).toEqual(pixels);
   });
+});
+
+describe('GroundDetail and the relief of a big map', () => {
+  const size = 352,
+    across = size / 8;
+  let relief: number[];
+  const reliefOf = () => {
+    const levels = tileLevels(generateMap(4242, { w: size, h: size }));
+    return (relief ??= Array.from({ length: across * across }, (_, i) =>
+      levelSpan(levels, size, size, {
+        x: (i % across) * 8,
+        y: Math.floor(i / across) * 8,
+        w: 8,
+        h: 8,
+      }),
+    ));
+  };
+
+  // A pan of 600 world pixels and back, four times, from a settled camera at 0.75. The planner
+  // without relief made 240 restores here, and one that filled the limit with relief 972.
+  it('restores little more on a pan than it did without the relief', async () => {
+    const w = world(size, true, reliefOf()),
+      y = 176 * 32;
+    let time = 0;
+    const frame = async (x: number) => {
+      w.detail.step(viewAt(x, y, 0.75), 0.75, (time += 16));
+      expect(w.detail.held).toBeLessThanOrEqual(BUDGET + SPARE);
+      await w.slow.answer();
+    };
+    await frame(0);
+    w.places.forEach((_, i) => w.paint(i));
+    for (let n = 0; n < 150; n++) await frame(0);
+    const before = w.detail.restores;
+    for (let cycle = 0; cycle < 4; cycle++)
+      for (const back of [false, true]) {
+        for (let n = 1; n <= 30; n++) await frame(back ? 600 - n * 20 : n * 20);
+        for (let n = 0; n < 60; n++) await frame(back ? 0 : 600);
+      }
+    expect(w.detail.restores - before).toBeLessThanOrEqual(1.3 * 240);
+  }, 60_000);
+
+  // the allowance covers the steep pictures at every zoom that reads level 0
+  for (const zoom of [0.75, 1, 1.5, 2])
+    it(`shows steep relief at most one level short after a far jump at ${zoom}`, async () => {
+      const w = world(size, true, reliefOf());
+      let time = 0;
+      const frame = (view: ReturnType<typeof viewAt>) => {
+        w.detail.step(view, zoom, (time += 16));
+        expect(w.detail.held).toBeLessThanOrEqual(BUDGET + SPARE);
+      };
+      let seed = 7;
+      const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+      // a spot somewhere on the map
+      const somewhere = () => {
+        const tx = 20 + random() * (size - 40),
+          ty = 20 + random() * (size - 40);
+        return viewAt((tx - ty) * 32, (tx + ty) * 16, zoom);
+      };
+      let view = somewhere();
+      frame(view);
+      w.places.forEach((_, i) => w.paint(i));
+      for (let jump = 0; jump < 6; jump++) {
+        // the camera rests until its view is restored
+        for (let n = 0; n < 60; n++) {
+          frame(view);
+          await w.slow.answer();
+        }
+        expect(w.detail.settled(view)).toBe(true);
+        expect(w.detail.held).toBe(onCard(w));
+        view = somewhere();
+        frame(view);
+        w.places.forEach((p, i) => {
+          if (relief[i] >= STEEP && overlaps(p, view))
+            expect(
+              w.card.on.get(w.textures[i].source)!.level - neededLevel(zoom, p),
+              `chunk ${i}, difference ${relief[i]}, jump ${jump}`,
+            ).toBeLessThanOrEqual(1);
+        });
+      }
+    }, 60_000);
 });
