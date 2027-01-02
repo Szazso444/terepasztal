@@ -102,7 +102,7 @@ describe('a planned canyon', () => {
 });
 
 /** Seeds whose 224 x 224 world has a canyon: every kind. */
-const SEEDS = [9, 14, 18, 19, 21, 24, 28, 42, 46, 52, 55, 56, 188, 328];
+const SEEDS = [9, 14, 18, 19, 21, 24, 28, 42, 44, 52, 55, 56, 185, 243];
 const SIZE = { w: 224, h: 224, originX: -64, originY: -64 };
 
 /** The canyon walls of a world: the tiles the mesa raised on a canyon's plateau. */
@@ -344,7 +344,7 @@ describe('the canyons of a generated world', () => {
   }, 90_000);
 
   it('are the same on a grown map', () => {
-    for (const seed of [188, 46]) {
+    for (const seed of [185, 44]) {
       const [, small] = world(seed);
       const big = generateMap(seed, { w: 288, h: 288, originX: -96, originY: -96 });
       let moved = 0;
@@ -363,7 +363,7 @@ describe('the canyons of a generated world', () => {
     /** The generator as it was: the mesa with no canyons. */
     const old: MapGenerator = (seed, params) =>
       generateMapPlanes(seed, params, undefined, 'middle', false).map;
-    for (const seed of [188, 46]) {
+    for (const seed of [185, 44]) {
       const frame = { w: 160, h: 160, originX: -32, originY: -32 };
       const first = buildMap(seed, frame, {}, old);
       // an older save loads as it was: nothing made anew, no tile moved

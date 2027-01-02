@@ -177,8 +177,23 @@ const WASH_GAP = 48;
 /** How far a wash swings to either side of its course, at most. */
 const WASH_SWING = 14;
 
+/** The rows washRow has answered for the seed last asked: a wash is asked for tile by tile. */
+const rows = new Map<number, number>();
+let rowsSeed = 0;
+
 /** The row wash `k` runs through at world column `wx`. */
 function washRow(k: number, wx: number, seed: number) {
+  if (seed !== rowsSeed || rows.size > 1e5) {
+    rows.clear();
+    rowsSeed = seed;
+  }
+  const key = k * 2 ** 22 + wx;
+  let row = rows.get(key);
+  if (row === undefined) rows.set(key, (row = courseRow(k, wx, seed)));
+  return row;
+}
+
+function courseRow(k: number, wx: number, seed: number) {
   const broad = fbm(wx / 26, k * 7.31, seed + 5, 3) - 0.5;
   const fine = valueNoise(wx / 5, k * 3.17, seed + 6) - 0.5;
   return Math.round(k * WASH_GAP + WASH_GAP / 2 + 2 * WASH_SWING * broad + 2.5 * fine);
@@ -636,6 +651,7 @@ export function layMesa(f: MesaField, span: Span, g: MesaGround): CanyonPlan[] {
             const y = wy - originY;
             return x >= k.x0 && y >= k.y0 && x < k.x1 && y < k.y1;
           },
+          // (the plan reads the broad noise of massif and climate on every other tile)
           massif: (wx, wy) => massifAt(wx, wy, g.massifSeed) > MASSIF_LINE + MASSIF_HEART,
           wash: (wx, wy) => washAt(wx, wy, seed),
           wet: g.planWet,

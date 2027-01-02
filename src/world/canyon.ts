@@ -67,7 +67,7 @@ const ACROSS = 32;
 /** The share of those regions that try for one. */
 const SHARE = 1;
 /** How far the plan's rectangle reaches past the region's points. */
-const AROUND = 16;
+const AROUND = 12;
 /** The fewest tiles of plateau a canyon is cut into. */
 const PLATEAU = 180;
 /** The tiles of length, in one piece, a canyon's main floor has walls on both sides for. */
@@ -186,7 +186,13 @@ function planRegion(
 function smoothed(x0: number, y0: number, w: number, h: number, g: CanyonWorld) {
   let plane = new Uint8Array(w * h);
   for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++) plane[y * w + x] = g.hot(x0 + x, y0 + y) ? 1 : 0;
+    for (let x = 0; x < w; x++) {
+      // the noise is broad: one tile of four answers for all of them
+      const i = y * w + x;
+      if ((x0 + x) & 1 && x > 0) plane[i] = plane[i - 1];
+      else if ((y0 + y) & 1 && y > 0) plane[i] = plane[i - w];
+      else plane[i] = g.hot((x0 + x) & ~1, (y0 + y) & ~1) ? 1 : 0;
+    }
   for (let pass = 0; pass < 2; pass++) {
     const next = new Uint8Array(w * h);
     for (let y = 0; y < h; y++)
