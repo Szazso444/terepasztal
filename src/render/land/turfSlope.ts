@@ -358,7 +358,7 @@ export class TurfSlopes {
       // narrow here and wide there, and no wider than the room to the next
       full = FACE[0] + (FACE[1] - FACE[0]) * broadAt(wx, wy) + 0.1 * stony,
       wide = full + (Math.min(full, (0.28 + 0.34 * strong) / steep) - full) * crowd,
-      rim = SHOULDER + (Math.min(SHOULDER, (0.16 + 0.14 * strong) / steep) - SHOULDER) * crowd,
+      rim = SHOULDER + (Math.min(SHOULDER, (0.2 + 0.12 * strong) / steep) - SHOULDER) * crowd,
       reach = BELOW[0] + (BELOW[1] - BELOW[0]) * surfaceNoise(wx / 1.2 + 5, wy / 1.2 + 2, 5291),
       below = reach + (Math.min(reach, (0.12 + 0.36 * strong) / steep) - reach) * crowd,
       z = this.level * this.step,
@@ -490,7 +490,7 @@ export class TurfSlopes {
     return clamp(v - lobes * unit(1 + v) * unit((2 - v) / 0.8), -1, 2);
   }
   /** The light at pixel `p`, `v` of the way down (`ragged`), with that of the steps close to it. */
-  private light(p: number, v: number) {
+  private light(p: number, v: number, least = 0) {
     const near = this.facing[p] / 100,
       side = this.sides[p] / 100;
     let own = slopeLight(v, near, side);
@@ -501,7 +501,7 @@ export class TurfSlopes {
           1 + (slopeLight(this.low[p], near, side) - 1) * (1 - unit((this.front[p] - 1) / 0.7));
     } else if (this.low[p] > 0 && this.crest[p] > 0)
       own *= slopeLight(this.ragged(p, this.crest[p] - 1), near, side);
-    return 1 + (own - 1) * this.power[p];
+    return 1 + (own - 1) * Math.max(least, this.power[p]);
   }
 
   /** How much of pixel `p`'s face is bare earth, 0 to 1. */
@@ -529,7 +529,8 @@ export class TurfSlopes {
     const at = this.at(p);
     if (at >= 2 || share <= 0) return;
     const v = this.ragged(p, at),
-      light = this.light(p, v),
+      // (under snow the quiet steps are told as the strong ones are)
+      light = this.light(p, v, winter > 0 ? 1 : 0),
       X = this.left + ((p % this.width) + 0.5) / this.scale,
       Y = this.top + (Math.floor(p / this.width) + 0.5) / this.scale,
       deep = Math.max(0, 1 - light),
@@ -582,8 +583,14 @@ export class TurfSlopes {
       front = unit((this.facing[p] / 100 + 0.75) / 0.4),
       open = unit((v - 0.16) / 0.1) * (1 - unit((v - 0.86) / 0.16)) * front,
       // here and there the sun has had it
-      long = unit((surfaceNoise(x * 0.8 + 21, y * 0.8 - 2, 5295) - 0.24) / 0.1),
+      // (never on a stony hill, where the cap tells the level)
+      long = Math.max(
+        this.stone[p],
+        unit((surfaceNoise(x * 0.8 + 21, y * 0.8 - 2, 5295) - 0.24) / 0.1),
+      ),
       cap = unit((v + 0.7) / 0.3) * (1 - unit((v - 0.16) / 0.1)) * long,
+      // also where the foot of the step above reaches as far as this edge
+      edge = this.front[p] > 0 || this.low[p] <= 0 ? 0 : unit((this.crest[p] - 0.1) / 0.25) * long,
       drift =
         0.9 *
         unit((v - 0.9) / 0.14) *
@@ -600,14 +607,14 @@ export class TurfSlopes {
       torn * (1 - 0.94 * open),
       // a flank of many steps is under snow as a whole: its light tells them (`snow`)
       Math.min(1, 2.2 * winter) * unit(this.flank[p] / 0.6) * unit((crumb - 0.16) / 0.1),
-      Math.min(1, 1.2 * winter) * Math.max(cap, drift),
+      Math.min(1, 1.2 * winter) * Math.max(cap, edge, drift),
     );
   }
   /** Lights the snow at pixel `p`, `share` of the ground: white on the shoulder, blue below it. */
   snow(p: number, color: number[], share: number) {
     const at = this.at(p);
     if (at >= 2 || share <= 0) return;
-    const light = this.light(p, this.ragged(p, at)),
+    const light = this.light(p, this.ragged(p, at), 0.9),
       // (of a step that falls away the shade is all there is to tell it)
       deep = Math.max(0, 1 - light) * share * (1 + 0.6 * unit(-this.facing[p] / 50)),
       lit = Math.max(0, light - 1) * 3 * share;

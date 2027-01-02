@@ -231,7 +231,7 @@ describe('the crags of the hills', () => {
 
   it('never stand one on the head of another on a mountain: a strip of tread shows between', () => {
     let pairs = 0;
-    for (const map of maps) {
+    for (const map of [...maps, generateMap(777, { w: 160, h: 160 })]) {
       const rock = all(map)
         .filter((p) => great(p) && !/boulders|leaning/.test(p.id))
         .filter((p) => map.terrain[Math.round(p.y) * map.w + Math.round(p.x)] === Terrain.Mountain)
@@ -303,7 +303,7 @@ describe('the crags of the hills', () => {
 
   it('are the face itself on long runs of a steep slope: their top is the edge, their foot the tread', () => {
     const map = generateMap(777, { w: 160, h: 160 }),
-      faces = all(map).filter((p) => p.z !== undefined && /face_/.test(p.id)),
+      faces = all(map).filter((p) => p.z !== undefined && /face_|crag_/.test(p.id)),
       hill = new HillForm();
     hill.begin(
       new Uint8Array(160 * 160).map((_, k) => levelAt(map, k % 160, Math.floor(k / 160))),

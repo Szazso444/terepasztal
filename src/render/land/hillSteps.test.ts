@@ -196,9 +196,8 @@ describe('the steps of a mountain', () => {
             on = (up: number) => {
               const px = x + (gx / steep ** 2) * up,
                 py = y + (gy / steep ** 2) * up;
-              // where the painter shows that point: at the height of the hill there
-              hill.read(px, py);
-              return strip((px - py) * 32, (px + py) * 16 - hill.h * step, 5);
+              // the tread above lies at its own level, the one below at the lower
+              return strip((px - py) * 32, (px + py) * 16 - (up > 0 ? level + 1 : level) * step, 5);
             },
             upper = [0.12, 0.2, 0.3].map(on).filter((v) => !Number.isNaN(v)),
             // (the turf of the edge hangs down over the face, here little and there far)
@@ -219,72 +218,80 @@ describe('the steps of a mountain', () => {
     240_000,
   );
 
-  it('stand out by themselves too, and where they fall away from the camera', async () => {
-    const flat = emptyMap(5, 32, 32, Terrain.Mountain, 40, 60);
-    flat.biome.fill(Biome.Mountain);
-    flat.climate = flat.biome.map(() => Biome.Plains);
-    flat.generatedLevel = new Uint8Array(32 * 32).fill(1);
-    const { patch: seen } = await painted(flat, 8, 8, 24, 24),
-      level: number[] = [];
-    for (let y = 10; y <= 21; y += 0.4) for (let x = 10; x <= 21; x += 0.4) level.push(seen(x, y));
-    const mean = level.reduce((a, b) => a + b, 0) / level.length,
-      spread = Math.sqrt(level.reduce((a, b) => a + (b - mean) ** 2, 0) / level.length);
+  it.each([
+    ['in summer', 0],
+    ['in winter', 0.62],
+  ])(
+    'stand out by themselves too, and where they fall away from the camera, %s',
+    async (_name, snow) => {
+      const flat = emptyMap(5, 32, 32, Terrain.Mountain, 40, 60);
+      flat.biome.fill(Biome.Mountain);
+      flat.climate = flat.biome.map(() => Biome.Plains);
+      flat.generatedLevel = new Uint8Array(32 * 32).fill(1);
+      const { patch: seen } = await painted(flat, 8, 8, 24, 24),
+        level: number[] = [];
+      for (let y = 10; y <= 21; y += 0.4)
+        for (let x = 10; x <= 21; x += 0.4) level.push(seen(x, y));
+      const mean = level.reduce((a, b) => a + b, 0) / level.length,
+        spread = Math.sqrt(level.reduce((a, b) => a + (b - mean) ** 2, 0) / level.length);
 
-    // a low stony hill of map 777, its steps some tiles apart
-    const map = generateMap(777, { w: 160, h: 160 }),
-      { patch } = await painted(map, 32, 8, 56, 40),
-      tiles = new Uint8Array(160 * 160).map((_, k) => levelAt(map, k % 160, Math.floor(k / 160))),
-      stony = (x: number, y: number) =>
-        [Terrain.Rock, Terrain.Mountain].includes(map.terrain[y * map.w + x]),
-      hill = new HillForm(),
-      near: number[] = [],
-      far: number[] = [];
-    hill.begin(tiles, 160, 160, 32, 8, 24, 32);
-    for (let y = 10; y < 38; y++)
-      for (let x = 34; x < 54; x++)
-        for (const [a, b] of [
-          [1, 0],
-          [0, 1],
-          [-1, 0],
-          [0, -1],
-        ]) {
-          if (!stony(x, y) || !stony(x + a, y + b)) continue;
-          if (levelAt(map, x, y) <= levelAt(map, x + a, y + b)) continue;
-          hill.read(x + a / 2, y + b / 2);
-          if (hill.close > 0) continue;
-          const front = a + b > 0;
-          for (const t of [-0.3, 0, 0.3]) {
-            // where the step turns, round the tile's own corner or into the next one's, it is crossed
-            // from corner to corner
-            const side = Math.sign(t),
-              at = (p: number, q: number) => levelAt(map, x + p, y + q),
-              [u, v] = [Math.abs(b) * side, Math.abs(a) * side],
-              turn =
-                side === 0 ? 0 : at(u, v) < at(0, 0) ? 1 : at(a + u, b + v) >= at(0, 0) ? -1 : 0,
-              on = (d: number) =>
-                turn
-                  ? patch(
-                      x + a / 2 + u / 2 + (a + turn * u) * d * 0.7,
-                      y + b / 2 + v / 2 + (b + turn * v) * d * 0.7,
-                    )
-                  : patch(x + a * (0.5 + d) + (b ? t : 0), y + b * (0.5 + d) + (a ? t : 0)),
-              upper = [-0.65, -0.5, -0.35, -0.2, -0.05].map(on).filter((q) => !Number.isNaN(q)),
-              lower = [0.05, 0.2, 0.35, 0.5, 0.65].map(on).filter((q) => !Number.isNaN(q));
-            if (!upper.length || !lower.length) continue;
-            (front ? near : far).push(Math.max(...upper) - Math.min(...lower));
+      // a low stony hill of map 777, its steps some tiles apart
+      const map = generateMap(777, { w: 160, h: 160 }),
+        { patch } = await painted(map, 32, 8, 56, 40, snow),
+        tiles = new Uint8Array(160 * 160).map((_, k) => levelAt(map, k % 160, Math.floor(k / 160))),
+        stony = (x: number, y: number) =>
+          [Terrain.Rock, Terrain.Mountain].includes(map.terrain[y * map.w + x]),
+        hill = new HillForm(),
+        near: number[] = [],
+        far: number[] = [];
+      hill.begin(tiles, 160, 160, 32, 8, 24, 32);
+      for (let y = 10; y < 38; y++)
+        for (let x = 34; x < 54; x++)
+          for (const [a, b] of [
+            [1, 0],
+            [0, 1],
+            [-1, 0],
+            [0, -1],
+          ]) {
+            if (!stony(x, y) || !stony(x + a, y + b)) continue;
+            if (levelAt(map, x, y) <= levelAt(map, x + a, y + b)) continue;
+            hill.read(x + a / 2, y + b / 2);
+            if (hill.close > 0) continue;
+            const front = a + b > 0;
+            for (const t of [-0.3, 0, 0.3]) {
+              // where the step turns, round the tile's own corner or into the next one's, it is crossed
+              // from corner to corner
+              const side = Math.sign(t),
+                at = (p: number, q: number) => levelAt(map, x + p, y + q),
+                [u, v] = [Math.abs(b) * side, Math.abs(a) * side],
+                turn =
+                  side === 0 ? 0 : at(u, v) < at(0, 0) ? 1 : at(a + u, b + v) >= at(0, 0) ? -1 : 0,
+                on = (d: number) =>
+                  turn
+                    ? patch(
+                        x + a / 2 + u / 2 + (a + turn * u) * d * 0.7,
+                        y + b / 2 + v / 2 + (b + turn * v) * d * 0.7,
+                      )
+                    : patch(x + a * (0.5 + d) + (b ? t : 0), y + b * (0.5 + d) + (a ? t : 0)),
+                upper = [-0.65, -0.5, -0.35, -0.2, -0.05].map(on).filter((q) => !Number.isNaN(q)),
+                lower = [0.05, 0.2, 0.35, 0.5, 0.65].map(on).filter((q) => !Number.isNaN(q));
+              if (!upper.length || !lower.length) continue;
+              (front ? near : far).push(Math.max(...upper) - Math.min(...lower));
+            }
           }
-        }
-    for (const [name, list] of [
-      ['near', near],
-      ['far', far],
-    ] as const) {
-      expect(list.length, name).toBeGreaterThan(60);
-      expect(
-        list.filter((v) => v > 2 * spread).length / list.length,
-        `${name}: spread ${spread.toFixed(1)}, ${list.map((v) => v.toFixed(0)).join()}`,
-      ).toBeGreaterThan(0.8);
-    }
-  }, 240_000);
+      for (const [name, list] of [
+        ['near', near],
+        ['far', far],
+      ] as const) {
+        expect(list.length, name).toBeGreaterThan(60);
+        expect(
+          list.filter((v) => v > 2 * spread).length / list.length,
+          `${name}: spread ${spread.toFixed(1)}, ${list.map((v) => v.toFixed(0)).join()}`,
+        ).toBeGreaterThan(0.8);
+      }
+    },
+    240_000,
+  );
 
   it('are drawn where they are: the line of a level keeps within half a tile of the step it tells', () => {
     const map = generateMap(777, { w: 160, h: 160 }),
