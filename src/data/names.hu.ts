@@ -413,6 +413,11 @@ export const HU_NAMES = {
       flavor:
         'Nyitott peron íves tető alatt, a rajta átfutó pályán. Itt épülnek a mágnesvasúti szerelvények, amelyek máson nem járnak; vezeték nem kell nekik, csak áram az erőművekből.',
     },
+    space_elevator: {
+      name: 'Űrlift',
+      flavor:
+        'Egyenesen felfelé futó vonal. Bármelyik vasút elmehet mellette. A vonatok hozzák, amiből lépcsőnként felépül, utána pedig amit az űr kér.',
+    },
     tube_terminal: {
       name: 'Csőállomás',
       flavor:

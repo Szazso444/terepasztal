@@ -1,3 +1,4 @@
+import { ELEVATOR, LOOKOUT_STAGE } from './elevator';
 import { DIRS, DIR_DX, DIR_DY, Dir, rotateDir, TILE_H, TILE_W, tileToWorld } from '../engine/iso';
 import { Terrain, TERRAIN_NAMES, inBounds, terrainAt, type GameMap } from '../world/tiles';
 import { NO_LEVEL, levelAt, tileLevels } from '../world/elevation';
@@ -2660,6 +2661,8 @@ export class Builder {
     if (shut) return { ok: false, cost: {}, reason: shut };
     if (!this.free && (!inSupplyMode(def) || !offeredInMode(def)))
       return { ok: false, cost: {}, reason: STR.build.supplyLocked };
+    if (def.elevator && this.stations.some((s) => s.def.elevator))
+      return { ok: false, cost: {}, reason: STR.build.oneElevator };
     if (def.depot && !this.free) {
       const allowed = this.depotsAllowed();
       const have = this.depotsOf(def.gauge ?? 'regular').length;
@@ -2861,7 +2864,8 @@ export class Builder {
    */
   canUpgrade(s: Station): PlacementCheck {
     if (s.work) return { ok: false, cost: {}, reason: STR.build.upgradingNow };
-    if (s.level >= MAX_LEVEL) return { ok: false, cost: {}, reason: STR.station.maxed };
+    if (s.level >= MAX_LEVEL || s.def.elevator)
+      return { ok: false, cost: {}, reason: STR.station.maxed };
     if (this.free) return { ok: true, cost: {} };
     const locked = lockReason(levelKey(`station:${s.def.id}`, s.level + 1), this.economy);
     if (locked) return { ok: false, cost: s.upgradeCost(), reason: locked };
@@ -3142,6 +3146,7 @@ export class Builder {
       // a restored landmark's boost comes on top of the decor's limit of two
       s.loadBoost = 1 + boost + (this.landmarks?.boostAt(s) ?? 0);
       s.visitorsPerDay = this.landmarks?.visitorsAt(s, this.stations) ?? 0;
+      if (s.def.elevator && s.elevatorStage >= LOOKOUT_STAGE) s.visitorsPerDay += ELEVATOR.tourists;
     }
   }
 

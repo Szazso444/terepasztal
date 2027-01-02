@@ -314,6 +314,8 @@ export interface StationDef {
    * (`jettyTiles` in src/sim/harbour.ts), and its boats lie there. Its street door is at one end.
    */
   jetty?: number;
+  /** the Space Elevator (sim/elevator.ts): one to a map, never upgraded, its picture by stage */
+  elevator?: boolean;
   /** local store: holds anything trains bring, per level */
   stockpile?: boolean;
   /** deliveries here enter the depot's store */

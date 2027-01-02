@@ -112,6 +112,7 @@ export class Fleet {
    */
   landmarkWants: ((station: Station, cargo: string) => number) | null = null;
   landmarkCredit: ((e: DeliveryEvent) => number) | null = null;
+  onCarried: ((amount: number) => void) | null = null;
   private occ = new Map<number, number[]>();
   /** set by the game each tick: is a tile inside a live power network? */
   powered: (x: number, y: number) => boolean = () => false;
@@ -1487,6 +1488,7 @@ export class Fleet {
       map: this.map,
       onDelivery: (e: DeliveryEvent) => this.onDelivery?.(e) ?? 0,
       onStored: (e: DeliveryEvent) => this.onStored?.(e),
+      onCarried: (n: number) => this.onCarried?.(n),
       landmarkWants: (s, c) => this.landmarkWants?.(s, c) ?? 0,
       landmarkCredit: (e) => this.landmarkCredit?.(e) ?? 0,
       spend: (v: number) => this.economy.charge(v, 'upkeep'),

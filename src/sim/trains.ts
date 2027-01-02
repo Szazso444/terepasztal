@@ -541,6 +541,8 @@ export interface TickCtx {
   landmarkWants: (station: Station, cargo: string) => number;
   /** credit a delivery to those landmarks, which come before contracts; returns units credited */
   landmarkCredit: (e: DeliveryEvent) => number;
+  /** cargo and passengers put down at a stop, for the count over the whole game */
+  onCarried?: (amount: number) => void;
   /** where goods are kept: trains fill their tanks from them, electric ones run on the grid */
   stores: StoreRegistry;
   /** is the tile inside a live electric network? */
@@ -3907,6 +3909,12 @@ export class Train {
         ctx.earn(fare, this.headPos ?? undefined);
         this.trip.income += fare;
         ctx.onPassengers(st, n, false);
+        // the Space Elevator takes its travellers for the first cabin from those who alight at it
+        if (st.def.elevator) {
+          const event = { cargo: w.cargo, origin: w.origin ?? -1, station: st, train: this };
+          ctx.landmarkCredit({ ...event, amount: n });
+        }
+        ctx.onCarried?.(n);
         w.amount -= n;
         budget -= n;
         busy = true;
@@ -3957,6 +3965,7 @@ export class Train {
         ctx.onStored?.({ ...event, amount: toStore });
         this.flowAcc[w.cargo] = (this.flowAcc[w.cargo] ?? 0) + toStore;
       }
+      ctx.onCarried?.(n);
       w.amount -= n;
       budget -= n / cranes;
       busy = true;

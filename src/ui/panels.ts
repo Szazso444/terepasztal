@@ -1,4 +1,5 @@
 import { debugAccess } from '../engine/debugAccess';
+import type { Elevator } from '../sim/elevator';
 import { el, fmtMoney } from './dom';
 import { language, STR, type Language } from '../strings';
 import { nextStopId } from './trainView';
@@ -172,6 +173,8 @@ export interface PlayUiDomains {
   towns: TownRegistry;
   houses: HouseRegistry;
   council?: TownCouncil;
+  elevator?: Elevator;
+  elevatorScene?: () => void;
   power: PowerGrid;
   research: Research;
   notices: Notices;
@@ -1051,6 +1054,8 @@ export function createPlayUi(
     fleet: d.fleet,
     stores,
     atlas: d.atlas,
+    elevator: d.elevator,
+    elevatorScene: d.elevatorScene,
     view: {
       season,
       render: (doc) => renderTip(doc, d.atlas),

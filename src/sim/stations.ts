@@ -392,6 +392,8 @@ export class Station {
     this.storedName = name;
   }
   level = 1;
+  /** the Space Elevator's stage, for its picture and its tourists; the game keeps it */
+  elevatorStage = 0;
   storage = new Map<string, number>();
   /**
    * The store a depot, a warehouse or a Townhouse keeps its goods in (`StoreRegistry.refresh`

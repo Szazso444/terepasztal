@@ -788,6 +788,20 @@ export function generateStructuresAtlas(): AtlasImage {
       addTurns(ab, `structures/${id}${l > 1 ? '_lv' + l : ''}`, BUILDING_SPRITES[as], OX, OY);
   // the near side and roof of the stations a line runs through, drawn again over the trains (from
   // their models; empty until packed)
+  for (let s = 0; s < ELEVATOR_ART.stages; s++)
+    ab.add(
+      `structures/space_elevator_s${s}`,
+      spaceElevator(s).toImageData(),
+      ELEVATOR_ART.ox,
+      ELEVATOR_ART.oy,
+    );
+  // the station families are asked for by level too (the build menu's icon)
+  ab.add(
+    'structures/space_elevator_1',
+    spaceElevator(1).toImageData(),
+    ELEVATOR_ART.ox,
+    ELEVATOR_ART.oy,
+  );
   for (const art of ['depot_maglev', 'tube_terminal'])
     for (const r of [0, 1]) {
       ab.add(`structures/${art}_front_r${r}`, new ImageData(2, 2), 1, 1);
@@ -866,4 +880,102 @@ export function generateStructuresAtlas(): AtlasImage {
   }
   addElectricFrames(ab);
   return ab.build(2048);
+}
+
+/**
+ * The Space Elevator at one of its stages (0 the pad, 1 the ground station, 2 to 4 the cable's
+ * three sections, 5 the drive, 6 in service): a code-drawn picture until painted views come.
+ * Its anchor is the centre of its 4 x 4 footprint.
+ */
+const LAMP: RGB = [255, 215, 106];
+export const ELEVATOR_ART = { w: 272, h: 760, ox: 136, oy: 690, stages: 7 } as const;
+
+export function spaceElevator(stage: number): PixelBuf {
+  const { w, h, ox, oy } = ELEVATOR_ART;
+  const b = new PixelBuf(w, h);
+  const box = (
+    cx: number,
+    cy: number,
+    len: number,
+    wid: number,
+    z0: number,
+    height: number,
+    top: RGB[],
+    side: RGB[],
+  ) => drawPrism(b, { ox, oy, cx, cy, angle: 0, len, wid, z0, h: height, top, side, seed: 31 });
+  const stone = PAL.ballast;
+  const metal = PAL.roofSlate;
+  const dim = metal.map((c) => shade(c, 0.75));
+  // the pad
+  box(
+    0,
+    0,
+    3.8,
+    3.8,
+    0,
+    6,
+    stone,
+    stone.map((c) => shade(c, 0.8)),
+  );
+  if (stage === 0) {
+    // footings and the stumps of four posts
+    for (const [x, y] of [
+      [-1, -1],
+      [1, -1],
+      [-1, 1],
+      [1, 1],
+    ])
+      box(x, y, 0.4, 0.4, 6, 14, metal, dim);
+    b.outline(PAL.sleeper);
+    return b;
+  }
+  // the station: a wide hall, a drum over it
+  box(0, 0, 2.8, 2.8, 6, 26, metal, dim);
+  box(
+    0,
+    0,
+    1.8,
+    1.8,
+    32,
+    16,
+    stone,
+    stone.map((c) => shade(c, 0.9)),
+  );
+  box(0, 0, 0.9, 0.9, 48, 22, metal, dim);
+  // the cable, a section a stage, out of the picture's top at the third
+  const top = [70, 70, 270, 470, h, h, h][stage];
+  const line = (x: number, y0: number, y1: number, color: RGB) => {
+    for (let y = y0; y < y1; y++) b.set(x, oy - y, color);
+  };
+  for (let y = 70; y < top && y < oy; y++) {
+    for (let dx = -3; dx <= 2; dx++)
+      b.set(ox + dx, oy - y, shade(metal[0], dx < -1 ? 1.35 : dx < 1 ? 1.1 : 0.7));
+    if (y % 24 === 0) line(ox - 4, y, y + 3, PAL.sleeper);
+  }
+  if (stage >= 2) {
+    // the lookout
+    box(0, 0, 0.9, 0.9, 190, 6, stone, dim);
+    box(0, 0, 0.6, 0.6, 196, 9, PAL.roofSlate, PAL.timber);
+  }
+  if (stage >= 3)
+    // two wings of solar panels
+    for (const side of [-1, 1]) {
+      const cx = side * 0.85;
+      box(cx, -cx, 0.9, 0.5, 370, 3, PAL.water, dim);
+      for (let dx = 4; dx < 30; dx++) b.set(ox + side * dx, oy - 372, PAL.sleeper);
+    }
+  if (stage >= 5) {
+    // the drive: a lit collar round the foot of the cable
+    box(0, 0, 1.2, 1.2, 70, 8, PAL.roofSlate, dim);
+    for (let dx = -34; dx <= 34; dx += 6)
+      for (let dy = 0; dy < 3; dy++) b.set(ox + dx, oy - 58 - dy, LAMP);
+  }
+  if (stage >= 6) {
+    // a cabin on its way
+    for (let y = 120; y < 146; y++)
+      for (let dx = -10; dx <= 10; dx++)
+        b.set(ox + dx, oy - y, y > 128 && y < 138 && dx % 5 ? PAL.water[0] : LAMP);
+  }
+  b.outline(PAL.sleeper);
+  return b;
 }

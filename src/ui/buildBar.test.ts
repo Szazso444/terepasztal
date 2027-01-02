@@ -170,6 +170,7 @@ describe('where a def is listed', () => {
       'Narrow Depot',
       'Maglev Depot',
       'Tube Terminal',
+      'Space Elevator',
       'Warehouse',
     ]);
   });

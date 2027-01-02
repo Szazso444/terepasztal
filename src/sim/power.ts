@@ -182,9 +182,9 @@ export class PowerGrid {
     this.powered = new Uint8Array(map.w * map.h);
   }
 
-  rebuild(decor: Iterable<Decor>, buildings: Iterable<Building>) {
+  rebuild(decor: Iterable<Decor>, buildings: Iterable<Building>, extra: readonly PowerNode[] = []) {
     this.powered.fill(0);
-    const nodes = powerNodes(decor, buildings);
+    const nodes = [...powerNodes(decor, buildings), ...extra];
     this.nodes = nodes;
     this.poles = nodes.filter((n) => !n.plant && !n.pylon).length;
     this.plants = nodes.filter((n) => n.plant).length;

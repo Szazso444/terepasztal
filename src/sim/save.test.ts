@@ -309,6 +309,7 @@ type Declared<T> = {
  */
 const DECLARED: Record<keyof Declared<SaveGame>, true> = {
   bores: true,
+  elevator: true,
   version: true,
   savedAt: true,
   seed: true,

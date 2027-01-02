@@ -56,6 +56,7 @@ export interface StationLook {
   y: number;
   rot: number;
   spriteLevel: number;
+  elevatorStage?: number;
 }
 
 /** A platform station on a line that runs through it also has a front drawn over the trains. */
@@ -94,6 +95,22 @@ export function stationPicture(atlas: FrameNames, s: StationLook): StationPictur
         y: s.y + h - 1,
         frame: structureFrame(atlas, `${art}_front_r${axis}`, s.rot),
       },
+    };
+  }
+  if (def.elevator) {
+    // one picture a stage, on its footprint's centre, sorted with the tile nearest the camera
+    const { w, h } = stationSpan(def, s.rot);
+    const off = tileToWorld(-(w - 1) / 2, -(h - 1) / 2);
+    return {
+      frame: atlas.has(`structures/${def.art}_s${s.elevatorStage ?? 0}`)
+        ? `structures/${def.art}_s${s.elevatorStage ?? 0}`
+        : `structures/${def.art}_1`,
+      x: s.x + w - 1,
+      y: s.y + h - 1,
+      layer: 20,
+      dx: off.x,
+      dy: off.y,
+      foot: footOf(s.x, s.y, w, h),
     };
   }
   if (def.long) {

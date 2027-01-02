@@ -688,6 +688,7 @@ const EN = {
   },
   minimap: { title: 'Survey' },
   build: {
+    oneElevator: 'A map has one Space Elevator',
     pylonJoins: (list: string) => `Joins: ${list}.`,
     pylonAlone:
       'Joins nothing: a pylon reaches 8 tiles to a pylon, 4 to a Power Plant or a Battery.',
@@ -3827,6 +3828,46 @@ const EN = {
    * the panel, the toasts and the tile notice read the rest. No cargo name is typed here: a line
    * that needs one takes it from the content, and money and cargo lists arrive already worded.
    */
+  elevator: {
+    stages: [
+      'Ground station',
+      'Cable, low section',
+      'Cable, middle section',
+      'Cable, high section',
+      'Drive',
+      'First trip',
+    ],
+    stageDone: [
+      'The ground station stands. The cable can start.',
+      'The lookout is open: tourists board at the Space Elevator.',
+      'The solar panels are on: the Space Elevator feeds the grid.',
+      'The cable is up. Now the drive.',
+      'The drive runs. The first cabin waits for its cargo and passengers.',
+      'The first cabin has gone up.',
+    ],
+    step: (n: number, of: number) => `Stage ${n} of ${of}`,
+    waiting: (n: number) => `${n} waiting`,
+    how: 'Only trains build it: give them a stop here.',
+    reactors: (have: number, need: number) =>
+      `Waits for power: ${have} of ${need} Reactors on its grid.`,
+    service: 'Space keeps asking. Trains bring, the cabin takes it up, three times the price.',
+    lifted: (n: string) => `Sent up: ${n}`,
+    replay: 'Watch the first trip again',
+    gauge: 'Space Elevator',
+    scene: {
+      trains: 'Every age of the railway has come to see it.',
+      climb: 'Up, above the clouds.',
+      top: 'The upper station.',
+      title: 'The first trip',
+      time: 'Time played',
+      fleet: 'Trains',
+      carried: 'Carried by rail',
+      residents: 'Residents',
+      hours: (h: number, m: number) => `${h} h ${m} min`,
+      goOn: 'Play on',
+      skip: 'Skip',
+    },
+  },
   landmarks: {
     unknown: 'Unknown',
     /** the line a spotted landmark shows in place of its story */

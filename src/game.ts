@@ -125,6 +125,7 @@ import {
   type PayoutParts,
 } from './sim/contracts';
 import { paidLine, paidOf, streakLostLine, streakNextLine } from './ui/contractsView';
+import { Elevator, ELEVATOR_DONE, SOLAR_STAGE } from './sim/elevator';
 import { LandmarkRegistry, type LandmarkEvent, type LandmarkResult } from './sim/landmarks';
 import { placeNewLandmarks } from './engine/landmarkWiring';
 import { Rng } from './engine/rng';
@@ -224,6 +225,9 @@ import { BuildingPanel } from './ui/buildingPanel';
 import { Floaters } from './render/floaters';
 import { MoneyFeed, spendIsShown } from './ui/moneyFeed';
 import { MoneyFloaters } from './ui/moneyFloaters';
+import { ElevatorGauge, openElevatorScene } from './ui/elevatorView';
+import { vehiclePicture } from './ui/rosterPortraits';
+import { vehiclePreview } from './ui/spritePreview';
 import { Halos, buildingHeight } from './render/halo';
 import { WorkBars } from './render/workBars';
 import { SituationBadges } from './render/situationBadges';
@@ -402,6 +406,9 @@ export class Game implements UiHost {
   contracts!: ContractBoard;
   /** the rare landmarks of a generated world; empty in a level. #548 sets its `onEvent` */
   landmarks!: LandmarkRegistry;
+  /** the Space Elevator's stages and service (sim/elevator.ts) */
+  elevator!: Elevator;
+  private elevatorGauge?: ElevatorGauge;
   /** #548 fills this for its toasts; the registry's own `onEvent` stays ours, it redraws the world first */
   onLandmarkEvent: ((e: LandmarkEvent) => void) | null = null;
   /** hands accepted contracts to trains */
@@ -1632,10 +1639,30 @@ export class Game implements UiHost {
       this.applySeason(true);
       this.toasts.push(researchDoneLine(e), 'good');
     };
-    this.fleet.landmarkWants = (s, c) => this.landmarks.wants(s, c) + this.research.wants(s, c);
+    this.elevator = new Elevator({
+      price: (c) => cargoDef(c).price,
+      reactors: (x, y) =>
+        (this.power.linkAt(x, y)?.sources ?? []).filter(
+          (p) => this.builder.buildingAt(p.x, p.y)?.id === 'reactor',
+        ).length,
+      earn: (v, at) => this.economy.earn(v, 'elevator', at),
+    });
+    this.elevator.onEvent = (e) => {
+      if (e.kind !== 'stage') return;
+      this.showElevator();
+      this.toasts.push(STR.elevator.stageDone[e.stage - 1], 'good');
+      if (e.stage === ELEVATOR_DONE) this.openElevatorScene();
+    };
+    this.fleet.onCarried = (n) => this.elevator.noteCarried(n);
+    this.fleet.landmarkWants = (s, c) =>
+      this.landmarks.wants(s, c) +
+      this.research.wants(s, c) +
+      (s.def.elevator ? this.elevator.wants(c) : 0);
     this.fleet.landmarkCredit = (e) => {
       const n = this.landmarks.credit(e);
-      return n + (e.amount - n > 1e-6 ? this.research.credit({ ...e, amount: e.amount - n }) : 0);
+      const r = e.amount - n > 1e-6 ? this.research.credit({ ...e, amount: e.amount - n }) : 0;
+      const left = e.amount - n - r;
+      return n + r + (e.station.def.elevator ? this.elevator.credit(e.cargo, left) : 0);
     };
     this.fleet.onStored = (e) => this.noteDelivery(e);
     this.fleet.onDelivery = (e) => this.contracts.onDelivery(e);
@@ -2063,6 +2090,8 @@ export class Game implements UiHost {
       towns: this.towns,
       houses: this.houses,
       council: this.council,
+      elevator: this.elevator,
+      elevatorScene: () => this.openElevatorScene(),
       power: this.power,
       research: this.research,
       notices: this.notices,
@@ -2212,6 +2241,7 @@ export class Game implements UiHost {
         roads: this.builder.roads.toJSON(),
         bores: this.builder.boresToJSON(),
         landmarks: this.landmarks.toJSON(),
+        elevator: this.elevator.toJSON(),
         underground: this.builder.underground.toJSON(),
         groundLevel: groundLevelToJSON(this.map.groundLevel, this.map.w),
         groundTerrain: groundTerrainToJSON(this.builder.terrainEdits, this.map.w),
@@ -2315,6 +2345,8 @@ export class Game implements UiHost {
     if (j.regions) this.regions.load(j.regions);
     // before anything is built, so the ground they cover is refused from the first piece
     this.landmarks.load(j.landmarks);
+    this.elevator.load(j.elevator);
+    this.showElevator();
     this.placeLandmarks();
     this.world.rebuildFog();
     this.fixBuiltTiles(j);
@@ -2736,7 +2768,12 @@ export class Game implements UiHost {
       }
   }
   private rebuildPower() {
-    this.power.rebuild(this.builder.decor.values(), this.builder.buildings.values());
+    const e = this.elevatorStation();
+    this.power.rebuild(
+      this.builder.decor.values(),
+      this.builder.buildings.values(),
+      e ? [{ x: e.x, y: e.y, w: 4, h: 4, plant: this.elevator.stage >= SOLAR_STAGE }] : [],
+    );
     this.catenary.rebuild(this.builder.buildings.values(), this.power);
     this.overview.rebuildPower(this.power);
     this.stringPower();
@@ -2905,6 +2942,11 @@ export class Game implements UiHost {
   private onStationChanged(s: Station, removed: boolean) {
     this.overhead?.refresh();
     if (s.def.depot) this.fleet.settleHomes();
+    if (s.def.elevator) {
+      s.elevatorStage = this.elevator.stage;
+      this.rebuildPower();
+      this.builder.refreshStationBoosts();
+    }
     const id = `station:${s.id}`;
     if (removed) {
       this.onStationOrphaned(s, false);
@@ -2934,6 +2976,37 @@ export class Game implements UiHost {
     this.railsDirty = true;
     this.towns?.refresh();
   }
+  /** The first trip, with one engine of every age and the summary; the game waits meanwhile. */
+  private openElevatorScene() {
+    const speed = this.clock.speedIndex;
+    this.clock.setSpeed(0);
+    const engines = ['rocket', 'm62', 'v63', 'atomic_loco', 'transrapid', 'hyperloop_pod'];
+    openElevatorScene(
+      this.uiRoot,
+      {
+        trains: engines.map((id) => {
+          const p = vehiclePicture(id);
+          return 'portrait' in p ? p.portrait : vehiclePreview(this.atlas, id);
+        }),
+        seconds: this.elevator.tripAt ?? this.clock.time,
+        fleet: this.fleet.trains.length,
+        carried: Math.floor(this.elevator.carried),
+        residents: this.houses.residentsTotal(),
+      },
+      () => this.clock.setSpeed(speed),
+    );
+  }
+
+  private elevatorStation() {
+    return this.builder.stations.find((s) => s.def.elevator);
+  }
+
+  /** The elevator as its stage has it: its picture, its tourists and its solar panels. */
+  private showElevator() {
+    const s = this.elevatorStation();
+    if (s) this.onStationChanged(s, false);
+  }
+
   /** A save from another format version was loaded: say which and what was defaulted. */
   private warnDeprecated(j: SaveGame) {
     const from = j.loadedFrom ?? SAVE_VERSION;
@@ -3378,7 +3451,10 @@ export class Game implements UiHost {
         mode: this.mode,
         weather: this.settings.weather,
       });
-      if (this.mode === 'play') this.landmarks.tick(gdt);
+      if (this.mode === 'play') {
+        this.landmarks.tick(gdt);
+        this.elevator.tick(gdt, this.elevatorStation(), this.clock.time);
+      }
     });
   }
 
@@ -4449,6 +4525,11 @@ export class Game implements UiHost {
     this.hud.menuHeld = this.paused;
     this.startClockOnFirstTrain();
     this.hud.update(this.economy);
+    this.elevatorGauge ??= new ElevatorGauge(this.uiRoot);
+    this.elevatorGauge.update(
+      this.elevator,
+      this.mode === 'play' && !this.menuOpen && !!this.elevatorStation(),
+    );
     // the selected store, with the grid's power beside it; none but the grid in an empty world
     const shown = this.stores.selected ?? this.stores.grid;
     this.resourceBar.update(

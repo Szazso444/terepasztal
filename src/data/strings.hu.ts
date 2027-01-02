@@ -546,6 +546,7 @@ export const HU: Strings = {
   },
   minimap: { title: 'Felmérés' },
   build: {
+    oneElevator: 'Egy pályán egy űrlift állhat',
     pylonJoins: (list: string) => `Csatlakozik: ${list}.`,
     pylonAlone:
       'Semmihez sem csatlakozik: az oszlop 8 mezőre ér el másik nagyfeszültségű oszlopig, 4 mezőre erőműig vagy akkumulátorig.',
@@ -3356,6 +3357,45 @@ export const HU: Strings = {
     makes:
       '{res}: hetente {amount}, {level}. szinten; több, ha {radius} csempén belül van {tiles} (a közelebbi többet ér), és ha a biom kedvez neki.',
     makesAnywhere: '{res}: hetente {amount}, {level}. szinten.',
+  },
+  elevator: {
+    stages: [
+      'Földi állomás',
+      'Kábel, alsó szakasz',
+      'Kábel, középső szakasz',
+      'Kábel, felső szakasz',
+      'Hajtómű',
+      'Első út',
+    ],
+    stageDone: [
+      'Áll a földi állomás. Indulhat a kábel.',
+      'Megnyílt a kilátó: turisták szállnak be az űrliftnél.',
+      'Üzemelnek a napelemek: az űrlift táplálja a hálózatot.',
+      'Fent a kábel. Jöhet a hajtómű.',
+      'Jár a hajtómű. Az első kabin a rakományát és az utasait várja.',
+      'Felment az első kabin.',
+    ],
+    step: (n: number, of: number) => `${n}. lépcső a(z) ${of}-ból`,
+    waiting: (n: number) => `${n} vár`,
+    how: 'Csak vonat építi: adj nekik megállót itt.',
+    reactors: (have: number, need: number) => `Áramra vár: ${have} / ${need} reaktor a hálózatán.`,
+    service: 'Az űr tovább kér. A vonatok hozzák, a kabin felviszi, háromszoros áron.',
+    lifted: (n: string) => `Felküldve: ${n}`,
+    replay: 'Az első út újra',
+    gauge: 'Űrlift',
+    scene: {
+      trains: 'A vasút minden kora eljött megnézni.',
+      climb: 'Fel, a felhők fölé.',
+      top: 'A felső állomás.',
+      title: 'Az első út',
+      time: 'Játékidő',
+      fleet: 'Vonatok',
+      carried: 'Vasúton szállítva',
+      residents: 'Lakosok',
+      hours: (h: number, m: number) => `${h} óra ${m} perc`,
+      goOn: 'Játszom tovább',
+      skip: 'Tovább',
+    },
   },
   landmarks: {
     unknown: 'Ismeretlen',

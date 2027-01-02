@@ -1,4 +1,6 @@
 import { structureFrame } from '../art/frames';
+import type { Elevator } from '../sim/elevator';
+import { elevatorBlock, elevatorKey } from './elevatorView';
 import type { AtlasRegistry } from '../engine/atlas';
 import { biomeAt } from '../sim/biomes';
 import type { Builder } from '../sim/build';
@@ -86,6 +88,9 @@ export interface StationPanelHost {
   fleet: Fleet;
   stores: StoreRegistry;
   atlas: AtlasRegistry;
+  /** the Space Elevator's stages, and a way to see its first trip again */
+  elevator?: Elevator;
+  elevatorScene?: () => void;
   view: GroundView;
   /** the seconds a train has stood stuck; null if it has not */
   stuckFor(id: number): number | null;
@@ -431,7 +436,8 @@ export class StationPanel {
     const v = stationOverview(s, w);
     const town = this.townOf(s);
     const needs = town && this.h.houses ? townNeedsView(this.h.houses, this.h.stores, town) : null;
-    const key = JSON.stringify([s.id, s.def.flavor, v, needs]);
+    const lift = s.def.elevator ? this.h.elevator : undefined;
+    const key = JSON.stringify([s.id, s.def.flavor, v, needs, lift && elevatorKey(lift, s)]);
     if (key === this.tabKey) return;
     this.tabKey = key;
     const P = STR.stationPanel;
@@ -440,6 +446,7 @@ export class StationPanel {
     if (v.weekOf) facts.append(this.week(v.weekOf, v.week));
     this.upper.replaceChildren(
       el('p', { class: 'bi-p sp-flavor dim', text: s.def.flavor }),
+      ...(lift ? [elevatorBlock(lift, s, () => this.h.elevatorScene?.())] : []),
       ...v.notes.map((n) =>
         el('div', { class: `tp-note ${n.cls}` }, el('span', {}, ...withIcons(n.text))),
       ),

@@ -1,0 +1,252 @@
+.el-block {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 6px 0;
+}
+.el-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: baseline;
+}
+.el-title {
+  font-weight: 700;
+}
+.el-bar {
+  display: block;
+  height: 6px;
+  background: #0004;
+  border-radius: 3px;
+  overflow: hidden;
+}
+.el-bar i {
+  display: block;
+  height: 100%;
+  background: #6fd0ff;
+}
+
+.el-gauge {
+  position: absolute;
+  left: 12px;
+  top: 28%;
+  height: 40%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: #fff;
+  text-shadow: 0 1px 2px #000;
+  z-index: 5;
+}
+.el-gauge[hidden] {
+  display: none;
+}
+.el-track {
+  position: relative;
+  flex: 1;
+  width: 12px;
+  background: linear-gradient(#0b1030cc, #6aa6d8cc);
+  border: 2px solid #222a;
+  border-radius: 6px;
+  overflow: hidden;
+}
+.el-track i {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: #ffd76acc;
+}
+.el-track u {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: #fff9;
+}
+
+.el-scene {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  overflow: hidden;
+  color: #fff;
+  background: #8cc4ea;
+  animation: el-sky 16s ease-in forwards;
+  pointer-events: auto;
+}
+.el-world {
+  position: absolute;
+  inset: 0;
+}
+.el-cable {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  margin-left: -2px;
+  background: #e9eef5;
+}
+.el-cabin {
+  position: absolute;
+  left: 50%;
+  bottom: 14%;
+  width: 44px;
+  height: 64px;
+  margin-left: -22px;
+  border-radius: 14px;
+  background: linear-gradient(#ffd76a 0 30%, #2b3350 30% 62%, #ffd76a 62%);
+  animation: el-climb 12s cubic-bezier(0.4, 0, 0.3, 1) 4s forwards;
+}
+.el-cloud {
+  position: absolute;
+  width: 46vw;
+  height: 9vh;
+  border-radius: 50%;
+  background: #fffd;
+  filter: blur(10px);
+  top: -20vh;
+  animation: el-fall 5s linear forwards;
+}
+.el-cloud.c0 {
+  left: -8vw;
+  animation-delay: 6s;
+}
+.el-cloud.c1 {
+  left: 55vw;
+  animation-delay: 7s;
+}
+.el-cloud.c2 {
+  left: 20vw;
+  animation-delay: 8s;
+}
+.el-cloud.c3 {
+  left: 70vw;
+  animation-delay: 9s;
+}
+.el-cloud.c4 {
+  left: 2vw;
+  animation-delay: 10s;
+}
+.el-top {
+  position: absolute;
+  left: 50%;
+  top: -40vh;
+  width: 340px;
+  height: 44px;
+  margin-left: -170px;
+  border-radius: 50%;
+  border: 10px solid #cfd8e6;
+  box-shadow: 0 0 40px #9fd8ff;
+  animation: el-top 4s ease-out 12s forwards;
+}
+.el-trains {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  gap: 1vw;
+  padding: 2vh 2vw;
+  background: linear-gradient(#0000, #3d5a34 55%);
+  animation: el-sink 5s ease-in 6s forwards;
+}
+.el-trains img {
+  width: 14vw;
+  max-height: 12vh;
+  object-fit: contain;
+  transform: translateX(110vw);
+  animation: el-roll 2.4s ease-out forwards;
+}
+.el-caption {
+  position: absolute;
+  top: 10%;
+  width: 100%;
+  text-align: center;
+  font-size: 22px;
+  text-shadow: 0 2px 6px #000;
+}
+.el-card {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  min-width: 280px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 20px 24px;
+  border-radius: 12px;
+  background: #10162ef0;
+}
+.el-card[hidden] {
+  display: none;
+}
+.el-card h2 {
+  margin: 0 0 6px;
+  text-align: center;
+}
+.el-skip {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+}
+.el-scene.arrived {
+  animation: none;
+  background: #050a1e;
+}
+.el-scene.arrived .el-top {
+  animation: none;
+  top: 12%;
+}
+.el-scene.arrived .el-cabin {
+  animation: none;
+  bottom: 78%;
+}
+.el-scene.arrived .el-cloud,
+.el-scene.arrived .el-trains {
+  display: none;
+}
+
+@keyframes el-sky {
+  0%,
+  30% {
+    background: #8cc4ea;
+  }
+  70% {
+    background: #2b4a8c;
+  }
+  100% {
+    background: #050a1e;
+  }
+}
+@keyframes el-climb {
+  to {
+    bottom: 78%;
+  }
+}
+@keyframes el-fall {
+  to {
+    top: 120vh;
+  }
+}
+@keyframes el-top {
+  to {
+    top: 12vh;
+  }
+}
+@keyframes el-sink {
+  to {
+    transform: translateY(120%);
+  }
+}
+@keyframes el-roll {
+  to {
+    transform: none;
+  }
+}

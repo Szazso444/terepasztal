@@ -1,0 +1,20 @@
+{
+  "stages": [
+    { "id": "ground", "minutes": 16, "needs": { "stone": 600, "iron": 400, "goods": 200 } },
+    { "id": "cableLow", "minutes": 12, "needs": { "plastics": 100, "electronics": 60 } },
+    { "id": "cableMid", "minutes": 12, "needs": { "plastics": 100, "electronics": 60 } },
+    { "id": "cableHigh", "minutes": 12, "needs": { "plastics": 100, "electronics": 60 } },
+    { "id": "drive", "minutes": 12, "needs": { "fuel_rod": 60 }, "reactors": 2 },
+    { "id": "firstTrip", "minutes": 8, "needs": { "luxury": 100, "passengers": 600 } }
+  ],
+  "yardShare": 0.25,
+  "yardMin": 60,
+  "tourists": 60,
+  "service": {
+    "cargo": ["luxury", "electronics", "plastics", "goods", "food", "passengers"],
+    "perMinute": 60,
+    "cabin": 20,
+    "yard": 120,
+    "priceMul": 3
+  }
+}

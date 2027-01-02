@@ -15,7 +15,7 @@ export const QUIET_S = 0.35;
 /** ...and at the latest this long after its first, so a steady trickle still shows. */
 export const MAX_HOLD_S = 1.2;
 /** Sources that are an event in themselves, told at once and never merged with a neighbour. */
-const AT_ONCE: ReadonlySet<MoneySource> = new Set(['contract', 'event', 'landmark']);
+const AT_ONCE: ReadonlySet<MoneySource> = new Set(['contract', 'event', 'landmark', 'elevator']);
 /** A spend is shown from this much, so the price of a signal is not an alarm and a bridge is. */
 export const SPEND_SHOWN_MIN = 250;
 

@@ -454,7 +454,8 @@ export function buildCatalog(hasFrame: (frame: string) => boolean): Category[] {
   const decor = (group: string) => DECOR_DEFS.filter((d) => decorPlace(d).group === group);
   const works = (group: string) => BUILDING_DEFS.filter((d) => workPlace(d).group === group);
   // what carries passengers, then the engine sheds, then the rest
-  const stationRank = (d: StationDef) => (d.produces.length ? 0 : d.depot ? 1 : 2);
+  const stationRank = (d: StationDef) =>
+    d.elevator ? 1.5 : d.produces.length ? 0 : d.depot ? 1 : 2;
   // what makes power before what stores it
   const powerRank = (d: BuildingDef) => (d.power ? 0 : 1);
   // roads have no picture of their own yet (#329): the icon is the cobbled road tile

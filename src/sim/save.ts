@@ -18,6 +18,7 @@ import type { GroundLevelJSON, GroundTerrainJSON, UndergroundJSON } from './unde
 import type { StoreJSON } from './stores';
 import type { WearJSON } from './wear';
 import type { LandmarksJSON } from './landmarks';
+import type { ElevatorJSON } from './elevator';
 import type { EventsJSON } from './events';
 import type { SituationsJSON } from './situations';
 import type { BuildingJSON } from './buildings';
@@ -45,7 +46,7 @@ export type WorldSpec =
     }
   | { kind: 'level'; seed: number; level: LevelData };
 
-export const SAVE_VERSION = 39;
+export const SAVE_VERSION = 40;
 /**
  * Regular curves and switches were one tile until v13. One-tile track is narrow gauge now: those
  * pieces become narrow, and the lines meeting them need re-laying with 2×2 pieces.
@@ -173,6 +174,8 @@ export interface SaveParts {
    * Optional until the game writes it; a file without one is a v27 file the step has not reached.
    */
   landmarks?: LandmarksJSON;
+  /** v40: the Space Elevator (`Elevator.toJSON`) */
+  elevator?: ElevatorJSON;
   /**
    * v31: the event system (`EventSystem.toJSON`). The step from v30 fills the defaults of a system
    * never rolled, which load leaves as freshly made.
@@ -936,6 +939,13 @@ export const MIGRATIONS: Migration[] = [
     quiet: true,
     run: (j) => (j.bores = j.bores ?? []),
   },
+  {
+    from: 39,
+    note: 'the Space Elevator can be built in the Hyper age',
+    quiet: true,
+    run: (j) =>
+      (j.elevator = j.elevator ?? { stage: 0, done: {}, yard: {}, carried: 0, lifted: 0 }),
+  },
 ];
 /**
  * The oldest format that loads without a word: only quiet steps (`Migration.quiet`) stand between
@@ -984,6 +994,7 @@ const SAVE_PART_KEYS: Record<keyof SaveParts, true> = {
   council: true,
   research: true,
   bores: true,
+  elevator: true,
 };
 /** The names a type declares, without the `string` and `number` of an index signature. */
 type DeclaredKey<T> = keyof {

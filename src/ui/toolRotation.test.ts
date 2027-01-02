@@ -138,7 +138,8 @@ describe('the station ghost', () => {
   }
 
   it('shows a picture of its own for each of the four rotations', () => {
-    for (const def of STATION_DEFS) {
+    // the Space Elevator is round about its cable: one picture a stage, no turns
+    for (const def of STATION_DEFS.filter((d) => !d.elevator)) {
       const atlas = drawn(def);
       const frames = range(BUILDING_ROTATIONS).map((rot) => stationGhostFrame(atlas, def, rot));
       for (const f of frames) expect(atlas.has(f), `${def.id}: ${f}`).toBe(true);
