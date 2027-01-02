@@ -32,7 +32,6 @@ import {
 import {
   bankMaterial,
   channelsOf,
-  frontAt,
   glaze,
   iceAt,
   iceSideAt,
@@ -804,24 +803,12 @@ self.onmessage = async (event: MessageEvent) => {
             !paved &&
             isRiver(map, tileIndex) &&
             (falls || channels.course.high[tileIndex] > 0);
-          const icy = terrain === Terrain.Ice || channels.iced[tileIndex] > 0;
-          if (flows || fronts || icy) {
+          const icy = fronts || terrain === Terrain.Ice || channels.iced[tileIndex] > 0;
+          if (flows || icy) {
             lay.a = lay.dark = 0;
             streamSite.x = tx;
             streamSite.y = ty;
             streamSite.z = z;
-            if (icy)
-              iceSideAt(
-                channels,
-                map,
-                tileIndex,
-                tx,
-                ty,
-                unit((levels - 1.4) / 1.2),
-                winter,
-                rubbleAt,
-                lay,
-              );
             if (flows) {
               riverAt(channels, map, tileIndex, tx, ty, river);
               const s = streamSite;
@@ -838,7 +825,20 @@ self.onmessage = async (event: MessageEvent) => {
               s.snow = s.winter > 0 ? s.winter * winterSnow(wx, wy, winter) : 0;
               streamAt(s, lay);
             }
-            if (fronts) for (const f of fronts) frontAt(f, tx, ty, z, ice, rubbleAt, lay);
+            // (the end of the ice lies over the melt that comes out of it)
+            if (icy)
+              iceSideAt(
+                channels,
+                map,
+                tileIndex,
+                tx,
+                ty,
+                z,
+                unit((levels - 1.1) / 1),
+                winter,
+                rubbleAt,
+                lay,
+              );
             const ground = 1 - lay.dark;
             for (let c = 0; c < 3; c++) color[c] *= ground;
             if (lay.a > 0) {

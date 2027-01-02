@@ -5,7 +5,7 @@
  * function of the seed and the position.
  */
 import { hash2 } from '../engine/rng';
-import { Biome, Terrain, climateAtIndex, type GameMap } from '../world/tiles';
+import { Biome, climateAtIndex, type GameMap } from '../world/tiles';
 import { fallDrop } from '../world/waterfalls';
 import { coursePoint } from './hillStream';
 import type { BankPiece } from './riverBank';
@@ -46,6 +46,7 @@ export function iceStones(map: GameMap, x: number, y: number): BankPiece[] {
     const nx = x + dirX(d),
       ny = y + dirY(d);
     if (channels.legs[i] & (1 << d) || nx < 0 || ny < 0 || nx >= map.w || ny >= map.h) continue;
+    hollow(out, x, y, d, (k) => hash2(wx * 9 + d * 3 + k, wy * 9 - k * 7, map.seed + 5569));
     for (let n = 0; n < 4; n++) {
       const roll = (k: number) => hash2(wx * 5 + d + k * 11, wy * 5 + n - k * 7, map.seed + 5563);
       if (roll(0) < 0.36) continue;
@@ -86,33 +87,39 @@ export function iceStones(map: GameMap, x: number, y: number): BankPiece[] {
 }
 const GROWS = ['land_stone/pale_grass', 'land_stone/moss_flowers', 'land_stone/pale_grass'];
 
-/** Old snow in the hollows near a glacier: a patch here and there within three tiles of it. */
-export function snowByIce(map: GameMap, x: number, y: number): BankPiece[] {
-  const { w, h, terrain } = map,
-    i = y * w + x;
-  if (!HIGH_GROUND.has(terrain[i])) return [];
-  let far = 9;
-  for (let b = Math.max(0, y - 3); b <= Math.min(h - 1, y + 3); b++)
-    for (let a = Math.max(0, x - 3); a <= Math.min(w - 1, x + 3); a++)
-      if (terrain[b * w + a] === Terrain.Ice) far = Math.min(far, Math.hypot(a - x, b - y));
-  if (far > 3.2) return [];
-  const wx = x + map.originX,
-    wy = y + map.originY,
-    roll = (k: number) => hash2(wx * 3 + k * 7, wy * 3 - k * 5, map.seed + 5569);
-  if (roll(0) > 0.24 - 0.04 * far) return [];
-  return [
-    {
-      id: 'land_stone/old_snow',
-      x: x + 0.3 * (roll(1) - 0.5),
-      y: y + 0.3 * (roll(2) - 0.5),
+/** The great rocks a glacier lies between: behind it tall, before it low. */
+const BACKS = ['crag_run_r', 'crag_cleft', 'crag_run_l', 'crag_left'],
+  FRONTS = ['crag_boulders', 'crag_leaning'];
+/** A rock of the hollow at side `d` of the ice tile, with what is left of the winter's snow in its lee. */
+function hollow(out: BankPiece[], x: number, y: number, d: number, roll: (k: number) => number) {
+  const back = d === 0 || d === 3;
+  if (roll(0) > (back ? 0.8 : 0.45)) return;
+  const list = back ? BACKS : FRONTS,
+    t = 0.5 * (roll(1) - 0.5),
+    at = (o: number, a: number) => ({
+      x: x + dirX(d) * o - dirY(d) * a,
+      y: y + dirY(d) * o + dirX(d) * a,
       foam: false,
+    });
+  out.push({
+    id: `land_stone/${list[Math.floor(roll(2) * list.length)]}`,
+    ...at(0.47, t),
+    scale: (back ? 0.46 : 0.36) + 0.16 * roll(3),
+  });
+  if (roll(4) < 0.55) {
+    // most of it under the rock, its edge eaten away, with grit on it
+    const side = t + (roll(5) < 0.5 ? -0.2 : 0.2);
+    out.push({
+      id: 'land_stone/old_snow',
+      ...at(0.47, side),
       flat: true,
-      scale: 0.38 + 0.66 * roll(3),
-      ...(roll(4) < 0.5 && { flip: true }),
-    },
-  ];
+      flip: roll(6) < 0.5,
+      scale: 0.26 + 0.12 * roll(7),
+    });
+    out.push({ id: 'land_stone/stones', ...at(0.48, side + 0.04), scale: 0.2 });
+    out.push({ id: 'land_stone/stones', ...at(0.44, side - 0.08), scale: 0.16 });
+  }
 }
-const HIGH_GROUND: ReadonlySet<number> = new Set([Terrain.Hill, Terrain.Rock, Terrain.Mountain]);
 const RIM: readonly (readonly [string, number])[] = [
   ['land_stone/crag', 0.34],
   ['land_stone/slab', 0.32],
