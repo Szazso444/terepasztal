@@ -81,6 +81,17 @@ export function depotWith(
 }
 
 /**
+ * The world with every town in it counted as founded, for a test whose goods and people are the
+ * town's and not about the House and the Warehouse that make them so on Normal
+ * (`src/sim/unfoundedTown.test.ts` is).
+ */
+export function asFounded(w: SimWorld): SimWorld {
+  w.towns.founded = () => true;
+  w.stores.refresh();
+  return w;
+}
+
+/**
  * A Townhouse placed in a whole world (`simWorld`) at (x, y), through the builder in the editor's
  * way, its town's store holding `amounts`, put in as given past its cap: the store the houses,
  * works, crews and harvesters within the town's reach use.

@@ -4,6 +4,7 @@
  * words around them come from `STR.guide`, so a page says what the game does today. `guideScreen.ts`
  * draws the pages; a test walks them for both production chains and both languages. DOM-free.
  */
+import { gameMode } from '../sim/gameMode';
 import { isAtomic, ROD } from '../sim/atomic';
 import { RESEARCH_FIELDS } from '../sim/researchEffects';
 import { LAB_REACH } from './researchView';
@@ -566,6 +567,7 @@ function stationsPage(): GuidePage {
                 radius: num(TOWN_RADIUS),
                 spacing: num(Builder.TOWN_SPACING),
               }),
+              ...(gameMode() === 'normal' ? [said(S.foundStore)] : []),
             ]
           : []),
         ...ifAny(house, (h) =>

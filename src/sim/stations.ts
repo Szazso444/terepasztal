@@ -412,6 +412,12 @@ export class Station {
    */
   outlet: ResourceStore | null = null;
   /**
+   * A Townhouse whose town is not founded yet, where a common stock stands in for it (Normal): a
+   * train keeps what it has over its contract and takes it on. It puts down what it brought from a
+   * depot, and what bars a contract's goods from its wagons.
+   */
+  unfounded = false;
+  /**
    * Its goods are a store's: a depot, a warehouse or a Townhouse (`dock`; a depot or a warehouse
    * the registry has not bound yet keeps them in `storage`). Trains on a schedule load and unload
    * at one; a roaming freight train puts goods down there, and takes them on only at an

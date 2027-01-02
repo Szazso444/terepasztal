@@ -3892,7 +3892,12 @@ export class Train {
       const credited = contractable ? ctx.onDelivery(handed) : 0;
       if (handed.paid) this.trip.paid += handed.paid;
       const left = n - forLandmark - credited;
-      const toStore = st.isStore ? Math.min(left, st.roomFor(w.cargo)) : 0;
+      // a town not founded yet gets what a depot sends it, and what bars a contract's goods from the
+      // wagons; anything else stays aboard, for the next contract or a depot
+      const meant = w.origin !== null && !!ctx.builder.stationById(w.origin)?.def.depot;
+      const clearing = !!this.job && this.jobPhase === 'dest' && !this.hasJobCargo();
+      const keeps = st.unfounded && !meant && !clearing;
+      const toStore = st.isStore && !keeps ? Math.min(left, st.roomFor(w.cargo)) : 0;
       // Overflow Sales: what the full store has no room for is sold; landmarks, the Laboratory and
       // contracts have had their share above, and a contract's load is sold only where it is bound
       let sold = 0;

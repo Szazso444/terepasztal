@@ -3446,6 +3446,9 @@ const EN = {
   stores: {
     grid: 'Power grid',
     global: 'Global stock',
+    /** a town was founded on Normal: from now on it keeps goods of its own */
+    townOpens: (town: string) =>
+      `${town} is founded. What is made in its reach now goes to its own store.`,
     /** the eaters at a store went short for too long (`StoreRegistry.tickUpkeep`) */
     famine: (name: string) => `${name}: the crews are out of food: production halved`,
     /** a store in famine has food again, or nobody left to feed */
@@ -4116,6 +4119,8 @@ const EN = {
       townsHead: 'Towns',
       found:
         'Place a {townhouse}, then a {house} and a {warehouse} within {radius} tiles of it: that founds a town. Townhouses keep {spacing} tiles apart.',
+      foundStore:
+        'Until then what is made around the Townhouse is not for the town, and trains take their surplus on.',
       growth:
         "A house takes {built} days to build and opens with {first} residents. After that one resident moves in every {days} days while the town store has {food}, up to the house's capacity. Towns do not build houses themselves: place a {house}, or raise its level.",
       houses: 'A house holds, level by level: {list} residents.',

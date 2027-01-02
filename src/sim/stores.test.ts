@@ -12,7 +12,7 @@ import { Dir } from '../engine/iso';
 import { SimStep, eaters, startStock, type StepContext } from './step';
 import { buildingDef, tickBuildings, type Building } from './buildings';
 import { STR } from '../strings';
-import { depotWith, storeWith, storesWith } from '../testing/storeFixtures';
+import { asFounded, depotWith, storeWith, storesWith } from '../testing/storeFixtures';
 import { TradeDesk } from './trade';
 import { Economy } from './economy';
 
@@ -952,7 +952,7 @@ describe('the weekly flow of goods a train hauls', () => {
 describe('the global stock', () => {
   /** Normal: two depots, a town, and a warehouse outside it. */
   function normalWorld(supply: 'simple' | 'full' = 'full') {
-    const w = simWorld({ terrain: 'grass', size: 96, supply, mode: 'normal' });
+    const w = asFounded(simWorld({ terrain: 'grass', size: 96, supply, mode: 'normal' }));
     line(w, 2, 30, 90);
     const hall = station(w, 'town', 20, 29);
     const depots = [station(w, 'depot', 40, 24), station(w, 'depot', 70, 24)];
@@ -1366,13 +1366,15 @@ describe('buying what ran out', () => {
   }
   /** Normal, with the market a game has: a town on a line, and the money a game starts with. */
   function normalWorldWithMarket(supply: 'simple' | 'full' = 'full') {
-    const w = simWorld({
-      terrain: 'grass',
-      size: 96,
-      supply,
-      mode: 'normal',
-      market: true,
-    });
+    const w = asFounded(
+      simWorld({
+        terrain: 'grass',
+        size: 96,
+        supply,
+        mode: 'normal',
+        market: true,
+      }),
+    );
     line(w, 2, 30, 90);
     const hall = station(w, 'town', 20, 29);
     w.economy.money = rules.startMoney;
@@ -1432,7 +1434,7 @@ describe('buying what ran out', () => {
   });
 
   it('buys nothing with no market set, whatever the mode', () => {
-    const w = simWorld({ terrain: 'grass', size: 64, supply: 'full', mode: 'normal' });
+    const w = asFounded(simWorld({ terrain: 'grass', size: 64, supply: 'full', mode: 'normal' }));
     expect(w.stores.market).toBeNull();
     expect(w.stores.drawsFrom(w.stores.global)).toBe(w.stores.global);
     const money = w.economy.money;
