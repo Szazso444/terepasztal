@@ -87,7 +87,8 @@ describe('the pass over a sheet', () => {
       ['props', null],
     ] as const) {
       const { w, h } = sizeOf(name);
-      for (const f of coatFrames(page(name), w, h, false)) expect(f.mask?.[0] ?? null).toBe(mark);
+      for (const f of coatFrames(page(name), w, h, false).filter((f) => f.coat !== 'none'))
+        expect(f.mask?.[0] ?? null).toBe(mark);
     }
   });
 
@@ -95,7 +96,7 @@ describe('the pass over a sheet', () => {
     for (const name of ['props', 'banks', 'dressing', 'searocks']) {
       const { w, h } = sizeOf(name),
         used = new Uint8Array(w * h);
-      for (const f of coatFrames(page(name), w, h, false))
+      for (const f of coatFrames(page(name), w, h, false).filter((f) => f.coat !== 'none'))
         for (let y = f.y; y < f.y + f.h; y++) {
           const row = used.subarray(y * w + f.x, y * w + f.x + f.w);
           expect(row.includes(1), `${name} at ${f.x},${f.y}`).toBe(false);

@@ -223,6 +223,7 @@ function renderer() {
     groundFits: new Map(),
     buildingLife: { place: () => undefined, remove: () => undefined },
     treeSway: { add: () => undefined },
+    crownRims: { add: () => undefined, touch: () => undefined, settle: () => undefined },
     puddles: { invalidate: () => undefined },
     desertWind: { invalidate: () => undefined },
     surfaces: {
@@ -1965,6 +1966,7 @@ function fieldWorld(fields: [number, number][]) {
   Object.assign(world, {
     buildingLife: { place: () => undefined, remove: () => undefined },
     treeSway: { add: () => undefined },
+    crownRims: { add: () => undefined, touch: () => undefined, settle: () => undefined },
     puddles: { invalidate: () => undefined },
     desertWind: { invalidate: () => undefined },
     surfaces: {
@@ -2645,6 +2647,7 @@ describe('the town paving handed to the painter', () => {
     const world = Object.create(WorldRenderer.prototype) as WorldRenderer;
     Object.assign(world, {
       portals: { touch: () => undefined },
+      crownRims: { touch: () => undefined },
       map: emptyMap(3, 4, 4),
       wheat: new WheatFields(4, 4),
       city: new Set(),
@@ -2782,6 +2785,7 @@ describe('the paving of a town the simulation raises, as the game hands it over'
     const world = Object.create(WorldRenderer.prototype) as WorldRenderer;
     Object.assign(world, {
       portals: { touch: () => undefined },
+      crownRims: { touch: () => undefined },
       map: w.map,
       wheat: new WheatFields(w.map.w, w.map.h),
       city: new Set(),

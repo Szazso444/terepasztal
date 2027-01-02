@@ -61,10 +61,11 @@ import { clearedByPaving, scatterFor } from './scatter';
 import { ReefView } from './reefs';
 import { RiverBanks } from './riverBankView';
 import { palmAt } from './isle';
+import { CrownRims } from './land/crownRim';
 import { fieldTree } from './land/fieldTrees';
 import { lonely, placeNear } from './land/places';
 import { Undergrowth } from './land/undergrowth';
-import { WOOD_TREES, atRim, crowded, shadeIn, woodTint, woodlandAt } from './land/woods';
+import { WOOD_TREES, atRim, crowded, depthAt, shadeIn, woodTint, woodlandAt } from './land/woods';
 import type { Harbour } from '../sim/harbour';
 import { levelAt, tileLevels } from '../world/elevation';
 import { WaterMotion, lagsOf, type WaterWind } from './waterMotion';
@@ -426,6 +427,8 @@ export class WorldRenderer {
   readonly buildingLife: BuildingLife;
   /** the trees in the wind */
   readonly treeSway = new TreeSway();
+  /** the shade of one crown on the next (land/crownRim.ts) */
+  private readonly crownRims: CrownRims;
   /** the shade and the long grass at the foot of what grows */
   private readonly undergrowth?: Undergrowth;
   /** leaves, blossom and powder snow on the wind */
@@ -672,6 +675,7 @@ export class WorldRenderer {
     readonly map: GameMap,
     readonly regions: RegionState,
   ) {
+    this.crownRims = new CrownRims(map.w, map.h);
     if (WaterMesh.possible())
       this.water = new WaterMesh({
         map,
@@ -1491,6 +1495,7 @@ export class WorldRenderer {
       paved = this.paved(i) || this.dressing.covers(tx, ty),
       covered = this.landmarkCover.has(i),
       felled = this.dressing.clears(tx, ty);
+    this.crownRims.touch(tx, ty);
     for (const s of this.propSprites.get(i) ?? [])
       s.visible =
         !flat &&
@@ -1631,8 +1636,13 @@ export class WorldRenderer {
     )
       OFF_GROUND.add(s);
     s.cullable = true;
+    if (wood && this.atlas.has(`${key}_rim`))
+      this.crownRims.add(s, f, this.atlas.get(`${key}_rim`));
     if (wood && isTree(p.kind))
-      WOODED.set(s, { kind: wood.kind, shade: shadeIn(this.map, x, y, p) });
+      WOODED.set(s, {
+        kind: wood.kind,
+        shade: shadeIn(this.map, x, y, p) * depthAt(this.map, x, y),
+      });
     s.tint = this.propColour(s);
     if (LOW_PROPS.has(p.kind)) LOW.add(s);
     this.lay(s, x, y);
@@ -1738,6 +1748,7 @@ export class WorldRenderer {
     const i = idx(this.map, x, y);
     for (const s of this.propSprites.get(i) ?? []) s.destroy();
     this.propSprites.delete(i);
+    this.crownRims.touch(x, y);
     if (this.wheat.sprite(i)) this.wheat.set(i, null);
     this.wheat.near(x, y);
   }
@@ -2398,6 +2409,7 @@ export class WorldRenderer {
     season: Season,
     view: { x: number; y: number; w: number; h: number },
   ) {
+    this.crownRims.settle((i) => this.propSprites.get(i));
     this.treeSway.update(dt, wind, view, this.root.scale.x);
     this.landscape.blow(dt, wind);
     this.leafFall.root.visible = true;

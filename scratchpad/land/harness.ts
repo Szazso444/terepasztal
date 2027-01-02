@@ -17,6 +17,7 @@ import { isTree, TREE_SCALE } from '@src/render/assetScale';
 import * as places from '@src/render/land/places';
 import * as woods from '@src/render/land/woods';
 import * as under from '@src/render/land/under';
+import * as crownRim from '@src/render/land/crownRim';
 import * as fieldTrees from '@src/render/land/fieldTrees';
 
 const ASSETS = process.env.LAND_ASSETS!;
@@ -391,7 +392,7 @@ async function picture(args: string[]) {
               (woods as Any).woodTint && {
                 tint: (woods as Any).woodTint(
                   wood.kind,
-                  (woods as Any).shadeIn(map, x, y, p),
+                  (woods as Any).shadeIn(map, x, y, p) * ((woods as Any).depthAt?.(map, x, y) ?? 1),
                   o.season ?? 'summer',
                 ),
               }),
@@ -560,7 +561,52 @@ async function picture(args: string[]) {
       console.log('all', all.toFixed(3));
     }
     things.sort((a, b) => Number(!!b.flat) - Number(!!a.flat) || a.x + a.y - b.x - b.y);
-    for (const q of things) draw(q.key, q);
+    // the shade of one crown on those behind it, by cells
+    const foot = (q: Thing) => [
+        Math.round((q.x - q.y) * 32),
+        Math.round((q.x + q.y) * 16 - up(q.x, q.y)),
+      ],
+      crowns = things.flatMap((q) => {
+        const rim = frame(`${q.key}_rim`),
+          [x, y] = foot(q);
+        return rim ? [{ q, x, y, solid: rim.solid }] : [];
+      });
+    for (const q of things) {
+      const rim = frame(`${q.key}_rim`);
+      if (rim) {
+        const [x, y] = foot(q),
+          near = crowns.filter(
+            (c) =>
+              c.q !== q &&
+              c.q.x + c.q.y < q.x + q.y &&
+              Math.abs(c.x - x) < 130 &&
+              Math.abs(c.y - y) < 130,
+          ),
+          cells = (crownRim as Any).shadedCells(x, y, rim.cells, near);
+        for (let i = 0; i < cells.length; i += 2)
+          for (let v = 0; v < 8 * scale; v++)
+            for (let u = 0; u < 8 * scale; u++) {
+              const k = 2 / scale,
+                c =
+                  ((rim.y + rim.ay + Math.floor(cells[i + 1] * 16 + v * k)) * rim.png.width +
+                    rim.x +
+                    rim.ax +
+                    Math.floor(cells[i] * 16 + u * k)) *
+                  4,
+                d = rim.png.data;
+              if (d[c + 3])
+                put(
+                  (x + cells[i] * 8 - x0) * scale + u,
+                  (y + cells[i + 1] * 8 - y0) * scale + v,
+                  d[c],
+                  d[c + 1],
+                  d[c + 2],
+                  d[c + 3] / 255,
+                );
+            }
+      }
+      draw(q.key, q);
+    }
   }
   const png = new PNG({ width: W, height: H }),
     k = scale / zoom;

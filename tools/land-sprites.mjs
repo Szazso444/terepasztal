@@ -350,29 +350,39 @@ export function rooted(png) {
 const HALO = 9,
   HALO_DARK = 0.66,
   HALO_TONE = [14, 22, 24];
+/** World px to a side of a cell of the shade, and of one the crown fills. */
+const CELL = 8,
+  FULL = 4;
 /**
- * A tree of a stand with the shade it throws on the crowns behind: soft, deepest right at its own edge, and
- * none round the trunk, which stands on the ground. So each crown is told from the next where they meet.
+ * The shade tree `f` of a stand throws on the crowns behind it, as a picture of its own at half the size (one
+ * texel to a pixel at the sharp scale): soft, deepest right at its edge, and none round the trunk, which stands on
+ * the ground. It may fall on a crown alone and never on grass, snow or water, so the game lays it by cells (`cells`:
+ * those that hold any, in steps from the foot) where another crown fills them (`solid` of that one: how far its
+ * leaves close left and right, row over row from the foot up). See src/render/land/crownRim.ts.
  */
-export function haloed(f) {
+export function rimOf(f) {
   const { width: w, height: h, data } = f.png,
-    W = w + 2 * HALO,
-    H = h + HALO,
-    out = new PNG({ width: W, height: H });
-  out.data.fill(0);
-  PNG.bitblt(f.png, out, 0, 0, w, h, HALO, HALO);
+    side = CELL * RESOLUTION,
+    up = (v) => Math.ceil(v / side) * side,
+    L = up(f.ax + HALO),
+    T = up(f.ay + HALO),
+    W = L + up(w - f.ax + HALO),
+    H = T + up(h - f.ay),
+    dx = L - f.ax,
+    dy = T - f.ay,
+    opaque = (x, y) => x >= 0 && y >= 0 && x < w && y < h && data[(y * w + x) * 4 + 3] > 127;
   let top = h,
     low = 0;
-  for (let p = 0; p < w * h; p++)
-    if (data[p * 4 + 3] > 127) {
-      top = Math.min(top, Math.floor(p / w));
-      low = Math.floor(p / w);
-    }
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++)
+      if (opaque(x, y)) {
+        top = Math.min(top, y);
+        low = y;
+      }
   // how far each texel is from the tree, by two sweeps
   const far = new Float32Array(W * H).fill(1e6);
   for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++)
-      if (data[(y * w + x) * 4 + 3] > 127) far[(y + HALO) * W + x + HALO] = 0;
+    for (let x = 0; x < w; x++) if (opaque(x, y)) far[(y + dy) * W + x + dx] = 0;
   const sweep = (way) => {
     for (let n = 0; n < W * H; n++) {
       const k = way > 0 ? n : W * H - 1 - n,
@@ -393,23 +403,54 @@ export function haloed(f) {
   };
   sweep(1);
   sweep(-1);
-  for (let k = 0; k < W * H; k++) {
-    const a = out.data[k * 4 + 3] / 255;
-    if (a === 1 || far[k] >= HALO) continue;
-    const up = (low - (Math.floor(k / W) - HALO)) / (low - top),
-      under =
-        HALO_DARK *
-        (1 - far[k] / HALO) ** 1.4 *
-        Math.min(1, Math.max(0, (up - 0.34) / 0.16)) *
-        (1 - a),
-      whole = a + under;
-    if (whole < 0.02) continue;
-    HALO_TONE.forEach((c, i) => {
-      out.data[k * 4 + i] = Math.round((out.data[k * 4 + i] * a + c * under) / whole);
-    });
-    out.data[k * 4 + 3] = Math.round(whole * 255);
+  const png = new PNG({ width: W / 2, height: H / 2 }),
+    cells = [];
+  png.data.fill(0);
+  for (let b = 0; b < H; b += side)
+    for (let a = 0; a < W; a += side) {
+      let any = false;
+      for (let y = b; y < b + side; y += 2)
+        for (let x = a; x < a + side; x += 2) {
+          let sum = 0,
+            out = false;
+          for (const k of [y * W + x, y * W + x + 1, (y + 1) * W + x, (y + 1) * W + x + 1]) {
+            if (far[k] >= HALO) continue;
+            out ||= far[k] > 0;
+            const high = (low + dy - Math.floor(k / W)) / (low - top);
+            sum +=
+              HALO_DARK *
+              (1 - far[k] / HALO) ** 1.4 *
+              Math.min(1, Math.max(0, (high - 0.34) / 0.16));
+          }
+          if (sum < 0.08) continue;
+          any ||= out;
+          png.data.set(
+            [...HALO_TONE, Math.round((sum / 4) * 255)],
+            ((y / 2) * (W / 2) + x / 2) * 4,
+          );
+        }
+      if (any) cells.push((a - L) / side, (b - T) / side);
+    }
+  // rows of the crown that are closed, from the foot up
+  const step = FULL * RESOLUTION,
+    solid = [];
+  for (let y = f.ay - step; y > -step; y -= step) {
+    let best = [0, 0],
+      from = null;
+    for (let x = -up(f.ax); x <= w - f.ax + step; x += step) {
+      let n = 0;
+      for (let v = 0; v < step; v++)
+        for (let u = 0; u < step; u++) if (opaque(x + u + f.ax, y + v)) n++;
+      const full = n > 0.86 * step * step;
+      if (full) from ??= x / step;
+      else if (from !== null) {
+        if (x / step - from > best[1] - best[0]) best = [from, x / step];
+        from = null;
+      }
+    }
+    solid.push(...best);
   }
-  return { ...f, png: capPng(out).png, ax: f.ax + HALO, ay: f.ay + HALO };
+  return { key: `${f.key}_rim`, png: capPng(png).png, ax: L / 2, ay: T / 2, cells, solid };
 }
 /**
  * The frame with its foot on a whole `step` of texels and a size in such steps, `high` of them or a multiple
@@ -472,7 +513,7 @@ function framesOf(path, cells, pieces, group, biome) {
       list = [{ id, width, foot: held ? 0.2 : foot, kind: as }],
       frames = finishSheet(/^birch/.test(id) ? withoutScraps(own) : own, 1, list, group);
     if (kind === 'tree') return [frames[0]];
-    if (kind === 'crown') return [haloed(frames[0])];
+    if (kind === 'crown') return [{ ...frames[0], stands: true }];
     if (kind === 'post') return [{ ...frames[0], png: capPng(rooted(frames[0].png)).png }];
     if (kind === 'beast') {
       // both ways round, as the light does not turn with the beast
@@ -555,7 +596,8 @@ export function run(
         .flatMap(({ file, cells, pieces }) =>
           framesOf(join(dir, file), cells, pieces, group, biome)
             .map(snug)
-            .map((f) => (exact ? even(f, STEP, BANDS) : paired ? even(f) : f)),
+            .map((f) => (exact ? even(f, STEP, BANDS) : paired ? even(f) : f))
+            .flatMap((f) => (f.stands && exact ? [f, rimOf(f)] : [f])),
         ),
     own = read(true),
     pages = [[group, read(false), {}]];
@@ -566,7 +608,11 @@ export function run(
   let same = true;
   for (const [name, items, how] of pages) {
     const { sheet, frames } = packFrames(items, 2048);
-    for (const { key, png } of items) {
+    for (const { key, png, cells, solid } of items) {
+      if (cells) {
+        Object.assign(frames[key], { cells, solid });
+        continue;
+      }
       const cut = cutOf(png, how.exact ? STEP : 0);
       if (cut) frames[key].cut = cut;
     }

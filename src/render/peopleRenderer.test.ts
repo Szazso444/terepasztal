@@ -98,6 +98,7 @@ function world(map: GameMap, objects: Container, flattened = new Set<number>()) 
     landscape: { failed: true },
     propTint: 0xffffff,
     treeSway: { add: () => undefined },
+    crownRims: { add: () => undefined, touch: () => undefined, settle: () => undefined },
   });
   return w as unknown as {
     propSprite(x: number, y: number, p: PropInstance): Sprite;

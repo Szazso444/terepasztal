@@ -482,59 +482,76 @@ def clustered(cell, ramp, bright, up, kind, seed):
     tone = np.full((n, n), np.nan)
     tone[leaf] = 0.06
     dist = ndimage.distance_transform_edt(leaf)
-    # an old tree's crown is several boughs' crowns, each with its own light side: rounds of leaves, the lower before
-    # the higher
+    # A crown is a few boughs' crowns, each a round of leaves with its own light side, the lower before the higher.
+    # Its body comes first: one light from the upper left over the whole of it, a middle, a dark underside. The leaves
+    # only break it up, sharply in the light and hardly in the shade.
     boughs = []
-    if hx > 150:
-        for y, x in sorted(places, key=lambda _: rng.random()):
-            if dist[int(y), int(x)] > 0.16 * hx and all(np.hypot(x - q, y - p) > 0.62 * hx for p, q in boughs):
-                boughs.append((y, x))
-        boughs.sort(reverse=True)
+    room = 0.62 if hx > 150 else 0.74
+    for y, x in sorted(places, key=lambda _: rng.random()):
+        if dist[int(y), int(x)] > 0.14 * hx and all(np.hypot(x - q, y - p) > room * hx for p, q in boughs):
+            boughs.append((y, x))
+    boughs.sort(reverse=True)
+    if seed % 3 == 0:
+        # some crowns have a loose edge: sprays that stand out from it
+        rim = np.nonzero(ndimage.binary_dilation(leaf, iterations=round(3.4 * up) + 3) & ~leaf & (y_of(n) < cy + 0.5 * hy))
+        for k in rng.choice(len(rim[0]), 11, replace=False):
+            places.append((float(rim[0][k]), float(rim[1][k])))
+        places.sort()
     for y, x in places:
-        big = 0.74 + 0.46 * rng.random()
         u, v = (x - cx) / hx, (y - cy) / hy
-        # near the rim they are small, so the outline stays the painted one's
-        big *= (0.66 + 0.34 * min(1, dist[int(y), int(x)] / (rx * 1.3))) * min(1, 0.55 + 0.45 * up)
-        a, b = rx * big, ry * big
-        side = 0.6 * u + 0.74 * v
-        # (of the boughs whose round it lies in the lowest, which is before the others)
+        side = 0.55 * u + 0.84 * v
         for p, q in boughs:
-            du, dv = (x - q) / (0.56 * hx), (y - p) / (0.56 * hx)
+            du, dv = (x - q) / (0.58 * hx), (y - p) / (0.5 * hx)
             if np.hypot(du, dv) < 1:
-                side = 0.4 * side + 0.7 * (0.6 * du + 0.74 * dv)
+                side = 0.62 * side + 0.44 * (0.5 * du + 0.87 * dv)
                 break
-        # one broad cap at the upper left, and a good third of the crown in real shade
-        light = 0.43 - 0.42 * np.tanh(1.7 * (side - 0.04)) + 0.15 * tier[int(y), int(x)] + 0.1 * (rng.random() - 0.5)
-        light = min(0.86, max(0.13, light))
+        light = 0.45 - 0.46 * np.tanh(2.0 * (side + 0.0)) + 0.07 * tier[int(y), int(x)] + 0.06 * (rng.random() - 0.5)
+        light = min(0.88, max(0.12, light))
+        # where the light falls the sprays are large, and small in the shade; three kinds of them
+        sort = rng.random()
+        wide_, high_, n_ = (1.0, 1.0, lobes) if sort < 0.45 else (1.5, 0.74, lobes + 2) if sort < 0.75 else (0.66, 0.72, 5)
+        big = (0.7 + 0.5 * rng.random()) * (0.82 + 0.5 * light)
+        inside_ = dist[int(y), int(x)]
+        big *= (0.66 + 0.34 * min(1, inside_ / (rx * 1.3))) * min(1, 0.55 + 0.45 * up)
+        a, b = rx * big * wide_, ry * big * high_
         turn = rng.random() * 6.283
-        droop = (0.34 * u if kind == 'beech' else 0) + 0.3 * (rng.random() - 0.5)
+        droop = (0.34 if kind == 'beech' else 0.5 if sort >= 0.45 else 0.0) * u + 0.3 * (rng.random() - 0.5)
         reach = int(max(a, b) * 1.4) + 3
         y0, y1, x0, x1 = max(0, int(y) - reach), min(n, int(y) + reach + 1), max(0, int(x) - reach), min(n, int(x) + reach + 1)
         gy, gx = np.mgrid[y0:y1, x0:x1].astype(float)
         dx, dy = gx - x, gy - y
         px, py = (dx * np.cos(droop) + dy * np.sin(droop)) / a, (dy * np.cos(droop) - dx * np.sin(droop)) / b
         ang, far = np.arctan2(py, px), np.hypot(px, py)
-        wave = np.cos(lobes * ang + turn)
+        wave = np.cos(n_ * ang + turn)
         edge = 1 - depth + depth * wave + 0.08 * np.cos(2 * ang + 2 * turn)
         inside = far < edge
+        # how sharply its leaves are told apart
+        keen = min(1, max(0.12, (light - 0.1) / 0.5))
         # the gap: what lies right below and to the right of it is in its shade
         shade = ~inside & (np.hypot(px - 0.16, py - 0.34) < edge * 1.04)
         part = tone[y0:y1, x0:x1]
-        part[shade & ~np.isnan(part)] *= 0.5
+        part[shade & ~np.isnan(part)] *= 0.82 - 0.26 * keen
         lit = -(0.62 * px + 0.78 * py)
-        # a light tip, the middle tone, the darker lower side; between two lobes a notch
         # each lobe is a leaf: its own light is that of where it lies in the cluster, with a vein of shade between two
-        lobe = np.round((lobes * ang + turn) / 6.2832) * 6.2832 / lobes - turn / lobes
+        lobe = np.round((n_ * ang + turn) / 6.2832) * 6.2832 / n_ - turn / n_
         own = -(0.62 * np.cos(lobe) + 0.78 * np.sin(lobe)) * np.clip(far * 2.2, 0, 1)
-        value = light * np.select([own > 0.45, own > -0.35], [1.26, 1.0], 0.68)
-        value = np.where((far > 0.34 * edge) & (wave < -0.5), value * 0.76, value)
-        value = np.where((lit > 0.3) & (far > 0.45) & (wave > 0.1), np.minimum(0.97, value + 0.09), value)
+        value = light * np.select([own > 0.45, own > -0.35], [1 + 0.16 * keen, 1.0], 0.9 - 0.16 * keen)
+        value = np.where((far > 0.34 * edge) & (wave < -0.5), value * (0.94 - 0.14 * keen), value)
+        value = np.where((lit > 0.3) & (far > 0.45) & (wave > 0.1), np.minimum(0.97, value + 0.07 * keen), value)
         part[inside] = value[inside]
     grown_ = ~np.isnan(tone)
     # where no cluster lies at the rim the crown has a bay there, and no black spot before the sky
     bare = leaf & (tone < 0.0601)
     bay = ndimage.binary_propagation(np.pad(~solid, 1, constant_values=True), mask=np.pad(~solid | bare, 1, constant_values=True))[1:-1, 1:-1] & bare
+    # (but over its trunk the crown holds together)
+    low = np.nonzero((solid & ~leaf).any(1))[0]
+    trunk = np.nonzero((solid & ~leaf)[low.max() - round(0.1 * np.ptp(low))])[0].mean()
+    wander = ndimage.gaussian_filter(rng.standard_normal(n), 2.5) * 0.35 * hx
+    bay &= ~((np.abs(np.arange(n)[None, :] - trunk - wander[:, None]) < 0.17 * hx) & (y_of(n) > cy))
     grown_ &= ~bay
+    # what is left open inside is deep shade, in the light crowns of birch and maple no more than a dim green
+    fill = (0.2 if kind in ('birch', 'maple') else 0.1) + 0.5 * np.clip((cy - y_of(n)) / hy, 0, 1)
+    tone[bare & ~bay] = fill[bare & ~bay]
     out[bay, 3] = 0
     t = np.clip(np.nan_to_num(tone) * bright, 0.02, 0.99)
     stops = np.array(RAMPS[ramp], float)
@@ -552,10 +569,21 @@ def clustered(cell, ramp, bright, up, kind, seed):
         out[bark, 1:3] = np.minimum(out[bark, 1:3], out[bark, :1] * (0.8, 0.66))
     out[grown_, :3] = col[grown_]
     out[grown_, 3] = 255
+    # of the painted leaves no dark scrap is left between the new ones
+    scrap = solid & ~grown_ & ~leaf & (out[..., 1] > out[..., 0] * 1.03) & (out[..., 1] > out[..., 2] * 1.03)
+    out[scrap, 3] = 0
+    if kind == 'maple':
+        # its stem goes on up into the crown where a bough was taken from before it
+        at_ = low.max() - round(0.3 * np.ptp(low))
+        line = np.nonzero(solid[at_] & ~leaf[at_])[0]
+        line = line[np.abs(line - trunk) < 0.12 * hx]
+        for y in range(round(cy), at_):
+            gap = line[out[y, line, 3] == 0]
+            out[y, gap] = out[at_, gap]
     # a cluster that lost its bough is a speck
     label, k = ndimage.label(out[..., 3] > 0)
     size = ndimage.sum(out[..., 3] > 0, label, range(1, k + 1))
-    out[~np.isin(label, 1 + np.argmax(size)), 3] = 0
+    out[~np.isin(label, 1 + np.flatnonzero(size > 0.06 * size.max())), 3] = 0
     return np.clip(out, 0, 250).round().astype(np.uint8)
 
 

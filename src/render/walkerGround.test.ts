@@ -437,6 +437,7 @@ function propSprite(map: GameMap, x: number, y: number, p: PropInstance) {
     elevationOf: () => 0,
     propTint: 0xffffff,
     treeSway: { add: () => undefined },
+    crownRims: { add: () => undefined, touch: () => undefined, settle: () => undefined },
   });
   return (
     world as unknown as { propSprite(x: number, y: number, p: PropInstance): Sprite }

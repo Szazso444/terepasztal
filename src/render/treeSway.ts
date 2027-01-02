@@ -1,5 +1,6 @@
 import type { Sprite, Texture } from 'pixi.js';
 import type { WindState } from '../sim/wind';
+import { undress } from './cutout';
 import type { Shedding } from './leafFall';
 import { TREE_SWAY, gustAt, lot, treeLean } from './lifeMotion';
 
@@ -199,6 +200,7 @@ export class TreeSway {
       const step = t.faded ? Math.round(t.k * (FADE_STEPS.length - 1)) : 0;
       if (step !== t.shown) {
         t.shown = step;
+        undress(t.s, step !== 0);
         t.s.texture = step === 0 || !t.faded ? t.base : t.faded(FADE_STEPS[step]);
       }
       if (t.k === 0 && t.shown === 0) this.faded.delete(t);

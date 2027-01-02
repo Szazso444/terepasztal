@@ -241,7 +241,30 @@ export function shadeIn(map: GameMap, x: number, y: number, p: PropInstance) {
     ),
   );
 }
-/** The tint of a tree of a wood, `shade` (`shadeIn`) of the way back in it. */
+/** How far round a wood it is asked what country this is, tiles, and the share of the forest's light it has abroad. */
+const OVER = 8,
+  ABROAD = 1 / 3;
+/**
+ * How much of the light of a forest country falls in the wood on tile (x, y): all of it there, a third in a wood of
+ * another country (or a patch of forest in it), which would be a dark patch beside its light meadows, and over the
+ * border from one to the other within some four tiles.
+ */
+export function depthAt(map: GameMap, x: number, y: number) {
+  let all = 0,
+    own = 0;
+  for (let b = y - OVER; b <= y + OVER; b += 4)
+    for (let a = x - OVER; a <= x + OVER; a += 4) {
+      if (a < 0 || b < 0 || a >= map.w || b >= map.h) continue;
+      if (map.terrain[b * map.w + a] === Terrain.Water) continue;
+      all++;
+      if (climateAtIndex(map, b * map.w + a) === Biome.Forest) own++;
+    }
+  const t = Math.max(0, Math.min(1, (own / Math.max(1, all) - 0.5) / 0.22));
+  return ABROAD + (1 - ABROAD) * t * t * (3 - 2 * t);
+}
+/** Whether the wood on tile (x, y) has less than half of the forest's light. */
+const isAbroad = (map: GameMap, x: number, y: number) => depthAt(map, x, y) < 0.5;
+/** The tint of a tree of a wood, `shade` (`shadeIn` by `depthAt`) of the way back in it. */
 export function woodTint(kind: string, shade: number, season: Season) {
   const own = KIND_TONE[kind],
     [dark, blue] = DEPTH[season],
@@ -261,7 +284,8 @@ const aloneIn = (wx: number, wy: number) => {
 /**
  * What tree, bush or boulder `p` on world tile (wx, wy) of a forest country looks like: one of its
  * wood's. `behind` says that wood stands before it on the camera's side, `deep` how much of the
- * land round it is wood: the rim is low, and within some crowns rise over the others. Anything else keeps its own.
+ * land round it is wood: the rim is low, and within some crowns rise over the others. `abroad` is a wood in another
+ * country, lighter: no old trees with their broad shade stand there, and none of the dark ones. Anything else keeps its own.
  */
 export function woodland(
   wx: number,
@@ -269,6 +293,7 @@ export function woodland(
   p: PropInstance,
   behind = false,
   deep = 0.5,
+  abroad = false,
 ): Grown {
   const roll = (k: number) =>
     hash2(Math.round(wx * 7 + p.ox * 50) + k * 13, Math.round(wy * 7 + p.oy * 50) - k * 5, 3323);
@@ -289,8 +314,11 @@ export function woodland(
       name = names[shapeOf(names.length)],
       kind = name.slice(12).split('_')[0],
       // (an old beech has a crown to the ground: two side by side would be one mound of leaves)
-      old = deep > 0.7 && (wood === 'beech' ? aloneIn(wx, wy) && roll(6) < 0.5 : roll(6) < 0.12),
-      dark = behind && SHADED[kind] && roll(2) < 0.36,
+      old =
+        !abroad &&
+        deep > 0.7 &&
+        (wood === 'beech' ? aloneIn(wx, wy) && roll(6) < 0.5 : roll(6) < 0.12),
+      dark = !abroad && behind && SHADED[kind] && roll(2) < 0.36,
       shown =
         old && OLD[kind] ? OLD[kind] : dark ? SHADED[kind][shapeOf(SHADED[kind].length)] : name;
     if (NATIVE.test(shown))
@@ -343,11 +371,24 @@ export function crowded(map: GameMap, x: number, y: number, p: PropInstance) {
   if (map.terrain[i] !== Terrain.Forest || !TREES.has(p.kind) || !list) return false;
   if (!woodlandAt(map, x, y, p)) return false;
   const at = list.filter((q) => TREES.has(q.kind)).indexOf(p);
-  return at > 1 || opening(map, x, y) || (at > 0 && (deepIn(map, x, y) || woodBefore(map, x, y)));
+  return (
+    at > 1 ||
+    opening(map, x, y) ||
+    parted(map, x, y) ||
+    (at > 0 && (deepIn(map, x, y) || woodBefore(map, x, y)))
+  );
 }
 /** Tiles from one gap to the next, and how long each is. */
 const GAPS = 4,
   LONG = 3;
+/**
+ * Whether tile (x, y) of a stand of some size is left open so that the trunks and forks behind it show: every sixth
+ * of them, never two beside each other.
+ */
+const parted = (map: GameMap, x: number, y: number) =>
+  !isAbroad(map, x, y) &&
+  woodRound(map, x, y) >= 6 &&
+  (((x + map.originX + 2 * (y + map.originY)) % 6) + 6) % 6 === 0;
 /** With wood on every side of it, or on all but one. */
 const deepIn = (map: GameMap, x: number, y: number) => woodRound(map, x, y) >= 8;
 /**
@@ -384,5 +425,9 @@ export function woodlandAt(map: GameMap, x: number, y: number, p: PropInstance):
   if (climate !== Biome.Forest && !(map.terrain[i] === Terrain.Forest && WOODED.has(climate)))
     return null;
   const behind = x + 1 < map.w && map.terrain[i + map.w + 1] === Terrain.Forest;
-  return woodland(x + map.originX, y + map.originY, p, behind, woodRound(map, x, y) / 9);
+  return woodland(
+    ...([x + map.originX, y + map.originY, p, behind] as const),
+    woodRound(map, x, y) / 9,
+    isAbroad(map, x, y),
+  );
 }

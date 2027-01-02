@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';
-import { biomes, even, haloed, run, withShade } from './land-sprites.mjs';
+import { biomes, even, rimOf, run, withShade } from './land-sprites.mjs';
 
 describe("a biome's own atlas", () => {
   it('is what its painted sheets give', () => {
@@ -107,15 +107,23 @@ describe('a tree of a stand', () => {
   const f = { key: 't', png, ax: 30.5, ay: 79 };
 
   it('shades what is behind its crown, and no ground beside its trunk', () => {
-    const out = haloed(f),
-      dx = out.ax - f.ax,
-      dy = out.ay - f.ay,
-      alpha = (x, y) => out.png.data[((y + dy) * out.png.width + x + dx) * 4 + 3];
+    const rim = rimOf({ ...f, ax: 31 }),
+      // texel (x, y) of the picture, on the shade at half its size
+      alpha = (x, y) =>
+        rim.png.data[
+          ((Math.floor((y - f.ay) / 2) + rim.ay) * rim.png.width +
+            Math.floor((x - 31) / 2) +
+            rim.ax) *
+            4 +
+            3
+        ];
     expect(alpha(3, 20)).toBeGreaterThan(60);
-    expect(alpha(3, 20)).toBeGreaterThan(alpha(0, 20));
+    expect(alpha(3, 20)).toBeGreaterThan(alpha(-3, 20));
     expect(alpha(30, 1)).toBeGreaterThan(20);
     expect(alpha(25, 74)).toBe(0);
-    expect(alpha(30, 20)).toBe(255);
+    // laid by cells of whole world px from the foot
+    for (const v of [rim.ax, rim.ay, rim.png.width, rim.png.height]) expect(v % 16).toBe(0);
+    expect(rim.cells.length).toBeGreaterThan(8);
   });
 
   it('has its foot and its size on whole pairs of texels', () => {

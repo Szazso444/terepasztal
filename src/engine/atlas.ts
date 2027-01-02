@@ -11,6 +11,8 @@ export interface FrameDef {
   ay: number;
   /** see `FrameInfo` */
   cut?: readonly number[];
+  cells?: readonly number[];
+  solid?: readonly number[];
 }
 export interface AtlasImage {
   image: HTMLCanvasElement | HTMLImageElement;
@@ -74,6 +76,9 @@ export interface FrameInfo {
   h: number;
   /** how far its paint reaches left and right, in bands from top to bottom (render/cutout.ts) */
   cut?: readonly number[];
+  /** of the shade a crown throws: its cells, and how far the crown's own leaves close (land/crownRim.ts) */
+  cells?: readonly number[];
+  solid?: readonly number[];
 }
 
 /**
@@ -383,6 +388,7 @@ export class AtlasRegistry {
         w: f.w / resolution,
         h: f.h / resolution,
         ...(f.cut && { cut: f.cut }),
+        ...(f.cells && { cells: f.cells, solid: f.solid }),
       });
       this.framesVersion++;
     }

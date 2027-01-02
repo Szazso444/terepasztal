@@ -52,3 +52,18 @@ export function standing(f: FrameInfo): Sprite {
   // what draws on it (sway, tint, fading, depth) asks for no more than a sprite and a mesh both have
   return new Mesh({ geometry, texture: f.texture }) as unknown as Sprite;
 }
+
+const clothes = new WeakMap<object, { plain: MeshGeometry; own: MeshGeometry | null }>();
+/** Gives the cut out picture `m` a shape of its own, or with null the one it came with. */
+export function dress(m: Mesh, own: MeshGeometry | null) {
+  const had = clothes.get(m),
+    plain = had?.plain ?? (m.geometry as MeshGeometry);
+  clothes.set(m, { plain, own });
+  m.geometry = own ?? plain;
+  had?.own?.destroy();
+}
+/** Takes that shape off while the picture shows another texture, which has no more than the picture itself on it. */
+export function undress(m: object, off: boolean) {
+  const has = clothes.get(m);
+  if (has?.own) (m as Mesh).geometry = off ? has.plain : has.own;
+}

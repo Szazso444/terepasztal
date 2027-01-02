@@ -140,6 +140,8 @@ export function coatOf(key: string): Coat {
     group = key.slice(0, slash),
     name = key.slice(slash + 1);
   if (group === 'structures') return 'built';
+  // the shade of one crown on another
+  if (name.endsWith('_rim')) return 'none';
   // the boards of a level crossing are swept with the road
   if (group === 'track') return name.startsWith('level_crossing') ? 'none' : 'track';
   // a biome's own pictures (tools/land-sprites.mjs) are asked as the wild plants are

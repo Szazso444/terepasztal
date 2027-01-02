@@ -69,23 +69,31 @@ describe('the woods', () => {
     expect(trees).toBeGreaterThan(50);
   });
 
-  it('leaves one tree to a tile deep within, and gaps down to the floor, but no hole in its rim', () => {
+  it('leaves one tree to a tile deep within, and gaps down to the floor, but few in its rim', () => {
     const map = emptyMap(3, 24, 24, Terrain.Forest);
     map.biome.fill(Biome.Forest);
     for (let y = 0; y < 24; y++) map.terrain[y * 24 + 23] = Terrain.Grass;
     const three = [0, 0.3, -0.3].map((ox) => ({ kind: 'oak' as const, variant: 0, ox, oy: ox }));
     for (let i = 0; i < 24 * 24; i++) map.props.set(i, three);
     const left = (x: number, y: number) => three.filter((p) => !crowded(map, x, y, p)).length;
-    let gaps = 0;
+    let gaps = 0,
+      missing = 0;
     for (let y = 2; y < 22; y++) {
       for (let x = 2; x < 20; x++) {
         expect(left(x, y)).toBeLessThanOrEqual(1);
         if (!left(x, y)) gaps++;
       }
-      expect(left(22, y)).toBe(2);
+      // on the rim one is missing now and then, so that trunks show, and never two beside each other
+      if (left(22, y) !== 2) {
+        missing++;
+        expect(left(22, y)).toBe(0);
+        expect(left(22, y - 1)).toBe(2);
+      }
     }
+    expect(missing).toBeGreaterThan(2);
+    expect(missing).toBeLessThan(10);
     expect(gaps / (20 * 18)).toBeGreaterThan(0.05);
-    expect(gaps / (20 * 18)).toBeLessThan(0.3);
+    expect(gaps / (20 * 18)).toBeLessThan(0.42);
   });
 
   it('stands in order of light: the first row before the camera is lighter than those behind it', () => {
@@ -142,7 +150,11 @@ describe('the woods', () => {
 
   it('has just the trees drawn at their painted size on the page read texel by texel', () => {
     expect(stand.exact).toBe(true);
-    expect(Object.keys(stand.frames).filter((k) => !NATIVE.test(k))).toEqual([]);
+    // (and the shade each of a stand throws on the next)
+    const trees = Object.keys(stand.frames).filter((k) => !k.endsWith('_rim'));
+    expect(trees.filter((k) => !NATIVE.test(k))).toEqual([]);
+    for (const k of Object.keys(stand.frames))
+      if (k.endsWith('_rim')) expect(trees).toContain(k.slice(0, -4));
     expect(Object.keys(plants.frames).filter((k) => NATIVE.test(k))).toEqual([]);
   });
 
