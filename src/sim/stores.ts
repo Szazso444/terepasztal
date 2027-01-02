@@ -514,10 +514,8 @@ export class StoreRegistry {
   private deps: StoreDeps | null = null;
   private clock: FlowClock = { time: 0, tracking: false };
   private stores = new Map<string, Store>();
-  /** towns that have no store to put goods in (Normal), found by the last refresh */
-  private unfounded = new Set<number>();
-  /** the stores a load is about to fill, so that the refresh before it keeps their places */
-  private arriving = new Set<string>();
+  /** the stores of towns not founded yet (Normal): trains use them, the land around does not */
+  private unfounded = new Set<string>();
   /** power plants at work, counted by the last refresh */
   private plants = 0;
   /** the levels of all depots added up, counted by the last refresh */
@@ -612,18 +610,13 @@ export class StoreRegistry {
     for (const t of easy ? [] : towns.towns) {
       const hall = towns.station(t);
       if (!hall) continue;
-      const key = `town:${t.id}`;
-      // with a common stock to fall back on, a Townhouse alone is no store: that comes with the
-      // Warehouse and the House that found the town. Goods a town held before it lost them stay,
-      // for trains to take away, and no more join them
-      const open = !hasGlobalStock() || towns.founded(t);
-      if (!open) {
-        this.unfounded.add(t.id);
-        if (!this.holdsGoods(key)) continue;
-      } else if (waited.has(t.id)) this.onMessage?.(STR.stores.townOpens(t.name), 'good');
-      const townCap = !open ? 0 : rules.townStoreCap + rules.warehouseCap * (levels.get(t.id) ?? 0);
+      // with a common stock to fall back on, a Townhouse alone does not take what is made around it:
+      // that comes with the House and the Warehouse that found the town. Trains may use it all along
+      if (hasGlobalStock() && !towns.founded(t)) this.unfounded.add(`town:${t.id}`);
+      else if (waited.has(`town:${t.id}`)) this.onMessage?.(STR.stores.townOpens(t.name), 'good');
+      const townCap = rules.townStoreCap + rules.warehouseCap * (levels.get(t.id) ?? 0);
       want.push({
-        key,
+        key: `town:${t.id}`,
         kind: 'town',
         anchor: { x: hall.x, y: hall.y },
         capOf: (id) => (id === 'power' ? 0 : townCap),
@@ -640,7 +633,7 @@ export class StoreRegistry {
           anchor,
           capOf: (id) => (id === 'power' ? 0 : rules.depotCap),
         });
-      } else if (!easy && s.def.stockpile && !this.openTownAt(s.x, s.y)) {
+      } else if (!easy && s.def.stockpile && !this.foundedAt(s.x, s.y)) {
         const level = s.level;
         want.push({
           key: stationKey(s),
@@ -783,25 +776,16 @@ export class StoreRegistry {
     const k = tileKey(x, y);
     const have = this.townAtTile.get(k);
     if (have !== undefined) return have;
-    const t = gameMode() === 'easy' ? this.d.towns.townAt(x, y) : this.openTownAt(x, y);
+    const t = gameMode() === 'easy' ? this.d.towns.townAt(x, y) : this.foundedAt(x, y);
     const out =
       (t && (gameMode() === 'easy' ? this.global : this.stores.get(`town:${t.id}`))) || null;
     if (k >= 0) this.townAtTile.set(k, out);
     return out;
   }
-  /** The town whose reach covers the tile, when it has a store for what is made there. */
-  private openTownAt(x: number, y: number): Town | null {
+  /** The town whose reach covers the tile, when what is made there is the town's. */
+  private foundedAt(x: number, y: number): Town | null {
     const t = this.d.towns.townAt(x, y);
-    return t && !this.unfounded.has(t.id) ? t : null;
-  }
-  /** Whether the store only keeps what a town held before it lost its House or its Warehouse. */
-  private isLeftover(key: string): boolean {
-    return key.startsWith('town:') && this.unfounded.has(Number(key.slice(5)));
-  }
-  /** Whether the store of this key holds goods, or is about to (a load). */
-  private holdsGoods(key: string): boolean {
-    if (this.arriving.has(key)) return true;
-    return [...(this.stores.get(key)?.amounts.values() ?? [])].some((n) => n > 1e-6);
+    return t && !this.unfounded.has(`town:${t.id}`) ? t : null;
   }
   /** The id of the town whose reach covers the tile, kept like `townStore`; null for none. */
   townIdAt(x: number, y: number): number | null {
@@ -823,7 +807,6 @@ export class StoreRegistry {
     // a Townhouse stands at the heart of its own town's reach
     if (gameMode() === 'easy') return st.def.id === 'town' || st.def.stockpile ? this.global : null;
     if (st.def.id === 'town') {
-      // what an unfounded town still holds is taken from its Townhouse
       const t = this.d.towns.byStation(st.id);
       return (t && this.stores.get(`town:${t.id}`)) ?? null;
     }
@@ -838,7 +821,7 @@ export class StoreRegistry {
   nearest(x: number, y: number, range = rules.buildReach): Store[] {
     const found: { s: Store; d: number }[] = [];
     for (const s of this.stores.values()) {
-      if (!hasPlace(s) || this.isLeftover(s.key)) continue;
+      if (!hasPlace(s)) continue;
       const d = Math.max(Math.abs(s.anchor.x - x), Math.abs(s.anchor.y - y));
       if (d <= range) found.push({ s, d });
     }
@@ -853,8 +836,12 @@ export class StoreRegistry {
     const k = tileKey(x, y);
     const have = this.supplierAtTile.get(k);
     if (have !== undefined) return have;
-    const out =
-      gameMode() === 'easy' ? this.global : (this.townStore(x, y) ?? this.nearest(x, y)[0] ?? null);
+    const near = () => {
+      const all = this.nearest(x, y);
+      // the Townhouse of a town not founded yet serves only where there is nothing else
+      return all.find((s) => !this.unfounded.has(s.key)) ?? all[0] ?? null;
+    };
+    const out = gameMode() === 'easy' ? this.global : (this.townStore(x, y) ?? near());
     if (k >= 0) this.supplierAtTile.set(k, out);
     return out;
   }
@@ -885,7 +872,11 @@ export class StoreRegistry {
     if (reach <= 0 || gameMode() !== 'normal' || this.townStore(x, y)) return own;
     const depot = this.depotDistance(x, y);
     if (depot > reach) return own;
-    if (own && Math.max(Math.abs(own.anchor.x - x), Math.abs(own.anchor.y - y)) <= depot)
+    if (
+      own &&
+      !this.unfounded.has(own.key) &&
+      Math.max(Math.abs(own.anchor.x - x), Math.abs(own.anchor.y - y)) <= depot
+    )
       return own;
     return this.global;
   }
@@ -1064,13 +1055,7 @@ export class StoreRegistry {
    * good it brings, past the caps too.
    */
   load(list: StoreJSON[]) {
-    this.arriving = new Set(
-      list
-        .filter((j) => typeof j?.key === 'string' && [...savedGoods(j)].some(([, n]) => n > 1e-6))
-        .map((j) => j.key),
-    );
     this.refresh();
-    this.arriving.clear();
     for (const s of this.stores.values()) {
       s.amounts.clear();
       s.famine = false;

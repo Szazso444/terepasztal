@@ -81,8 +81,9 @@ export function depotWith(
 }
 
 /**
- * The world with every town in it counted as founded, for a test that needs a town's store and not
- * the House and the Warehouse that open it on Normal (`src/sim/unfoundedTown.test.ts` has those).
+ * The world with every town in it counted as founded, for a test whose goods and people are the
+ * town's and not about the House and the Warehouse that make them so on Normal
+ * (`src/sim/unfoundedTown.test.ts` is).
  */
 export function asFounded(w: SimWorld): SimWorld {
   w.towns.founded = () => true;

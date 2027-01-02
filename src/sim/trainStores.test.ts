@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { simWorld, line, station, type SimWorld } from '../testing/simWorld';
-import { townWith } from '../testing/storeFixtures';
+import { asFounded, townWith } from '../testing/storeFixtures';
 import { TrackGraph } from '../world/track';
 import { Dir } from '../engine/iso';
 import { locoDef, wagonDef } from '../gacha/items';
@@ -455,7 +455,7 @@ describe('trains and the global stock', () => {
   });
 
   it('a crew pays at a harvester in a town from the stock when the town store is empty', () => {
-    const w = normal();
+    const w = asFounded(normal());
     line(w, 2, ROW, 60);
     const town = townWith(w, {}, { x: 34, y: ROW - 1 });
     const farm = station(w, 'farm', 38, ROW - 1);

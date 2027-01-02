@@ -54,8 +54,9 @@ the fact and have no tag. Every release from the next one on is tagged `vX.Y.Z`
   four-gate Depot when Narrow Gauge is barred in tuning); another depot is allowed per nine chunks
   of land. New trains roll out of the depot you pick, and each depot is a store of its own.
 - **Towns**: a Town Station (25 tiles from any other) with a Townhouse and a Warehouse within seven
-  tiles founds a town; name it when placing (rename any time). On Normal a town has a store of its
-  own only once it is founded; until then its Townhouse takes nothing from the shared stock. Stations inside carry the town's
+  tiles founds a town; name it when placing (rename any time). On Normal what is made in
+  its reach goes to the town's own store only once it is founded; until then the Townhouse keeps
+  what trains set down there and no more. Stations inside carry the town's
   name, the overview colours its reach and the left-hand panel lists population, output and use.
 - **Ages**: every game starts in the **Steam Age**. The next age is ready once its goals are met
   (in `src/data/ages.json`, checked every in-game hour). Every goal counts residents whose needs are

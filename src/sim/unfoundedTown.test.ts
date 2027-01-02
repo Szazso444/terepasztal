@@ -1,5 +1,5 @@
-// On Normal a town has a store of its own once it is founded: until then its Townhouse takes nothing
-// away from the common stock, which pays for the trains.
+// On Normal what is made in a town's reach is the town's once it is founded: until then it stays with
+// the common stock, which pays for the trains.
 import { afterEach, describe, expect, it } from 'vitest';
 import { rules, DEFAULT_RULES, modeRules } from './rules';
 import { setGameMode, type GameMode } from './gameMode';
@@ -34,25 +34,34 @@ function house(w: SimWorld, x = 22, y = 33) {
 const warehouse = (w: SimWorld) => station(w, 'warehouse', 26, 29);
 
 describe('a Townhouse without its town, on Normal', () => {
-  it('has no store, and the works beside the depot go on with the common stock', () => {
-    const { w, hall, yard, key } = world('normal');
-    expect(w.stores.byKey(key)).toBeUndefined();
-    expect(hall.dock).toBeNull();
+  it('takes nothing that is made around it: works beside the depot keep to the common stock', () => {
+    const { w, yard } = world('normal');
     expect(w.stores.townStore(yard.x, yard.y)).toBeNull();
+    expect(yard.outlet).toBeNull();
     expect(w.stores.worksSupplier(28, 28)).toBe(w.stores.global);
   });
 
-  it('gets its store with the last of House and Warehouse, whichever comes last', () => {
+  it('still takes what a train sets down, so that no train is stuck with its load', () => {
+    const { w, hall, key } = world('normal');
+    expect(hall.dock).toBe(w.stores.byKey(key));
+    expect(hall.roomFor('wood')).toBeGreaterThan(0);
+  });
+
+  it('serves a works far from every depot, where there is no other store', () => {
+    const { w, key } = world('normal');
+    expect(w.stores.worksSupplier(8, 34)).toBe(w.stores.byKey(key));
+  });
+
+  it('takes over the land around it with the last of House and Warehouse, whichever that is', () => {
     for (const first of ['house', 'warehouse'] as const) {
-      const { w, hall, key } = world('normal');
+      const { w, yard, key } = world('normal');
       if (first === 'house') house(w);
       else warehouse(w);
-      expect(w.stores.byKey(key), first).toBeUndefined();
+      expect(w.stores.townStore(yard.x, yard.y), first).toBeNull();
       if (first === 'house') warehouse(w);
       else house(w);
-      expect(w.stores.byKey(key)?.cap('wood'), first).toBeGreaterThan(0);
-      expect(hall.dock, first).toBe(w.stores.byKey(key));
-      expect(w.stores.townStore(hall.x, hall.y), first).toBe(w.stores.byKey(key));
+      expect(w.stores.townStore(yard.x, yard.y), first).toBe(w.stores.byKey(key));
+      expect(yard.outlet, first).toBe(w.stores.byKey(key));
     }
   });
 
@@ -66,49 +75,24 @@ describe('a Townhouse without its town, on Normal', () => {
     expect(w.stores.byKey(`st:${wh.id}`)).toBeUndefined();
     expect(w.stores.byKey(key)!.get('wood')).toBe(40);
   });
-});
 
-describe('a town that loses its last House', () => {
-  /** A founded town with 50 wood that loses its House. */
-  function lost() {
-    const at = world('normal');
-    warehouse(at.w);
-    const d = house(at.w);
-    at.w.stores.byKey(at.key)!.amounts.set('wood', 50);
-    at.w.builder.dropDecor(d);
-    return at;
-  }
-
-  it('keeps its goods at the Townhouse for a train, out of the common stock, and takes no more', () => {
-    const { w, hall, yard, key } = lost();
-    const left = w.stores.byKey(key)!;
-    expect(left.get('wood')).toBe(50);
-    expect(w.stores.global.get('wood')).toBe(0);
-    expect(hall.dock).toBe(left);
-    expect(hall.roomFor('wood')).toBe(0);
-    expect(w.stores.townStore(yard.x, yard.y)).toBeNull();
-    expect(w.stores.nearest(yard.x, yard.y)).not.toContain(left);
-  });
-
-  it('keeps them through a save and a load', () => {
-    const { w, key } = lost();
+  it('keeps the goods of a town that loses its House, out of the common stock, through a save', () => {
+    const { w, yard, key } = world('normal');
+    warehouse(w);
+    const d = house(w);
+    w.stores.byKey(key)!.amounts.set('wood', 50);
+    w.builder.dropDecor(d);
     w.stores.load(w.stores.toJSON());
+    expect(w.stores.townStore(yard.x, yard.y)).toBeNull();
     expect(w.stores.byKey(key)!.get('wood')).toBe(50);
     expect(w.stores.global.get('wood')).toBe(0);
   });
-
-  it('has no store left once the goods are gone', () => {
-    const { w, key } = lost();
-    w.stores.byKey(key)!.amounts.set('wood', 0);
-    w.stores.refresh();
-    expect(w.stores.byKey(key)).toBeUndefined();
-  });
 });
 
-it('changes nothing on Hard, where there is no common stock: the Townhouse is a store at once', () => {
-  const { w, hall, key } = world('hard');
-  expect(hall.dock).toBe(w.stores.byKey(key));
-  expect(w.stores.byKey(key)!.cap('wood')).toBeGreaterThan(0);
+it('changes nothing on Hard, which has no common stock: the Townhouse serves its land at once', () => {
+  const { w, yard, key } = world('hard');
+  expect(w.stores.townStore(yard.x, yard.y)).toBe(w.stores.byKey(key));
+  expect(yard.outlet).toBe(w.stores.byKey(key));
 });
 
 it('tells the player once, when the town opens its store', () => {
