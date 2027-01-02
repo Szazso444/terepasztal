@@ -14,6 +14,8 @@ import {
   overlaps,
   planLevels,
   RELIEF,
+  SPARE,
+  STEEP,
   type Gaze,
   type Picture,
 } from './groundLevels';
@@ -326,7 +328,7 @@ describe('planLevels and the relief', () => {
 
   it('takes no plan past budget + RELIEF that was not past it without relief', () => {
     const { big, flat } = maps();
-    expect(RELIEF).toBeLessThanOrEqual(AHEAD);
+    expect(RELIEF).toBeLessThanOrEqual(SPARE);
     onPaths((gaze) => {
       expect(bytes(big, planLevels(big, gaze))).toBeLessThanOrEqual(
         Math.max(BUDGET + RELIEF, bytes(flat, planLevels(flat, gaze))),
@@ -334,18 +336,22 @@ describe('planLevels and the relief', () => {
     });
   });
 
-  it('holds level 1 of every difference of 3 and more from zoom 0.75 in, wherever the view', () => {
-    for (const map of [maps().big, generated(352, 7), generated(352, 99)]) {
-      expect(map.some((p) => p.relief >= 3)).toBe(true);
+  it('holds level 1 of every steep picture from zoom 0.75 in, wherever the view', () => {
+    // a 1920 x 1080 view at rest; the seeds where the steep pictures take the most
+    const others = [7, 99, 11, 42, 123, 2024].map((seed) => generated(352, seed)),
+      spots = [[0, 176 * 32]];
+    for (let tx = 44; tx < 352; tx += 44)
+      for (let ty = 44; ty < 352; ty += 44) spots.push([(tx - ty) * 32, (tx + ty) * 16]);
+    for (const map of [maps().big, ...others]) {
+      expect(map.some((p) => p.relief >= STEEP)).toBe(true);
       for (const zoom of [0.75, 1, 1.5, 2])
-        for (let tx = 44; tx < 352; tx += 44)
-          for (let ty = 44; ty < 352; ty += 44) {
-            const wishes = planLevels(map, gazeAt((tx - ty) * 32, (tx + ty) * 16, zoom)),
-              short = map.filter((p, i) => p.relief >= 3 && wishes[i].level > 1);
-            expect(short.length, `zoom ${zoom} at ${tx},${ty}`).toBe(0);
-          }
+        for (const [x, y] of spots) {
+          const wishes = planLevels(map, gazeAt(x, y, zoom)),
+            short = map.filter((p, i) => p.relief >= STEEP && wishes[i].level > 1);
+          expect(short.length, `zoom ${zoom} at ${x},${y}`).toBe(0);
+        }
     }
-  });
+  }, 60_000);
 
   it('gives a flat picture level 1 past the view only when the steeper relief has it', () => {
     const { big } = maps(),

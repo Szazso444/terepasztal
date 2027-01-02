@@ -12,7 +12,8 @@ import {
   levelSpan,
   neededLevel,
   overlaps,
-  RELIEF,
+  SPARE,
+  STEEP,
 } from './groundLevels';
 import { tileLevels } from '../world/elevation';
 import { generateMap } from '../world/mapgen';
@@ -636,14 +637,37 @@ describe('GroundDetail and the relief of a big map', () => {
     ));
   };
 
-  // the allowance covers differences of 3 and more at every zoom that reads level 0
+  // A pan of 600 world pixels and back, four times, from a settled camera at 0.75. The planner
+  // without relief made 240 restores here, and one that filled the limit with relief 972.
+  it('restores little more on a pan than it did without the relief', async () => {
+    const w = world(size, true, reliefOf()),
+      y = 176 * 32;
+    let time = 0;
+    const frame = async (x: number) => {
+      w.detail.step(viewAt(x, y, 0.75), 0.75, (time += 16));
+      expect(w.detail.held).toBeLessThanOrEqual(BUDGET + SPARE);
+      await w.slow.answer();
+    };
+    await frame(0);
+    w.places.forEach((_, i) => w.paint(i));
+    for (let n = 0; n < 150; n++) await frame(0);
+    const before = w.detail.restores;
+    for (let cycle = 0; cycle < 4; cycle++)
+      for (const back of [false, true]) {
+        for (let n = 1; n <= 30; n++) await frame(back ? 600 - n * 20 : n * 20);
+        for (let n = 0; n < 60; n++) await frame(back ? 0 : 600);
+      }
+    expect(w.detail.restores - before).toBeLessThanOrEqual(1.3 * 240);
+  }, 60_000);
+
+  // the allowance covers the steep pictures at every zoom that reads level 0
   for (const zoom of [0.75, 1, 1.5, 2])
-    it(`shows relief of 3 and more at most one level short after a far jump at ${zoom}`, async () => {
+    it(`shows steep relief at most one level short after a far jump at ${zoom}`, async () => {
       const w = world(size, true, reliefOf());
       let time = 0;
       const frame = (view: ReturnType<typeof viewAt>) => {
         w.detail.step(view, zoom, (time += 16));
-        expect(w.detail.held).toBeLessThanOrEqual(BUDGET + RELIEF);
+        expect(w.detail.held).toBeLessThanOrEqual(BUDGET + SPARE);
       };
       let seed = 7;
       const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
@@ -667,7 +691,7 @@ describe('GroundDetail and the relief of a big map', () => {
         view = somewhere();
         frame(view);
         w.places.forEach((p, i) => {
-          if (relief[i] >= 3 && overlaps(p, view))
+          if (relief[i] >= STEEP && overlaps(p, view))
             expect(
               w.card.on.get(w.textures[i].source)!.level - neededLevel(zoom, p),
               `chunk ${i}, difference ${relief[i]}, jump ${jump}`,

@@ -4,6 +4,7 @@ import { workerUnpacker, type Unpacker } from './groundCopy';
 import { putTopLevel } from './groundGl';
 import {
   BUDGET,
+  isBig,
   levelBytes,
   limitFor,
   overlaps,
@@ -295,7 +296,8 @@ export class GroundDetail {
       wished += levelBytes(e.width, e.height, e.wish.level);
     });
     // a view that does not fit the budget is held whole all the same
-    this.limit = Math.max(limitFor(this.gaze, this.budget), wished);
+    const hilly = list.some((e) => e.relief) && isBig(list, this.budget);
+    this.limit = Math.max(limitFor(this.gaze, this.budget, hilly), wished);
   }
 
   private cut(e: Entry, level: number) {
