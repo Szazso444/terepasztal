@@ -225,7 +225,10 @@ const SILT: RGB = [240, 220, 180],
   LIP: RGB = [255, 238, 194],
   CRACK: RGB = [138, 98, 66],
   FROST: RGB = [222, 224, 220],
-  VARNISHED: RGB = [136, 96, 70];
+  VARNISHED: RGB = [136, 96, 70],
+  /** ground the wind has packed hard */
+  PACKED_PALE: RGB = [250, 226, 176],
+  PACKED_COLD: RGB = [222, 209, 184];
 /** Which way along a crest of the dunes the picture goes down. */
 const DOWNHILL = Math.sign(fromWind(0, 1)[0] + fromWind(0, 1)[1]);
 
@@ -534,18 +537,39 @@ function forms(season: Season): Forms {
       );
       // the quiet of a wide flat: here the wind has packed it, pale and smooth, there it has left dark gravel
       if (!lee && !behind) {
-        const calm = (1 - unit(great.sand * tall * 1.6)) * (1 - 0.3 * unit(v[RIPPLES] * 2)),
+        // (on the long back of a dune too, but not up at its crest)
+        const calm =
+            (1 - tall * (1 - (great.crest <= 0 ? unit((-great.crest - 0.3) / 0.5) : 1))) *
+            (1 - 0.3 * unit(v[RIPPLES] * 2)) *
+            // the clay keeps its plates
+            (1 - unit(v[PAN] * 3 + 0.4)),
           hard =
             calm *
-            unit((surfaceNoise(wx / 5.3 + 11, wy / 4.1 - 22, 4211) - 0.6 + fray * 0.07) / 0.03),
+            unit(
+              (surfaceNoise(wx / 5.3 + 56, wy / 4.1 - 2, 4211) * 0.72 +
+                surfaceNoise(wx / 1.6 + 5, wy / 1.6, 4229) * 0.28 -
+                0.73 +
+                fray * 0.07) /
+                0.03,
+            ),
           dark =
             calm *
-            (1 - hard) *
-            unit((surfaceNoise(wx / 4.4 - 2, wy / 5.6 + 21, 4213) - 0.6 + fray * 0.16) / 0.1);
+            unit(
+              (surfaceNoise(wx / 4.4 - 3, wy / 5.6 + 42, 4213) * 0.8 +
+                surfaceNoise(wx / 1.4, wy / 1.4 + 9, 4231) * 0.2 -
+                0.55 +
+                fray * 0.16) /
+                0.1,
+            );
         if (hard > 0) {
-          toward(color, sand.lit, 0.58 * hard);
+          toward(color, sand.lit, 0.5 * hard);
+          toward(
+            color,
+            sand.frost ? PACKED_COLD : PACKED_PALE,
+            (0.46 + 0.4 * Math.max(0, 1 - v[LEVEL])) * hard,
+          );
           // where it ends the loose sand lies a finger higher
-          toward(color, sand.shade, 0.5 * hard * (1 - hard) * 4 * 0.5);
+          toward(color, sand.shade, 1.5 * hard * (1 - hard));
         }
         if (dark > 0) gravel(wx, wy, dark, color);
         rough *= 1 - hard;

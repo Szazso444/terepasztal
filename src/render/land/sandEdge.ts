@@ -195,6 +195,8 @@ export class SandEdge {
     this.across = Math.ceil(pic.width / pic.scale / SQUARE) + 1;
     this.fans = [];
     for (const e of edges) {
+      // another land's own bank
+      if (e.own < 0.03) continue;
       if (!e.ends) {
         const list = near(e);
         e.ends = [endOf(e.ax, e.ay, e, list), endOf(e.bx, e.by, e, list)];
