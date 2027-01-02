@@ -25,7 +25,7 @@ import {
   sculptMountains,
 } from './mountains';
 import type { CanyonPlan } from './canyon';
-import { MESA_STYLE, layMesa, type MesaStyle } from './mesa';
+import { MESA_STYLE, MESA_SWITCHES, layMesa, type MesaStyle, type MesaSwitches } from './mesa';
 
 export interface MapGenParams {
   w: number;
@@ -535,8 +535,9 @@ export function generateMap(
   p: Partial<MapGenParams> = {},
   supply: SupplyMode = DEFAULT_SUPPLY,
   mesa: MesaStyle | null = MESA_STYLE,
+  switches: Readonly<MesaSwitches> = MESA_SWITCHES,
 ): GameMap {
-  return generateMapPlanes(seed, p, supply, mesa).map;
+  return generateMapPlanes(seed, p, supply, mesa, true, switches).map;
 }
 
 /**
@@ -588,6 +589,7 @@ export function generateMapPlanes(
   supply: SupplyMode = DEFAULT_SUPPLY,
   mesa: MesaStyle | null = MESA_STYLE,
   cut = true,
+  switches: Readonly<MesaSwitches> = MESA_SWITCHES,
 ): MapPlanes {
   const params = { ...DEFAULT_MAP_PARAMS, ...p };
   const map = emptyMap(seed, params.w, params.h, Terrain.Grass, params.originX, params.originY);
@@ -710,6 +712,7 @@ export function generateMapPlanes(
     canyons = layMesa({ ...field, climate, levels }, inMap, {
       seed,
       style: mesa,
+      switches,
       keepOut: grow(start, rs),
       hot: (wx, wy) => hotDry(wx, wy, seeds),
       canyons: cut,

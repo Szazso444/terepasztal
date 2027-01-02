@@ -1,5 +1,14 @@
 import { hash2 } from '../engine/rng';
-import { CANYON_READ, canyonLevels, canyonPlans, onCanyon, type CanyonPlan } from './canyon';
+import {
+  CANYON_READ,
+  GAP,
+  canyonLevels,
+  canyonPlans,
+  hillLevels,
+  onCanyon,
+  onFloor,
+  type CanyonPlan,
+} from './canyon';
 import { MASSIF_LINE, massifAt } from './mountains';
 import { fbm, valueNoise } from './noise';
 import type { Rect as Span } from './rivers';
@@ -16,13 +25,18 @@ import { Biome, Terrain } from './tiles';
  * Only tiles of the mesa region change: nothing else of a world moves.
  */
 
-/**
- * How the rock stands: calm (A), middle (B) or bold (C), or tiers: the middle's height as smaller
- * stepped tables, more of them, or hills: the middle, with the massifs' hills inside the mesa in
- * tables' steps. A choice of the code, not saved.
- */
-export type MesaStyle = 'calm' | 'middle' | 'bold' | 'tiers' | 'hills';
+/** How tall the rock stands: calm (A), middle (B) or bold (C). A choice of the code, not saved. */
+export type MesaStyle = 'calm' | 'middle' | 'bold';
 export const MESA_STYLE: MesaStyle = 'middle';
+
+/** What the author may switch on beside the style, each on its own. Not saved. */
+export interface MesaSwitches {
+  /** smaller stepped tables of lobed outline, and slim buttes where room is left */
+  tiers: boolean;
+  /** the massifs' hills inside the mesa stand in tables' steps, not as the ground made them */
+  hills: boolean;
+}
+export const MESA_SWITCHES: Readonly<MesaSwitches> = { tiers: false, hills: false };
 
 interface Style {
   /** the terraces of a table mountain, each a list of step heights from the foot up */
@@ -31,10 +45,6 @@ interface Style {
   butte: readonly [number, number];
   /** the most two neighbouring tiles of a form differ */
   step: number;
-  /** small tables of lobes in two or three steps, filling what ground there is */
-  lobed?: boolean;
-  /** the massifs' hills inside the mesa stand in steps of 3 levels, not as the ground made them */
-  hills?: boolean;
 }
 export const MESA_STYLES: Readonly<Record<MesaStyle, Style>> = {
   calm: {
@@ -60,24 +70,6 @@ export const MESA_STYLES: Readonly<Record<MesaStyle, Style>> = {
     ],
     butte: [4, 4],
     step: 4,
-  },
-  tiers: {
-    table: [
-      [3, 3],
-      [2, 2, 2],
-    ],
-    butte: [3, 3],
-    step: 3,
-    lobed: true,
-  },
-  hills: {
-    table: [
-      [3, 3],
-      [2, 2, 2],
-    ],
-    butte: [3, 3],
-    step: 3,
-    hills: true,
   },
 };
 
@@ -480,6 +472,7 @@ export function mesaForms(
   style: MesaStyle,
   free: (wx: number, wy: number) => boolean,
   taken: (wx: number, wy: number) => boolean = () => false,
+  tiers = false,
 ): Uint8Array {
   const out = new Uint8Array(w * h);
   const s = MESA_STYLES[style];
@@ -489,7 +482,7 @@ export function mesaForms(
       const left = cx * FORM_CELL + shift;
       const top = cy * FORM_CELL;
       // a lobed style's forms stand LOBED_GAP apart, also from those of the cells beside
-      const near = s.lobed ? LOBED_GAP - FORM_INSET : FORM_INSET;
+      const near = tiers ? LOBED_GAP - FORM_INSET : FORM_INSET;
       // whether world tile (wx, wy) may rise, for this cell
       const inside = (wx: number, wy: number) =>
         wx >= left + near &&
@@ -508,7 +501,7 @@ export function mesaForms(
           }
         trim(levels, size);
         // a lobe cut off from its form would stand as a crumb beside it
-        if (s.lobed) largest(levels, size);
+        if (tiers) largest(levels, size);
         relax(levels, size, s.step);
         const tiles: (readonly [number, number])[] = [];
         for (let k = 0; k < levels.length; k++)
@@ -529,7 +522,7 @@ export function mesaForms(
           }
         return true;
       };
-      if (s.lobed) {
+      if (tiers) {
         const { main, more } = lobedForms(cx, cy, left, top, s, seed);
         main.some((make) => stand(make, 0));
         for (const make of more) stand(make, LOBED_GAP);
@@ -558,6 +551,7 @@ export interface MesaField {
 export interface MesaGround {
   seed: number;
   style: MesaStyle;
+  switches: Readonly<MesaSwitches>;
   /** the tiles no mesa comes into: the start chunk and the ring of chunks round it */
   keepOut: Span;
   /** the desert climate, before anything here, known REGION_REACH and more around the span */
@@ -672,32 +666,46 @@ export function layMesa(f: MesaField, span: Span, g: MesaGround): CanyonPlan[] {
       )
     : [];
   // the forms on the span and one tile around it, which the rims read
-  const fw = span.x1 - span.x0 + 2;
-  const fh = span.y1 - span.y0 + 2;
-  const fx = span.x0 - 1;
-  const fy = span.y0 - 1;
+  // (hills settle over a wider margin, so that the map's edge tiles read what a wider map would)
+  const pad = g.switches.hills ? HILL_PAD : 1;
+  const fw = span.x1 - span.x0 + 2 * pad;
+  const fh = span.y1 - span.y0 + 2 * pad;
+  const fx = span.x0 - pad;
+  const fy = span.y0 - pad;
   // the ground's levels as they are before the mesa is laid over them
   const natural = levels.slice();
-  // what keeps its own level: whatever is not mesa, water and its banks, mountain and ice.
-  // Unsolved: the biome is relabelled on the map's own tiles only, so the hills near a map's edge
-  // can come out differently on a grown map (the 'hills' style is not in use)
+  // what keeps its own level: whatever is not mesa region, water and its banks, mountain and ice.
+  // Not the biome: a mountain's field is labelled on the map's own tiles only.
   const kept = (i: number) => {
     const t = terrain[i];
-    if (biome[i] !== Biome.Desert && biome[i] !== Biome.Mesa) return true;
     if (!region[i] || t === Terrain.Water || t === Terrain.Mountain || t === Terrain.Ice)
       return true;
     return wet(i % w, Math.floor(i / w));
   };
   // a hill the massifs raised inside the mesa: it stands as a table does
-  const tiered = !!MESA_STYLES[g.style].hills;
+  const tiered = g.switches.hills;
   const onHill = (x: number, y: number) => tiered && g.raised[y * w + x] > 0 && !kept(y * w + x);
   const taken = (wx: number, wy: number) => plans.some((p) => onCanyon(p, wx, wy, SHUT_GAP));
-  const forms = mesaForms(fx + originX, fy + originY, fw, fh, seed, g.style, free, taken);
-  const plateaus = canyonLevels(
+  const forms = mesaForms(
     fx + originX,
     fy + originY,
     fw,
     fh,
+    seed,
+    g.style,
+    free,
+    taken,
+    g.switches.tiers,
+  );
+  const isWater = (wx: number, wy: number) =>
+    terrain[(wy - originY) * w + wx - originX] === Terrain.Water;
+  // (the hills look a little further for the walls they give way to)
+  const more = tiered ? GAP + 1 : 0;
+  const canyonWalls = canyonLevels(
+    fx - more + originX,
+    fy - more + originY,
+    fw + 2 * more,
+    fh + 2 * more,
     plans,
     MESA_STYLES[g.style].butte,
     {
@@ -718,16 +726,33 @@ export function layMesa(f: MesaField, span: Span, g: MesaGround): CanyonPlan[] {
           washAt(wx, wy + 1, seed)
         );
       },
-      water: (wx, wy) => terrain[(wy - originY) * w + wx - originX] === Terrain.Water,
-      hill: (wx, wy) => {
-        const x = wx - originX;
-        const y = wy - originY;
-        const v = natural[y * w + x];
-        return !onHill(x, y) ? 0 : v < HILL_TOP ? 1 : 2;
-      },
+      water: isWater,
     },
   );
-  for (let i = 0; i < forms.length; i++) if (plateaus[i]) forms[i] = plateaus[i];
+  const plateau = (x: number, y: number) =>
+    x < fx - more || y < fy - more || x >= fx + fw + more || y >= fy + fh + more
+      ? 0
+      : canyonWalls[(y - fy + more) * (fw + 2 * more) + x - fx + more];
+  for (let y = fy; y < fy + fh; y++)
+    for (let x = fx; x < fx + fw; x++)
+      if (plateau(x, y)) forms[(y - fy) * fw + x - fx] = plateau(x, y);
+  if (tiered) {
+    const hills = hillLevels(
+      fx + originX,
+      fy + originY,
+      fw,
+      fh,
+      MESA_STYLES[g.style].butte,
+      (wx, wy) => {
+        const x = wx - originX;
+        const y = wy - originY;
+        if (!onHill(x, y) || onFloor(plans, wx, wy, isWater)) return 0;
+        return natural[y * w + x] < HILL_TOP ? 1 : 2;
+      },
+      (wx, wy) => plateau(wx - originX, wy - originY) > 0,
+    );
+    for (let i = 0; i < forms.length; i++) if (!forms[i]) forms[i] = hills[i];
+  }
   // a hill's tiles by ground that keeps its level come within a step of it, by steps of 3 levels
   // and treads of 2 tiles
   for (let y = fy; y < fy + fh; y++)
@@ -760,9 +785,10 @@ export function layMesa(f: MesaField, span: Span, g: MesaGround): CanyonPlan[] {
       forms[j] = v;
     }
   // and none is left more than 4 levels under a neighbour
-  if (tiered)
-    for (let y = fy; y < fy + fh; y++)
-      for (let x = fx; x < fx + fw; x++) {
+  for (let pass = 0; tiered && pass < HILL_PAD - 1; pass++) {
+    const was = forms.slice();
+    for (let y = fy + 1; y < fy + fh - 1; y++)
+      for (let x = fx + 1; x < fx + fw - 1; x++) {
         if (!onHill(x, y)) continue;
         const j = (y - fy) * fw + x - fx;
         for (const [dx, dy] of [
@@ -772,18 +798,18 @@ export function layMesa(f: MesaField, span: Span, g: MesaGround): CanyonPlan[] {
           [0, -1],
         ]) {
           const n = (y + dy) * w + x + dx;
-          const k = (y + dy - fy) * fw + x + dx - fx;
-          const inWindow = x + dx >= fx && x + dx < fx + fw && y + dy >= fy && y + dy < fy + fh;
-          const level = kept(n) ? natural[n] : inWindow ? forms[k] : 0;
+          const level = kept(n) ? natural[n] : was[j + dy * fw + dx];
           forms[j] = Math.max(forms[j], level - 4);
         }
       }
+  }
   for (let y = span.y0; y < span.y1; y++)
     for (let x = span.x0; x < span.x1; x++) {
       const i = y * w + x;
       if (!region[i]) continue;
       climate[i] = Biome.Mesa;
-      if (biome[i] === Biome.Desert) biome[i] = Biome.Mesa;
+      // (a hill folded into a table is the mesa's rock, whatever its mountain made of it)
+      if (biome[i] === Biome.Desert || onHill(x, y)) biome[i] = Biome.Mesa;
       const j = (y - fy) * fw + x - fx;
       const v = forms[j];
       if (v) {
@@ -805,6 +831,8 @@ export function layMesa(f: MesaField, span: Span, g: MesaGround): CanyonPlan[] {
 
 /** The height from which a hill of the mesa has a table's upper step, not its foot alone. */
 const HILL_TOP = 5;
+/** The margin round the span the hills are laid on. */
+const HILL_PAD = 3;
 /** How far a hill's tile looks for ground that keeps its level. */
 const HILL_REACH = 7;
 

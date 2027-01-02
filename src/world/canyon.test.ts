@@ -15,7 +15,7 @@ import {
 import { buildMap, type MapGenerator } from './chunks';
 import { tileLevels } from './elevation';
 import { generateMap, generateMapPlanes } from './mapgen';
-import { mesaRegion } from './mesa';
+import { mesaRegion, type MesaSwitches } from './mesa';
 import { Biome, Terrain, type GameMap } from './tiles';
 
 /** A mesa 120 x 70 tiles round (0, 0), and a river along it where `river` says so. */
@@ -105,14 +105,28 @@ describe('a planned canyon', () => {
 const SEEDS = [9, 14, 18, 19, 21, 24, 28, 29, 44, 52, 55, 185, 243, 604];
 const SIZE = { w: 224, h: 224, originX: -64, originY: -64 };
 
+/** The author's two switches, each alone, both and neither. */
+const NONE: MesaSwitches = { tiers: false, hills: false };
+const TIERS: MesaSwitches = { tiers: true, hills: false };
+const HILLS: MesaSwitches = { tiers: false, hills: true };
+const BOTH: MesaSwitches = { tiers: true, hills: true };
+const SWITCHED = [
+  ['neither switch', NONE],
+  ['tiers', TIERS],
+  ['hills', HILLS],
+  ['tiers and hills', BOTH],
+] as const;
+
 /** What a mountain's rock reads as among the walls. */
 const ROCK = 255;
 /** How far from a mountain's rock a hill or a wall still bends to it. */
 const BY_ROCK = 7;
+/** With the hills switched on, which settle round the rock themselves. */
+const BY_ROCK_HILLS = 4;
 
 /** The canyon walls of a world: the tiles the mesa raised on a canyon's plateau. */
-function plateau(seed: number) {
-  const { map: m, canyons } = generateMapPlanes(seed, SIZE);
+function plateau(seed: number, on: MesaSwitches) {
+  const { map: m, canyons } = generateMapPlanes(seed, SIZE, undefined, 'middle', true, on);
   // the ground before the mesa: its own hills are not the canyon's walls
   const before = generateMap(seed, SIZE, undefined, null);
   const { w, h } = m;
@@ -134,7 +148,8 @@ function plateau(seed: number) {
       if (v) level[i] = ROCK;
       continue;
     }
-    if ((v !== 3 && v !== 6) || v <= before.generatedLevel![i]) continue;
+    // with the hills switched on a hill is a table like any other, lowered or not
+    if ((v !== 3 && v !== 6) || (!on.hills && v <= before.generatedLevel![i])) continue;
     const x = i % w;
     const y = (i - x) / w;
     let bank = false;
@@ -146,17 +161,21 @@ function plateau(seed: number) {
   // by a mountain's rock the ground has to meet it, and steps there are as the two leave them
   const byRock = new Uint8Array(w * h);
   for (let i = 0; i < w * h; i++) {
-    if (m.biome[i] !== Biome.Mountain || m.climate![i] !== Biome.Mesa) continue;
+    // (a hill also meets the rock of a mountain that stands just outside the mesa)
+    if (m.biome[i] !== Biome.Mountain || (!on.hills && m.climate![i] !== Biome.Mesa)) continue;
     const x = i % w;
     const y = (i - x) / w;
-    for (let b = Math.max(0, y - BY_ROCK); b <= Math.min(h - 1, y + BY_ROCK); b++)
-      byRock.fill(1, b * w + Math.max(0, x - BY_ROCK), b * w + Math.min(w, x + BY_ROCK + 1));
+    const r = on.hills ? BY_ROCK_HILLS : BY_ROCK;
+    for (let b = Math.max(0, y - r); b <= Math.min(h - 1, y + r); b++)
+      byRock.fill(1, b * w + Math.max(0, x - r), b * w + Math.min(w, x + r + 1));
   }
   return { m, canyons, level, own, byRock };
 }
 
-describe('the levels of a canyon stay apart in the picture', () => {
-  const made = SEEDS.map((seed) => [seed, () => plateau(seed)] as const);
+describe.each(SWITCHED)('the levels of a canyon stay apart in the picture, %s', (_, on) => {
+  // every seed as the game is, a few with a switch on
+  const seeds = on === NONE ? SEEDS : [9, 14, 24, 52, 185, 604];
+  const made = seeds.map((seed) => [seed, () => plateau(seed, on)] as const);
   const known = new Map<number, ReturnType<typeof plateau>>();
   const each = (f: (seed: number, p: ReturnType<typeof plateau>) => void) => {
     for (const [seed, make] of made) {
@@ -466,11 +485,14 @@ describe('the canyons of a generated world', () => {
   }, 120_000);
 });
 
-describe('the hills of the massifs inside a mesa', () => {
+describe.each([
+  ['alone', HILLS],
+  ['with tiers', BOTH],
+] as const)('the hills of the massifs inside a mesa, %s', (_, on) => {
   it('stand in steps of three with treads of two tiles, and move nothing outside the mesa', () => {
     for (const seed of [9, 14, 19, 24, 44, 202]) {
       const before = generateMap(seed, SIZE, undefined, null);
-      const after = generateMap(seed, SIZE, undefined, 'hills');
+      const after = generateMap(seed, SIZE, undefined, 'middle', on);
       const { w, h } = after;
       const lv = after.generatedLevel!;
       // a hill the ground had, on mesa ground that water and mountain do not hold
@@ -507,8 +529,23 @@ describe('the hills of the massifs inside a mesa', () => {
       expect(thin / hills, `seed ${seed} thin`).toBeLessThan(0.02);
     }
   }, 180_000);
+});
 
-  // not yet: the biome the rule reads is relabelled on the map's own tiles only, so hills near a
-  // map's edge differ on a grown map (seed 24: 43 tiles); the style is not in use
-  it.todo('are the same on a grown map');
+describe.each(SWITCHED)('a grown map, %s', (_, on) => {
+  it('has the tiles the smaller one had', () => {
+    const big = { w: 288, h: 288, originX: -96, originY: -96 };
+    for (const seed of [9, 24, 44]) {
+      const small = generateMap(seed, SIZE, undefined, 'middle', on);
+      const grown = generateMap(seed, big, undefined, 'middle', on);
+      let moved = 0;
+      for (let y = 0; y < small.h; y++)
+        for (let x = 0; x < small.w; x++) {
+          const i = y * small.w + x;
+          const j = (y + 32) * grown.w + x + 32;
+          for (const k of ['terrain', 'biome', 'climate', 'generatedLevel'] as const)
+            if (small[k]![i] !== grown[k]![j]) moved++;
+        }
+      expect(moved, `seed ${seed}`).toBe(0);
+    }
+  }, 180_000);
 });
