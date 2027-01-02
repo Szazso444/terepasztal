@@ -63,7 +63,7 @@ const PLANTS: readonly [Coat, RegExp][] = [
   // of the desert and the shore, where no snow falls, and of the water; shades and foam
   [
     'none',
-    /^(cactus|palm|acacia|dryshrub|agave|sandstone|seakale|dunegrass|driftwood|rocks_weed|run_|buoy|ducks|swan|heron|fish_weir|lighthouse|mooring|raft$|pebbles|old_snow)|_(shade|foam|under)$/,
+    /^(cactus|palm|acacia|dryshrub|agave|sandstone|seakale|dunegrass|driftwood|rocks_weed|buoy|ducks|swan|heron|fish_weir|lighthouse|mooring|raft$|pebbles|old_snow)|_(shade|foam|under)$/,
   ],
   // the grassland's own (tools/land-sprites.mjs plains)
   ['none', /^(sheep|cow|horse|butterfly|lark|molehills)/],
@@ -85,7 +85,7 @@ const PLANTS: readonly [Coat, RegExp][] = [
   ],
   [
     'stone',
-    /^(boulder|rock|coal|log|stump|deadtree|dead_pine|crag|face_|sunk_|blocks|scree|mossy|adit|spring|fold|stone_hut|summit_cross|trail_mark|cairn|ledge|outcrop|slab|split|trio|pair|stones)/,
+    /^(boulder|rock|run_|coal|log|stump|deadtree|dead_pine|crag|face_|sunk_|blocks|scree|mossy|adit|spring|fold|stone_hut|summit_cross|trail_mark|cairn|ledge|outcrop|slab|split|trio|pair|stones)/,
   ],
 ];
 /** The wood's own things (tools/land-sprites.mjs forest) that no name above fits. */
