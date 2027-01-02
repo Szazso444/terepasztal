@@ -380,7 +380,8 @@ describe('trains and the stores', () => {
 // On Normal a train draws what its store lacks from the global stock; at a fuel stop the stock
 // alone serves it, and the fuel reach does not apply.
 describe('trains and the global stock', () => {
-  const normal = () => simWorld({ terrain: 'grass', size: 64, supply: 'full', mode: 'normal' });
+  const normal = () =>
+    asFounded(simWorld({ terrain: 'grass', size: 64, supply: 'full', mode: 'normal' }));
   /** What a diesel engine burns on Normal's chains. */
   const diesel = 'diesel';
 
@@ -455,7 +456,7 @@ describe('trains and the global stock', () => {
   });
 
   it('a crew pays at a harvester in a town from the stock when the town store is empty', () => {
-    const w = asFounded(normal());
+    const w = normal();
     line(w, 2, ROW, 60);
     const town = townWith(w, {}, { x: 34, y: ROW - 1 });
     const farm = station(w, 'farm', 38, ROW - 1);

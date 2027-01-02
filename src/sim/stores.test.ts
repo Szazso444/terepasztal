@@ -1366,13 +1366,15 @@ describe('buying what ran out', () => {
   }
   /** Normal, with the market a game has: a town on a line, and the money a game starts with. */
   function normalWorldWithMarket(supply: 'simple' | 'full' = 'full') {
-    const w = simWorld({
-      terrain: 'grass',
-      size: 96,
-      supply,
-      mode: 'normal',
-      market: true,
-    });
+    const w = asFounded(
+      simWorld({
+        terrain: 'grass',
+        size: 96,
+        supply,
+        mode: 'normal',
+        market: true,
+      }),
+    );
     line(w, 2, 30, 90);
     const hall = station(w, 'town', 20, 29);
     w.economy.money = rules.startMoney;
