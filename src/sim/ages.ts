@@ -1,6 +1,7 @@
 /**
  * Ages. The table holds six ages: Steam, Diesel, Electric, Nuclear, Magnetic and Hyper, all of them
- * shown and offered; the game goes on in the last, with no further goal. An age with `"hidden": true`
+ * shown and offered; the game goes on in the last, whose goal is the Space
+ * Elevator (`elevator.ts`), no age goal. An age with `"hidden": true`
  * in `src/data/ages.json` (none today) is left out until it has content of its own. Ages are known by
  * their index everywhere, in content and in saves, so a hidden age keeps its number; `nextAge`, `shownAge` and `unlockAge` are the only places that know the
  * difference. What a hidden age unlocks (its building level) opens with the shown age that follows

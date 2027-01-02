@@ -60,8 +60,8 @@ the fact and have no tag. Every release from the next one on is tagged `vX.Y.Z`
   (in `src/data/ages.json`, checked every in-game hour). Every goal counts residents whose needs are
   met, in houses of a level or above: the **Diesel Age** 330 at level 1, the **Electric Age** 700 at
   level 2, the **Nuclear Age** 1,300 at level 3, the **Magnetic Age** 600 at level 4 and the
-  **Hyper Age** 400 at level 5, on Normal. The Hyper Age is the last one, and the game goes on in
-  it: there is no final goal and no end screen. A
+  **Hyper Age** 400 at level 5, on Normal. The Hyper Age is the last one; its goal is the Space
+  Elevator (below), and the game goes on after it. A
   ready age does not begin by itself: a button beside the date ("Enter the Diesel Age") opens a
   screen with its picture and what it brings, and you enter it there. Each age unlocks its works,
   stations, station levels, contract templates and lines; the top bar shows the current age and
@@ -127,6 +127,12 @@ the fact and have no tag. Every release from the next one on is tagged `vX.Y.Z`
   (`docs/railway-guide.md`).
 - **Luxury** (Hyper Age): the Luxury Works makes luxury goods of electronics and plastics, which
   the people of a level 6 House ask for.
+- **Space Elevator** (Hyper Age): a 4 × 4 station, one to a map, that any line may run past. Trains
+  build it in six stages (ground station, three sections of cable, drive, first trip); the amounts
+  are in `src/data/elevator.json`, at least 72 minutes of steady supply at 1x. The low section draws
+  tourists, the middle one makes power, the drive needs two Reactors on its grid. The first trip
+  shows a summary of the game; afterwards trains bring goods and people that go up for three times
+  their price.
 - **Track planner**: drag lays straights; clicking the Track tool on one tile and then another
   lays the cheapest route between them, with the line's curves, a bridge where it meets water and
   a tunnel through ground it cannot climb. The ghost prices the whole, which is laid whole or not

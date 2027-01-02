@@ -954,15 +954,15 @@ export function spaceElevator(stage: number): PixelBuf {
   }
   if (stage >= 2) {
     // the lookout
-    box(0, 0, 0.9, 0.9, 190, 6, stone, dim);
-    box(0, 0, 0.6, 0.6, 196, 9, PAL.roofSlate, PAL.timber);
+    box(0, 0, 0.9, 0.9, 150, 6, stone, dim);
+    box(0, 0, 0.6, 0.6, 156, 9, PAL.roofSlate, PAL.timber);
   }
   if (stage >= 3)
     // two wings of solar panels
     for (const side of [-1, 1]) {
       const cx = side * 0.85;
-      box(cx, -cx, 0.9, 0.5, 370, 3, PAL.water, dim);
-      for (let dx = 4; dx < 30; dx++) b.set(ox + side * dx, oy - 372, PAL.sleeper);
+      box(cx, -cx, 0.9, 0.5, 240, 3, PAL.water, dim);
+      for (let dx = 4; dx < 30; dx++) b.set(ox + side * dx, oy - 242, PAL.sleeper);
     }
   if (stage >= 5) {
     // the drive: a lit collar round the foot of the cable

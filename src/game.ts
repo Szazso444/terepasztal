@@ -1651,7 +1651,7 @@ export class Game implements UiHost {
       if (e.kind !== 'stage') return;
       this.showElevator();
       this.toasts.push(STR.elevator.stageDone[e.stage - 1], 'good');
-      if (e.stage === ELEVATOR_DONE) this.openElevatorScene();
+      if (e.stage === ELEVATOR_DONE) void this.openElevatorScene();
     };
     this.fleet.onCarried = (n) => this.elevator.noteCarried(n);
     this.fleet.landmarkWants = (s, c) =>
@@ -2091,7 +2091,7 @@ export class Game implements UiHost {
       houses: this.houses,
       council: this.council,
       elevator: this.elevator,
-      elevatorScene: () => this.openElevatorScene(),
+      elevatorScene: () => void this.openElevatorScene(),
       power: this.power,
       research: this.research,
       notices: this.notices,
@@ -2977,10 +2977,12 @@ export class Game implements UiHost {
     this.towns?.refresh();
   }
   /** The first trip, with one engine of every age and the summary; the game waits meanwhile. */
-  private openElevatorScene() {
+  private async openElevatorScene() {
     const speed = this.clock.speedIndex;
     this.clock.setSpeed(0);
     const engines = ['rocket', 'm62', 'v63', 'atomic_loco', 'transrapid', 'hyperloop_pod'];
+    // an engine with no portrait is drawn from its sprite pages, which load per vehicle
+    await Promise.all(engines.map((id) => this.atlas.ensure(`loco_${id}`)));
     openElevatorScene(
       this.uiRoot,
       {
