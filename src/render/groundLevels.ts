@@ -134,7 +134,8 @@ const scaled = ({ x, y, w, h }: Rect, by: number): Rect => ({
 });
 
 /**
- * What the card may hold for this gaze: the budget, and zoomed out the room for a zoom-in. A screen
+ * What the card may hold for this gaze: the budget, and zoomed out the room for a zoom-in; `RELIEF`
+ * for the pictures with relief is on top of it (`planLevels`). A screen
  * of more pixels does not raise it: its view and the edge of it take what they take (`planLevels`),
  * and only the room past them is bounded.
  */
