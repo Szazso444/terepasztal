@@ -254,7 +254,8 @@ export function cobble(sx: number, sy: number, size: number, out: number[]) {
   // earth lies where one has gone, and in the joints
   const joint = own < 0.16 ? 0 : smooth((next - near - 0.05) / 0.09),
     // the light comes from the upper left
-    face = dy > 0.1 + 0.2 * dx ? 1.14 : dx < -0.12 ? 0.76 : 0.95,
+    // (a lit top over two sides, the right one in shade: blocks, not paving)
+    face = dy > 0.04 + 0.25 * Math.abs(dx) ? 1.17 : dx < 0.02 ? 0.66 : 0.86,
     tone = (0.84 + 0.24 * own) * face,
     dirt = 0.8 + 0.5 * n2(sx * 0.7, sy * 0.9);
   out[0] = 74 * dirt + (184 * tone - 74 * dirt) * joint;
