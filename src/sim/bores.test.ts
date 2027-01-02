@@ -258,7 +258,7 @@ describe('a saved line below', () => {
   });
 
   it('is empty in a save from before', () => {
-    const old = { version: SAVE_VERSION - 1, track: [], trains: [] } as unknown as SaveGame;
+    const old = { version: 38, track: [], trains: [] } as unknown as SaveGame;
     expect(migrate(old)?.bores).toEqual([]);
   });
 

@@ -17,6 +17,7 @@ import { unbuildable } from '../sim/build';
 import { groundLevelFromJSON } from '../sim/underground';
 import { Commands } from '../sim/commands';
 import { Economy } from '../sim/economy';
+import { Elevator } from '../sim/elevator';
 import { LandmarkRegistry } from '../sim/landmarks';
 import { Research } from '../sim/research';
 import { hasResearch, setResearchEffects } from '../sim/researchEffects';
@@ -1140,6 +1141,7 @@ function gameOn(w: SimWorld): Game {
     windLevel: () => w.weather.wind.level,
   });
   w.builder.landmarks = landmarks;
+  const elevator = new Elevator({ price: () => 0, reactors: () => 0, earn: () => {} });
   const research = new Research({
     seed: () => w.seed,
     tier: () => w.economy.tier,
@@ -1175,6 +1177,7 @@ function gameOn(w: SimWorld): Game {
     clock: w.clock,
     notices: w.notices,
     landmarks,
+    elevator,
     commands: new Commands(w),
     build: { setTool() {} },
     camera: { x: 640, y: 320, zoomIndex: 2, zoom: 1, centerOn() {} },

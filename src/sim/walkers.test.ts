@@ -158,6 +158,7 @@ const TOWN_PROFESSIONS = {
   quarry: 'stone_mason',
   pump: 'pump_hand',
   station: 'passenger',
+  space_elevator: 'passenger',
   mill: 'railway_worker',
   house: 'passenger',
   tower: 'railway_worker',
@@ -396,6 +397,7 @@ describe('professions', () => {
       quarry: 'stone_mason',
       pump: 'pump_hand',
       station: 'passenger',
+      space_elevator: 'passenger',
     };
     const defs = content.stations.defs;
     expect(defs.map((d) => d.id)).toEqual(expect.arrayContaining(Object.keys(want)));

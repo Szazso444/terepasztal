@@ -319,9 +319,11 @@ const FRONT: Dir[] = [Dir.S, Dir.W, Dir.N, Dir.E];
  * Track a station turned to `rot` at CORNER (or at `corner`) needs beside it: a straight on the
  * tile in front of it, along its front, where its platform is.
  */
-function platformFor(w: World, rot: number, corner: Tile = CORNER) {
+function platformFor(w: World, rot: number, corner: Tile = CORNER, span = { w: 1, h: 1 }) {
   const d = FRONT[wrapRotation(rot)];
-  const t = { x: corner.x + DIR_DX[d], y: corner.y + DIR_DY[d] };
+  // just outside the footprint on that side
+  const step = (dir: number, size: number) => (dir > 0 ? size : dir);
+  const t = { x: corner.x + step(DIR_DX[d], span.w), y: corner.y + step(DIR_DY[d], span.h) };
   if (!w.track.has(t.x, t.y)) w.track.place(t.x, t.y, 'straight', d % 2 === 0 ? EW : NS, 'branch');
 }
 /** What placing `e` turned to `rot` at CORNER would cost and whether the rules let it. */
@@ -1465,7 +1467,10 @@ function inOrder(c: Pair, roadFirst: boolean) {
  * its footprint, the one furthest from its street door.
  */
 function groundFor(w: World, e: Entry, rot: number, corner: Tile) {
-  if (wantsTrack(e)) platformFor(w, rot, corner);
+  if (wantsTrack(e)) {
+    const span = (e.def as StationDef).elevator ? (e.def as StationDef).span : undefined;
+    platformFor(w, rot, corner, span);
+  }
   const wants = e.def as { terrain?: string; deposit?: string; needsWater?: boolean };
   const k = corner.y * W + corner.x;
   if (wants.terrain === 'hill') w.map.terrain[k] = Terrain.Hill;
