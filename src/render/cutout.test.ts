@@ -1,14 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';
-import atlas from '../../public/assets/land_forest.json';
+import atlas from '../../public/assets/land_forest-2.json';
 import { stripOf } from './cutout';
 
 type Frame = { x: number; y: number; w: number; h: number; ax: number; ay: number; cut?: number[] };
 
 describe('a picture drawn along its outline', () => {
   it('loses no texel of any picture that has one, and leaves out a good part of the frame', () => {
-    const png = PNG.sync.read(readFileSync('public/assets/land_forest.png'));
+    const png = PNG.sync.read(readFileSync('public/assets/land_forest-2.png'));
     let drawn = 0,
       whole = 0;
     for (const [key, f] of Object.entries(atlas.frames as Record<string, Frame>)) {

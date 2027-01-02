@@ -22,6 +22,11 @@ export interface AtlasImage {
    * pixels (rolling stock glides in sixths of a pixel; nearest sampling would step it by whole ones).
    */
   smooth?: boolean;
+  /**
+   * Pictures always drawn at the size they are painted for, laid out so that whole texels fall on each
+   * pixel: they are read texel by texel where the zoom allows it ({@link AtlasRegistry.sharpen}).
+   */
+  exact?: boolean;
   /** a file atlas that replaces only its own frames and keeps the generator for the rest */
   partial?: boolean;
   /** a file atlas too large for one texture: `<group>-2` .. `<group>-<pages>` hold the rest */
@@ -115,6 +120,9 @@ export class AtlasRegistry {
   /** Counts the changes to the frames: what was worked out from `has` holds until this moves. */
   framesVersion = 0;
   private sources: TextureSource[] = [];
+  /** the pages of `exact` pictures, and whether they are read texel by texel */
+  private exact: TextureSource[] = [];
+  private sharp = false;
   /** vehicle pages by stem (`rolling/loco_m62`) */
   private vehicles = new Map<string, VehiclePages>();
   private lastSweep = 0;
@@ -328,6 +336,7 @@ export class AtlasRegistry {
         frames: data.frames,
         resolution,
         partial: data.partial === true,
+        exact: data.exact === true,
         pages,
         vehicles,
         shared: list(data.shared),
@@ -352,6 +361,7 @@ export class AtlasRegistry {
     const source = (file !== undefined && this.tone?.(file, image, atlas.frames)) || image;
     if (own) own.sources.push(source);
     else this.sources.push(source);
+    if (atlas.exact) this.exact.push(source);
     for (const [key, f] of Object.entries(atlas.frames)) {
       if (own && this.frames.has(key)) continue;
       // UVs address physical texels; orig controls the sprite's world-space dimensions.
@@ -375,6 +385,22 @@ export class AtlasRegistry {
         ...(f.cut && { cut: f.cut }),
       });
       this.framesVersion++;
+    }
+  }
+
+  /**
+   * The world is drawn at `scale` device px to a world px. Where that is a whole power of two each pixel has
+   * whole texels of an `exact` picture (one, or a copy of four or sixteen), and it is read there without
+   * blending neighbours: a tree that leans in the wind moves its rows by whole pixels and stays as sharp
+   * as it is painted. At any other scale it is read smoothly, as every picture is.
+   */
+  sharpen(scale: number) {
+    const sharp = scale >= 1 && scale <= 4 && Math.abs(Math.log2(scale) % 1) < 1e-6;
+    if (sharp === this.sharp) return;
+    this.sharp = sharp;
+    for (const { style } of this.exact) {
+      style.scaleMode = sharp ? 'nearest' : 'linear';
+      style.update();
     }
   }
 

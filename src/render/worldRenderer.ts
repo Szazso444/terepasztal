@@ -1806,7 +1806,9 @@ export class WorldRenderer {
       wholePixel(cam.viewH / 2 - cam.y * z),
     );
     // Same resolution cap as the renderer in game.ts.
-    this.landscape.focus(this.view, z * Math.min(window.devicePixelRatio || 1, 2));
+    const scale = z * Math.min(window.devicePixelRatio || 1, 2);
+    this.atlas.sharpen(scale);
+    this.landscape.focus(this.view, scale);
   }
   /** The tiles the landscape changed since the last call; null for the whole map. */
   private changedTiles(): ReadonlySet<number> | null {

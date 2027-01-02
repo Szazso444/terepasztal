@@ -1,7 +1,8 @@
 import { Container, Sprite, Texture } from 'pixi.js';
 import { describe, expect, it } from 'vitest';
 import atlasFile from '../../../public/assets/land_under.json';
-import forest from '../../../public/assets/land_forest.json';
+import plants from '../../../public/assets/land_forest.json';
+import stand from '../../../public/assets/land_forest-2.json';
 import type { AtlasRegistry } from '../../engine/atlas';
 import { SEASONS } from '../../sim/weather';
 import { emptyMap } from '../../world/mapgen';
@@ -122,7 +123,7 @@ describe('the trees of open grassland', () => {
       for (let x = 0; x < 30; x++) {
         const p = { kind: 'poplar' as PropKind, variant: 1, ox: 0, oy: 0 },
           t = fieldTree(map, x, y, p)!;
-        expect(forest.frames).toHaveProperty([t.key]);
+        expect({ ...plants.frames, ...stand.frames }).toHaveProperty([t.key]);
         expect(fieldTree(map, x, y, p)).toEqual(t);
         // before a hut or a fold a bush stands instead; a mown parcel leaves the grass standing round
         // every tree

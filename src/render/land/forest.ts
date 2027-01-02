@@ -525,7 +525,8 @@ export const forest: LandBook = (season) => {
       grain: 0.85,
       lies: (s) =>
         // (and under what grows close together in a glade)
-        s.nest * 2.6 -
+        // (in autumn leaves lie over the moss, and between straw it would be a dull green patch)
+        (autumn ? 0 : s.nest * 2.6) -
         s.form * 1.7 * (1 - s.nest) +
         s.small * (0.55 + 0.3 * s.nest) +
         s.water * 1.1 -

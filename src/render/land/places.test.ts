@@ -3,6 +3,7 @@ import banks from '../../../public/assets/banks.json';
 import dressing from '../../../public/assets/dressing.json';
 import isle from '../../../public/assets/isle.json';
 import wood from '../../../public/assets/land_forest.json';
+import stand from '../../../public/assets/land_forest-2.json';
 import landPlains from '../../../public/assets/land_plains.json';
 import landUnder from '../../../public/assets/land_under.json';
 import stone from '../../../public/assets/land_stone.json';
@@ -40,6 +41,7 @@ describe('the places and drifts of open land', () => {
       ...dressing.frames,
       ...isle.frames,
       ...wood.frames,
+      ...stand.frames,
       ...props.frames,
       ...landPlains.frames,
       ...landUnder.frames,

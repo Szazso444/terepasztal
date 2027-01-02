@@ -576,3 +576,31 @@ describe('AtlasRegistry with a cache', () => {
     expect(runs(groups)).toEqual({ track: 2, props: 2, terrain: 0, icons: 2 });
   });
 });
+
+describe('pictures read texel by texel', () => {
+  it('are so only where a pixel holds whole texels of them, and no other picture is', () => {
+    const atlas = new AtlasRegistry(),
+      page = (exact: boolean, key: string) => ({
+        image: { width: 8, height: 8 } as HTMLCanvasElement,
+        frames: { [key]: { x: 0, y: 0, w: 4, h: 4, ax: 0, ay: 0 } },
+        resolution: 4,
+        exact,
+      });
+    atlas['register'](page(true, 'own/a'));
+    atlas['register'](page(false, 'own/b'));
+    const mode = (key: string) => atlas.get(key).texture.source.scaleMode;
+    for (const [scale, want] of [
+      [0.5, 'linear'],
+      [1, 'nearest'],
+      [1.5, 'linear'],
+      [2, 'nearest'],
+      [3, 'linear'],
+      [4, 'nearest'],
+      [2.01, 'linear'],
+    ] as const) {
+      atlas.sharpen(scale);
+      expect(mode('own/a'), String(scale)).toBe(want);
+      expect(mode('own/b')).toBe('linear');
+    }
+  });
+});

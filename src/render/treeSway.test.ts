@@ -1,4 +1,4 @@
-import { Sprite, Texture } from 'pixi.js';
+import { Sprite, Texture, TextureSource } from 'pixi.js';
 import { describe, expect, it, vi } from 'vitest';
 import type { WindState } from '../sim/wind';
 import { TreeSway } from './treeSway';
@@ -41,6 +41,21 @@ describe('trees in the wind', () => {
       expect(s.scale.x).toBe(1.5);
     }
     expect(s.skew.x).not.toBe(0);
+  });
+
+  it('keep their height while their picture is read texel by texel', () => {
+    const sway = new TreeSway(),
+      s = tree(),
+      smooth = tree(340);
+    s.texture = new Texture({ source: new TextureSource({ scaleMode: 'nearest' }) });
+    smooth.texture = new Texture({ source: new TextureSource({ scaleMode: 'linear' }) });
+    for (const t of [s, smooth]) sway.add(t, 'oak');
+    for (let i = 0; i < 30; i++) {
+      move(sway, 0.1, wind(0.8, 0.3, 0.9), VIEW);
+      expect(s.scale.y).toBe(1.5);
+    }
+    expect(s.skew.x).not.toBe(0);
+    expect(smooth.scale.y).not.toBe(1.5);
   });
 
   it('lean downwind, the other way in the opposite wind', () => {

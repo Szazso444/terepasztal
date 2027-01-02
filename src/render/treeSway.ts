@@ -228,7 +228,9 @@ export class TreeSway {
       }
       const lean = treeLean(tree, s, tree.gust, this.t);
       sprite.skew.x = -lean * dir.x;
-      sprite.scale.y = tree.scaleY * (1 - lean * dir.y);
+      // a picture read texel by texel (`AtlasRegistry.sharpen`) would lose rows if it were squashed
+      const exact = sprite.texture.source.scaleMode === 'nearest';
+      sprite.scale.y = exact ? tree.scaleY : tree.scaleY * (1 - lean * dir.y);
     }
   }
 }

@@ -348,7 +348,7 @@ export function rooted(png) {
 
 /** Texels round a crown over which its shade falls on the one behind it, and how dark that is beside it. */
 const HALO = 9,
-  HALO_DARK = 0.5,
+  HALO_DARK = 0.66,
   HALO_TONE = [14, 22, 24];
 /**
  * A tree of a stand with the shade it throws on the crowns behind: soft, deepest right at its own edge, and
@@ -412,17 +412,19 @@ export function haloed(f) {
   return { ...f, png: capPng(out).png, ax: f.ax + HALO, ay: f.ay + HALO };
 }
 /**
- * The frame with its foot on a whole pair of texels and an even size. Packed so, a picture drawn at half its
- * size has each pair of its texels on one pixel, and its leaves stay as sharp as they were painted.
+ * The frame with its foot on a whole `step` of texels and a size in such steps, `high` of them or a multiple
+ * of it from top to bottom. Packed so, a picture drawn at half its size (at a quarter for a step of 4) has
+ * the same texels together on each pixel, and its leaves stay as sharp as they were painted.
  */
-export function even(f) {
-  const ax = Math.round(f.ax),
+export function even(f, step = 2, high = 1) {
+  const up = (v, n) => Math.ceil(v / n) * n,
+    ax = Math.round(f.ax),
     ay = Math.round(f.ay),
-    l = ax & 1,
-    t = ay & 1,
-    w = f.png.width + l,
-    h = f.png.height + t,
-    png = new PNG({ width: w + (w & 1), height: h + (h & 1) });
+    l = up(ax, step) - ax,
+    below = up(f.png.height - ay, step),
+    h = up(up(ay, step) + below, step * high),
+    t = h - below - ay,
+    png = new PNG({ width: up(f.png.width + l, step), height: h });
   png.data.fill(0);
   PNG.bitblt(f.png, png, 0, 0, f.png.width, f.png.height, l, t);
   return { ...f, png, ax: ax + l, ay: ay + t };
@@ -488,8 +490,9 @@ function framesOf(path, cells, pieces, group, biome) {
 /** Bands a picture is cut out in, and the share of its frame that has to go for it to be worth it. */
 const BANDS = 7,
   WORTH = 0.12;
-/** How far the paint reaches left and right in each band, shares of the width; null for a full frame. */
-export function cutOf({ width: w, height: h, data }) {
+/** How far the paint reaches left and right in each band, shares of the width; null for a full frame. They lie
+ * on whole `step`s of texels, if one is given. */
+export function cutOf({ width: w, height: h, data }, step = 0) {
   const ends = [];
   let area = 0;
   for (let j = 0; j < BANDS; j++) {
@@ -508,6 +511,11 @@ export function cutOf({ width: w, height: h, data }) {
         }
     if (x1 <= x0) x0 = x1 = w >> 1;
     ends.push([Math.max(0, x0 - 1), Math.min(w, x1 + 1)]);
+    if (step) {
+      const e = ends[j];
+      e[0] = Math.floor(e[0] / step) * step;
+      e[1] = Math.ceil(e[1] / step) * step;
+    }
   }
   for (let j = 0; j < BANDS; j++) {
     const at = (k, q) =>
@@ -515,6 +523,7 @@ export function cutOf({ width: w, height: h, data }) {
     area += (at(j, 1) - at(j, 0) + at(j + 1, 1) - at(j + 1, 0)) / 2 / w / BANDS;
   }
   if (1 - area < WORTH) return null;
+  if (step) return ends.flat().map((x) => x / w);
   return ends
     .flat()
     .map((x, q) => (q % 2 ? Math.ceil((x / w) * 1e4) : Math.floor((x / w) * 1e4)) / 1e4);
@@ -526,7 +535,13 @@ export const biomes = (source = 'assets/source') =>
     .filter((d) => d.startsWith('land-') && existsSync(join(source, d, 'pieces.json')))
     .map((d) => d.slice(5));
 
-/** Builds one biome's atlas; writes it unless `check` is set. */
+/** Texels of an `exact` picture that go together: a pixel of the screen at zoom 1. */
+const STEP = 4;
+/**
+ * Builds one biome's atlas; writes it unless `check` is set. What its sheets call `exact` (trees drawn at the
+ * size they are painted for) goes on a page of its own, which the game reads texel by texel
+ * (`AtlasRegistry.sharpen`).
+ */
 export function run(
   biome,
   { source = 'assets/source', assets = 'public/assets', check = false } = {},
@@ -534,33 +549,43 @@ export function run(
   const dir = join(source, `land-${biome}`),
     group = `land_${biome}`,
     { sheets, even: paired } = JSON.parse(readFileSync(join(dir, 'pieces.json'), 'utf8'));
-  const items = sheets.flatMap(({ file, cells, pieces }) =>
-    framesOf(join(dir, file), cells, pieces, group, biome)
-      .map(snug)
-      .map((f) => (paired ? even(f) : f)),
-  );
-  const { sheet, frames } = packFrames(items, 2048);
-  for (const { key, png } of items) {
-    const cut = cutOf(png);
-    if (cut) frames[key].cut = cut;
+  const read = (exact) =>
+      sheets
+        .filter((s) => !!s.exact === exact)
+        .flatMap(({ file, cells, pieces }) =>
+          framesOf(join(dir, file), cells, pieces, group, biome)
+            .map(snug)
+            .map((f) => (exact ? even(f, STEP, BANDS) : paired ? even(f) : f)),
+        ),
+    own = read(true),
+    pages = [[group, read(false), {}]];
+  if (own.length) {
+    pages[0][2] = { pages: 2 };
+    pages.push([`${group}-2`, own, { exact: true }]);
   }
-  const text = JSON.stringify({ resolution: RESOLUTION, frames }, null, 2) + '\n',
-    png = join(assets, `${group}.png`),
-    json = join(assets, `${group}.json`);
-  if (check) {
-    const shipped = existsSync(png) && PNG.sync.read(readFileSync(png));
-    return {
-      items,
-      same:
+  let same = true;
+  for (const [name, items, how] of pages) {
+    const { sheet, frames } = packFrames(items, 2048);
+    for (const { key, png } of items) {
+      const cut = cutOf(png, how.exact ? STEP : 0);
+      if (cut) frames[key].cut = cut;
+    }
+    const text = JSON.stringify({ resolution: RESOLUTION, ...how, frames }, null, 2) + '\n',
+      png = join(assets, `${name}.png`),
+      json = join(assets, `${name}.json`);
+    if (check) {
+      const shipped = existsSync(png) && PNG.sync.read(readFileSync(png));
+      same &&=
         !!shipped &&
         shipped.width === sheet.width &&
         Buffer.compare(shipped.data, sheet.data) === 0 &&
-        readFileSync(json, 'utf8').replaceAll('\r\n', '\n') === text,
-    };
+        readFileSync(json, 'utf8').replaceAll('\r\n', '\n') === text;
+      continue;
+    }
+    writeFileSync(png, PNG.sync.write(sheet));
+    writeFileSync(json, text);
   }
-  writeFileSync(png, PNG.sync.write(sheet));
-  writeFileSync(json, text);
-  return { items, same: false };
+  return { items: pages.flatMap((p) => p[1]), same: check && same };
 }
 
 if (isMain(import.meta.url)) {

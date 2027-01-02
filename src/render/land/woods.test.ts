@@ -1,10 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import props from '../../../public/assets/props.json';
-import wood from '../../../public/assets/land_forest.json';
+import plants from '../../../public/assets/land_forest.json';
+import stand from '../../../public/assets/land_forest-2.json';
 import { emptyMap, generateMap } from '../../world/mapgen';
 import { Biome, Terrain, climateAtIndex } from '../../world/tiles';
 import { TREE_SCALE, isTree } from '../assetScale';
-import { WOOD_TREES, atRim, crowded, shadeIn, woodAt, woodTint, woodland, woodsAt } from './woods';
+import { stripOf } from '../cutout';
+import {
+  NATIVE,
+  WOOD_TREES,
+  atRim,
+  crowded,
+  shadeIn,
+  woodAt,
+  woodTint,
+  woodland,
+  woodsAt,
+} from './woods';
+
+type Framed = Record<'x' | 'y' | 'w' | 'h' | 'ax' | 'ay', number> & { cut?: number[] };
+const wood = { frames: { ...plants.frames, ...stand.frames } };
 
 describe('the woods', () => {
   it('stand in stretches: a tile beside one of a wood is nearly always of the same', () => {
@@ -90,11 +105,13 @@ describe('the woods', () => {
     }
   });
 
+  it('has just the trees drawn at their painted size on the page read texel by texel', () => {
+    expect(stand.exact).toBe(true);
+    expect(Object.keys(stand.frames).filter((k) => !NATIVE.test(k))).toEqual([]);
+    expect(Object.keys(plants.frames).filter((k) => NATIVE.test(k))).toEqual([]);
+  });
+
   it('draws a tree of a stand at the one size its leaves are painted for', () => {
-    const frames = wood.frames as Record<
-      string,
-      { x: number; y: number; w: number; h: number; ax: number; ay: number }
-    >;
     let seen = 0;
     for (let y = 0; y < 60; y++)
       for (let x = 0; x < 60; x++) {
@@ -103,11 +120,16 @@ describe('the woods', () => {
         seen++;
         expect(t.size * TREE_SCALE).toBe(1);
         expect([t.wide, t.flip]).toEqual([1, false]);
-        // whole pairs of texels, so that each falls on one pixel at half its size
-        const f = frames[t.key];
-        for (const v of [f.x, f.y, f.w, f.h, f.ax, f.ay]) expect(v % 2, t.key).toBe(0);
       }
     expect(seen).toBeGreaterThan(1000);
+    // every corner it is drawn by is a whole number of world px from its foot, so that all of them round
+    // alike and each pixel has the same whole texels, wherever it stands
+    for (const [key, f] of Object.entries(stand.frames as Record<string, Framed>)) {
+      for (const v of [f.x, f.y, f.w, f.h, f.ax, f.ay]) expect(v % 4, key).toBe(0);
+      if (!f.cut) continue;
+      const { positions } = stripOf(f.cut, f.w / 4, f.h / 4, f.ax / f.w, f.ay / f.h);
+      for (const v of positions) expect(Math.abs(v - Math.round(v)), key).toBeLessThan(1e-4);
+    }
   });
 
   it('shows no stump where a wood ends, on either side, and those within and far out', () => {

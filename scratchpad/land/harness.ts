@@ -219,8 +219,15 @@ function frame(key: string) {
     if (!fs.existsSync(`${ASSETS}/${group}.json`)) return null;
     const j = JSON.parse(fs.readFileSync(`${ASSETS}/${group}.json`, 'utf8'));
     atlases.set(group, { png: read(`${group}.png`), frames: j.frames, res: j.resolution ?? 1 });
+    if (j.pages === 2)
+      atlases.set(`${group}-2`, {
+        png: read(`${group}-2.png`),
+        frames: JSON.parse(fs.readFileSync(`${ASSETS}/${group}-2.json`, 'utf8')).frames,
+        res: j.resolution ?? 1,
+      });
   }
-  const a = atlases.get(group)!;
+  const two = atlases.get(`${group}-2`),
+    a = two?.frames[key] ? two : atlases.get(group)!;
   return a.frames[key] ? { ...a.frames[key], png: a.png, res: a.res } : null;
 }
 

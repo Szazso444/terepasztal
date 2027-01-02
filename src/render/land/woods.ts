@@ -84,13 +84,14 @@ const OAK = own('oak_r', 'oak_s', 'oak_t', 'oak_h', 'oak_l', 'oak_m', 'oak_n', '
    * pale trunks shine through the crowns before them.
    */
   LONE: ReadonlySet<string> = new Set([...OAK.slice(0, 3), ...BEECH.slice(0, 5)]),
-  /**
-   * Painted at the size they stand at: two texels to a pixel at the sharp scale, so each leaf is as sharp as the
-   * grass beside it. They are drawn at no other size and no other width.
-   */
-  NATIVE = /^land_forest\/(oak_[hklmnorst]|beech_[klmnop]|\w+_king)$/,
-  BIRCH = own('birch_group', 'birch_b', 'birch_c'),
-  MAPLE = own('maple_young', 'maple_b');
+  BIRCH = own('birch_w', 'birch_tall', 'birch_x'),
+  MAPLE = own('maple_w', 'maple_x');
+/**
+ * Painted at the size they stand at: two texels to a pixel at the sharp scale, so each leaf is as sharp as the
+ * grass beside it. They are drawn at no other size and no other width.
+ */
+export const NATIVE =
+  /^land_forest\/(oak_[hklmnorst]|beech_[klmnopyz]|birch_[wxy]|maple_[wxyz]|birch_(tall|side)|beech_glade|\w+_king)$/;
 /** What each wood grows, by its share: all of it painted by one hand, each tree in several shapes. */
 const GROWS: Record<Wood, readonly [number, readonly string[]][]> = {
   oak: [
@@ -119,7 +120,7 @@ const GROWS: Record<Wood, readonly [number, readonly string[]][]> = {
 const SHADED: Readonly<Record<string, readonly string[]>> = {
   oak: own('oak_k'),
   beech: own('beech_k'),
-  birch: own('birch_d'),
+  birch: own('birch_x'),
 };
 /** The old trees that rise over a wood. */
 const OLD: Readonly<Record<string, string>> = {
@@ -206,6 +207,11 @@ export function woodTint(kind: string, shade: number, season: Season) {
     .map((v, c) => Math.round(255 * Math.min(1, light * v * (own && green ? own[c] : 1))))
     .reduce((sum, v) => sum * 256 + v, 0);
 }
+/** Whether (wx, wy) is the one tile of its nine where a tree may be that wants room: two such are never side by side. */
+const aloneIn = (wx: number, wy: number) => {
+  const at = Math.floor(4 * hash2(Math.floor(wx / 3), Math.floor(wy / 3), 3347));
+  return ((wx % 3) + 3) % 3 === (at & 1) && ((wy % 3) + 3) % 3 === at >> 1;
+};
 /**
  * What tree, bush or boulder `p` on world tile (wx, wy) of a forest country looks like: one of its
  * wood's. `behind` says that wood stands before it on the camera's side, `deep` how much of the
@@ -236,7 +242,8 @@ export function woodland(
       names = deep > 0.7 ? all.filter((n) => !LONE.has(n)) : all,
       name = names[shapeOf(names.length)],
       kind = name.slice(12).split('_')[0],
-      old = deep > 0.7 && roll(6) < 0.12,
+      // (an old beech has a crown to the ground: two side by side would be one mound of leaves)
+      old = deep > 0.7 && (wood === 'beech' ? aloneIn(wx, wy) && roll(6) < 0.5 : roll(6) < 0.12),
       dark = behind && SHADED[kind] && roll(2) < 0.36,
       shown =
         old && OLD[kind] ? OLD[kind] : dark ? SHADED[kind][shapeOf(SHADED[kind].length)] : name;

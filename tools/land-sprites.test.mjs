@@ -42,6 +42,25 @@ describe("a biome's own atlas", () => {
     ]);
     expect(frames['land_test/tower'].w).toBeGreaterThanOrEqual(12 * resolution);
     expect(run('test', { source, assets, check: true }).same).toBe(true);
+    // what is drawn at its painted size goes on a page of its own, laid out in whole fours of texels
+    writeFileSync(
+      join(source, 'land-test', 'pieces.json'),
+      JSON.stringify({
+        sheets: [
+          { file: 'a1.png', cells: 2, pieces: [pieces[0]] },
+          { file: 'a1.png', exact: true, cells: 2, pieces: [null, pieces[1]] },
+        ],
+      }),
+    );
+    run('test', { source, assets });
+    const page = (name) => JSON.parse(readFileSync(join(assets, `${name}.json`), 'utf8'));
+    expect(page('land_test')).toMatchObject({ pages: 2 });
+    expect(Object.keys(page('land_test').frames)).toEqual(['land_test/skull']);
+    const own = page('land_test-2');
+    expect(own.exact).toBe(true);
+    for (const f of Object.values(own.frames))
+      for (const k of ['x', 'y', 'w', 'h', 'ax', 'ay']) expect(f[k] % 4, k).toBe(0);
+    expect(run('test', { source, assets, check: true }).same).toBe(true);
     rmSync(dir, { recursive: true });
   });
 });

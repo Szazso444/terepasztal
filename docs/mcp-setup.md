@@ -266,6 +266,9 @@ positive `w`, `h`, or the file is refused.
 - `resolution` (optional, default 1, 1 to 8): texels per world pixel. At 1 the frames are sampled
   `nearest`, so render at final pixel size and do not upscale. Above 1 they are sampled `linear`
   with mipmaps and drawn at `w / resolution` by `h / resolution`.
+- `exact` (optional): the page's pictures are drawn only at the size they are painted for, with every
+  frame's place, size and anchor in whole world pixels. At zoom 1, 2 and 4 the game reads them texel
+  by texel, so a tree that sways in the wind stays sharp (`AtlasRegistry.sharpen`).
 
 Frame keys are global and carry their own prefix, which is **not** always the group name: the
 `wagons` group supplies keys named `rolling/wagon_*`. Match the names the generators emit —

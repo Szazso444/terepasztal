@@ -61,7 +61,7 @@ describe('what a season does to a picture', () => {
       'land_forest/garlic_c',
     ])
       expect(coatOf(key)).toBe('summer');
-    const hues = Object.keys(page('land_forest'))
+    const hues = Object.keys(page('land_forest-2'))
       .filter((key) => /\/(oak|beech|maple)_[a-z]+$/.test(key))
       .map(hueOf);
     for (const hue of [0, 1, 2, 3, 4]) expect(hues).toContain(hue);
