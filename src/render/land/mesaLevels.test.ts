@@ -4,10 +4,13 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { BIOME_DEFS } from '../../sim/biomes';
 import { emptyMap } from '../../world/mapgen';
 import { Biome, Terrain, type GameMap } from '../../world/tiles';
+import { NIGHT_TINT } from '../fx';
 import { buildRelief } from '../terrainRelief';
 
 // Which side of a step is the higher one has to show in the picture itself, whichever way the wall looks.
 
+/** The clear evening's light (fx.ts). */
+const DUSK = [1, 0.78, 0.6];
 const SIZE = 48,
   CHUNK = 8;
 interface Reply {
@@ -93,7 +96,12 @@ const table = (x: number, y: number) => {
   };
 
 /** Paints a map in summer or under snow and measures every step in it. */
-async function measure(level: (x: number, y: number) => number, snow = 0) {
+async function measure(
+  level: (x: number, y: number) => number,
+  snow = 0,
+  /** what the hour multiplies each channel by */
+  hour: readonly number[] = [1, 1, 1],
+) {
   const map = red(level),
     relief = buildRelief(map, new Set()),
     step = relief.style.step,
@@ -120,7 +128,9 @@ async function measure(level: (x: number, y: number) => number, snow = 0) {
             Y = r.top + j - top;
           if (!r.pixels[k + 3] || X < 0 || Y < 0 || X >= width || Y >= height) continue;
           light[Y * width + X] =
-            0.3 * r.pixels[k] + 0.59 * r.pixels[k + 1] + 0.11 * r.pixels[k + 2];
+            0.3 * hour[0] * r.pixels[k] +
+            0.59 * hour[1] * r.pixels[k + 1] +
+            0.11 * hour[2] * r.pixels[k + 2];
         }
     }
   /**
@@ -181,16 +191,19 @@ async function measure(level: (x: number, y: number) => number, snow = 0) {
 }
 
 describe('the levels of the red country', () => {
-  for (const [name, level, snow] of [
-    ['table mountain', table, 0],
-    ['canyon', canyon, 0],
-    ['canyon in winter', canyon, 1],
+  for (const [name, level, snow, hour] of [
+    ['table mountain', table, 0, undefined],
+    ['table mountain at night', table, 0, NIGHT_TINT],
+    ['canyon', canyon, 0, undefined],
+    ['canyon at dusk', canyon, 0, DUSK],
+    ['canyon at night', canyon, 0, NIGHT_TINT],
+    ['canyon in winter', canyon, 1, undefined],
   ] as const)
     it(
       `show which side of a step is the higher one, on a ${name}`,
       { timeout: 120_000 },
       async () => {
-        const { steps, flat } = await measure(level, snow),
+        const { steps, flat } = await measure(level, snow, hour),
           // what nine in ten places on flat ground stay under
           calm = flat[Math.floor(flat.length * 0.9)];
         expect(flat.length).toBeGreaterThan(50);

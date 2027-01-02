@@ -986,7 +986,7 @@ export class MesaWalls {
       (0.25 + 0.75 * unit(ends)) *
       (0.5 + 0.5 * p.wall) *
       // broken off below by blocks, each at its own bed
-      (0.55 + 0.9 * hash2(b.id, Math.floor(p.s / 0.17 + own), 5575)) *
+      (0.7 + 0.6 * hash2(b.id, Math.floor(p.s / 0.17 + own), 5575)) *
       (0.2 + 1.6 * surfaceNoise(wx * 1.9, wy * 1.9, 5525))
     );
   }
@@ -1186,7 +1186,7 @@ export class MesaWalls {
       under = v - drop - cap;
     if (drop > 0 && v < drop) {
       // the block that lay here has gone: a rough bed in the light, dark where it broke off
-      tint(EDGE_LIT, 0.55);
+      tint(FACE_LIT, 0.3);
       if (v > drop - 1.2) tint(INK, 0.4);
     } else if (under < 0) {
       tint(q.shaded ? FACE_DARK : FACE_LIT, 0.62);
