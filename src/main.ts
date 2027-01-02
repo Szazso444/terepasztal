@@ -28,6 +28,7 @@ import { groundPassPending, startupToasts } from './engine/saveMessages';
 import { audio } from './engine/audio';
 import { debugAccess } from './engine/debugAccess';
 import { language, STR } from './strings';
+import { fontsOrTimeout } from './ui/fonts';
 import {
   BOOT_STAGES,
   BootProgress,
@@ -88,6 +89,9 @@ function levelForEdit(i: Extract<Intent, { action: 'edit' }>): LevelData | null 
   saveLevel(level);
   return level;
 }
+
+/** The longest the boot waits for the shipped fonts before it builds the game, ms. */
+const FONT_WAIT_MS = 2000;
 
 /** Resolves once the browser has painted: a frame's callback runs before its paint, a task after. */
 function afterPaint() {
@@ -300,6 +304,8 @@ async function boot() {
   // an intent the boot could not carry out (its level or its stored game is gone) opens the title
   const plan = start === 'menu' ? bootPlan(null) : asked;
 
+  // the map's lettering is drawn once, in whatever face is there: give the shipped ones a moment
+  await fontsOrTimeout(FONT_WAIT_MS);
   const game = new Game(spec, supply, save ?? undefined, mode);
   // the console handle (cheat(), the playtest scripts) follows the rule of the Cheat row and the panel
   if (debugAccess()) window.game = game;

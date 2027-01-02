@@ -314,6 +314,40 @@ describe('the masts', () => {
   });
 });
 
+describe('a wired passing loop', () => {
+  // the pieces a Branch Line loop is laid with (`sim/passingLoop.ts`): two 2x2 switches on the
+  // line along y = 10, and the siding beside it on y = 9
+  function loop() {
+    const t = graph();
+    lay(t, 2, 10, 37, 10);
+    t.place(12, 9, 'switch', 3, 'branch', 'branch', 'parallel');
+    t.place(24, 9, 'switch', 5, 'branch', 'branch', 'parallel');
+    lay(t, 14, 9, 23, 9);
+    return t;
+  }
+
+  it('is planned whole on a Branch Line, the siding wired and held like a plain line', () => {
+    const t = loop(),
+      plan = planOverhead(source(t));
+    // no wire breaks off at a switch: only the line's two ends stand alone
+    expect(ends(plan).filter((e) => e.n === 1)).toHaveLength(2);
+    for (const k of t.pieces.keys()) {
+      const x = k % SIZE,
+        y = Math.floor(k / SIZE);
+      expect(onTiles(plan).filter((w) => w.x === x && w.y === y)).toHaveLength(
+        tileLines(t, x, y).length,
+      );
+    }
+    const held = beside(plan)
+      .filter((m) => Math.abs(m.over.y - 9) < 0.01)
+      .map((m) => m.over.x)
+      .sort((a, b) => a - b);
+    expect(held.length).toBeGreaterThanOrEqual(3);
+    for (let i = 1; i < held.length; i++)
+      expect(held[i] - held[i - 1]).toBeLessThanOrEqual(3 + 1e-6);
+  });
+});
+
 describe('the wire at a tunnel', () => {
   it('comes down under the arch over the last tiles, and stays high away from it', () => {
     const t = graph();

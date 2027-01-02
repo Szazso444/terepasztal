@@ -341,7 +341,8 @@ export class BirdFlocks {
     if (shade) {
       b.shadow.position.set(hx, hy);
       b.shadow.scale.set(SHADOW_SIZE[species] * 1.5);
-      b.shadow.alpha = 0.34 * this.alpha;
+      // (a bird this high up blurs it: darker, a flock looked like soot on a wall)
+      b.shadow.alpha = 0.2 * this.alpha;
     }
   }
 

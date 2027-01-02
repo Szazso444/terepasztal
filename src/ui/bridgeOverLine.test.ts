@@ -7,13 +7,9 @@ import { STR } from '../strings';
 import { simWorld, station, type SimWorld } from '../testing/simWorld';
 import { NO_LEVEL } from '../world/elevation';
 import { Terrain } from '../world/tiles';
-import { checkCrossed } from './autoCrossing';
-import {
-  bridgeGhostTiles,
-  bridgeLinePieces,
-  bridgeRailPieces,
-  texturedBridge,
-} from './placedPicture';
+import { checkBridgeDrag } from './autoCrossing';
+import { bridgeDrag, bridgePieces } from './bridgeDrag';
+import { bridgeGhostTiles, dragDecks, texturedBridge } from './placedPicture';
 
 vi.mock('../engine/audio', () => ({ sfx: vi.fn() }));
 beforeEach(() => Object.assign(rules, DEFAULT_RULES));
@@ -39,6 +35,9 @@ function world(upper: 'maglev' | 'hyperloop', from = 12, to = 36) {
   const held = () => Object.fromEntries(store.held());
   return { ...w, held };
 }
+/** What a drag along `line` lays, as the Bridge tool asks for it. */
+const drag = (w: SimWorld, line = LINE) =>
+  checkBridgeDrag(w.builder, bridgePieces(bridgeDrag(w.builder, line), 'bridge_stone'));
 const stands = (w: SimWorld) =>
   JSON.stringify([
     [...w.track.pieces].sort((a, b) => a[0] - b[0]).map(([k, p]) => [k, p.kind, p.cls, p.cls2]),
@@ -50,18 +49,18 @@ describe.each(['maglev', 'hyperloop'] as const)('a bridge drag across a standing
     const w = world(upper),
       before = stands(w),
       had = w.held();
-    const { check } = checkCrossed(w.builder, bridgeRailPieces(w.builder, LINE, 'bridge_stone'));
+    const { check, pieces } = drag(w);
     expect(check.reason).toBeUndefined();
-    const ghost = bridgeGhostTiles(w.builder, LINE, 'bridge_stone', true);
+    const decks = dragDecks(bridgeDrag(w.builder, LINE), 'bridge_stone'),
+      ghost = bridgeGhostTiles(w.builder, decks, pieces);
+    expect(decks.some((d) => d.y === AT)).toBe(true);
     // nothing is laid by looking
     expect(stands(w)).toBe(before);
     const commands = new Commands(w);
-    expect(
-      commands.act(() => w.builder.placeLine(bridgeLinePieces(w.builder, LINE, 'bridge_stone'))),
-    ).toBe(true);
+    expect(commands.act(() => w.builder.placeLine(pieces))).toBe(true);
     expect(w.track.get(AT, AT)).toMatchObject({ kind: 'crossing', cls: upper, cls2: 'branch' });
     expect(w.builder.overpasses().decks.has(AT * SIZE + AT)).toBe(true);
-    LINE.forEach((t, i) =>
+    decks.forEach((t, i) =>
       expect(ghost[i], `${t.y}`).toEqual(texturedBridge(w.builder, w.builder.buildingAt(AT, t.y)!)),
     );
     // the price shown, less what the straight it replaced gives back
@@ -87,11 +86,11 @@ describe.each(['maglev', 'hyperloop'] as const)('a bridge drag across a standing
     station(w, 'station', AT, AT + 1);
     w.builder.free = false;
     const line = LINE.slice(0, 2);
-    const { check } = checkCrossed(w.builder, bridgeRailPieces(w.builder, line, 'bridge_stone'));
+    const { check, pieces } = drag(w, line);
     expect(check.ok).toBe(false);
     expect(check.reason).toContain(STR.build.crossStation);
     const before = stands(w);
-    expect(w.builder.placeLine(bridgeLinePieces(w.builder, line, 'bridge_stone'))).toBe(false);
+    expect(w.builder.placeLine(pieces)).toBe(false);
     expect(stands(w)).toBe(before);
   });
 });

@@ -365,6 +365,7 @@ describe('the crossing a dragged line lays (`checkCrossed`)', () => {
   // Hyperloop is not in the game yet, so no line of it can stand
   const CLASSES = TRACK_CLASSES.filter((c) => c !== 'hyperloop');
 
+  type LineTrack = Extract<LinePiece, { kind: 'track' }>;
   /** A deep-age world with north-south lines of random kinds across row `ROW`, some wired. */
   function crossed(seed: number) {
     const rng = new Rng(seed);
@@ -385,7 +386,7 @@ describe('the crossing a dragged line lays (`checkCrossed`)', () => {
     });
     return { g, stock, lines, cls: rng.pick(CLASSES) };
   }
-  const drag = (cls: TrackClass): LinePiece[] => {
+  const drag = (cls: TrackClass): LineTrack[] => {
     const plan = planLine(
       Array.from({ length: 23 }, (_, i) => ({ x: 7 + i, y: ROW })),
       cls,
@@ -480,7 +481,7 @@ describe('the crossing a dragged line lays (`checkCrossed`)', () => {
     const { builder } = world();
     builder.placeTrack(8, 8, { kind: 'crossing', cls: 'narrow', cls2: 'branch' }, 0);
     // the narrow line runs north to south there: an east-west Branch Line passes through it
-    const run: LinePiece[] = [7, 8, 9].map((x) => ({
+    const run: LineTrack[] = [7, 8, 9].map((x) => ({
       kind: 'track',
       x,
       y: 8,
@@ -493,7 +494,7 @@ describe('the crossing a dragged line lays (`checkCrossed`)', () => {
     // any other line would exchange the crossing, which is not the drag's to do
     const other = crossLine(
       builder.track,
-      run.map((p) => ({ ...p, item: straight('main') }) as LinePiece),
+      run.map((p) => ({ ...p, item: straight('main') })),
     );
     expect(other.crossing.size).toBe(0);
   });

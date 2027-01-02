@@ -36,6 +36,7 @@ import {
 import { worldToTile, worldToTileInt, tileToWorld } from './engine/iso';
 import { ATLAS_GROUPS, joinTrackGroup, wornTrackGroups } from './art/index';
 import { BEAM_RIDE, carriesBeam } from './art/trackIllustrated';
+import { TUBE_FLOOR } from './art/tubeArt';
 import { layableTrack, loadLevelStretches, mapFromLevel, type LevelData } from './world/level';
 import { rules, applyGameRules, applyModeRules, daySeconds } from './sim/rules';
 import { setSupplyMode, supplyMode, type SupplyMode } from './sim/supply';
@@ -124,6 +125,7 @@ import { VehicleTextures } from './engine/vehicleTextures';
 import { canCutLevels } from './engine/mipLevels';
 import { BitmapSheets } from './engine/bitmapSheets';
 import { TrainShadows } from './render/trainShadow';
+import { trainAt } from './render/trainPick';
 import { FollowCamera } from './ui/followCamera';
 import { frameShift } from './ui/dockFraming';
 import { ScreenManager } from './ui/modal';
@@ -147,6 +149,7 @@ import { ValleyMist } from './render/valleyMist';
 import {
   Weather,
   SEASON_FX,
+  frostADay,
   seasonOf,
   productionMul,
   setSeasonOffset,
@@ -280,6 +283,7 @@ import { biomeDef, biomeAt } from './sim/biomes';
 import { decorDef as decorDefOf } from './sim/build';
 import { HouseRegistry } from './sim/houses';
 import { harboursOf } from './sim/harbour';
+import { FROZEN_IN, harbourIce, iceMul, icedAt, TUG_LEVEL } from './sim/ice';
 import { TownCouncil } from './sim/council';
 import { Research } from './sim/research';
 import { hasResearch } from './sim/researchEffects';
@@ -378,7 +382,10 @@ export class Game implements UiHost {
    */
   readonly sim = new SimStep(this, {
     refreshCity: () => this.refreshCity(),
-    season: () => this.applySeason(),
+    season: () => {
+      this.applySeason();
+      this.freezeHarbours();
+    },
     eventHour: () => this.eventHour(),
     trainSpeedMul: (below) => this.events.speedMul(this.clock.days, below),
     situationHour: () => this.situationHour(),
@@ -1745,6 +1752,9 @@ export class Game implements UiHost {
     };
 
     this.world = new WorldRenderer(this.atlas, this.map, this.regions);
+    this.world.iceLife.homes = () => this.houses.houses.values();
+    this.world.tugAt = (h) =>
+      this.builder.stations.some((s) => s.x === h.x && s.y === h.y && s.level >= TUG_LEVEL);
     this.world.surfaces.coat = (key, f, copied) => this.coat.picture(key, f, copied);
     // before any structure is placed: nothing seats them again if it comes later
     this.world.underground = this.builder.underground;
@@ -1761,6 +1771,7 @@ export class Game implements UiHost {
       return p ? stateOf(p) : 'healthy';
     };
     this.world.wornTrackGroups = wornTrackGroups;
+    this.world.trackCoat = (key, f) => this.coat.track(key, f);
     this.world.joinTrackGroup = joinTrackGroup;
     this.atlas.upload = (source) => {
       this.app.renderer.texture.initSource(source);
@@ -1794,6 +1805,7 @@ export class Game implements UiHost {
       // the guideway rises over a road that crosses it
       if (this.track.get(x, y)?.cls === 'maglev') this.railsDirty = true;
       this.world.roadChanged(x, y);
+      this.restringIfUnderGantry([{ x, y }]);
       this.overhead?.refresh();
       // a road on a platform changes its span, and its neighbours' (#496); refreshed once a frame
       if (bridgeTilesTouched((nx, ny) => !!this.builder.bridgeAt(nx, ny), x, y))
@@ -1837,10 +1849,11 @@ export class Game implements UiHost {
     );
     this.glows = new Glows(
       this.atlas,
-      this.world.overlay,
+      this.world.objects,
       (x, y) => this.world.surfacePoint(x, y),
       (x, y, axis, of) =>
         of ? this.world.railFrom(of, x, y, axis) : this.world.railAt(x, y, axis).dz,
+      (x, y, of, axis) => this.world.depthOver(x, y, of, axis),
     );
     this.groundLights = new GroundLights(
       this.atlas,
@@ -1848,8 +1861,11 @@ export class Game implements UiHost {
       (x, y) => this.world.surfacePoint(x, y),
       (x, y) => inBounds(this.map, x, y),
     );
-    this.smoke = new Smoke(this.atlas, this.world.overlay, (x, y, of) =>
-      of ? this.world.railFrom(of, x, y) : this.world.railAt(x, y).dz,
+    this.smoke = new Smoke(
+      this.atlas,
+      this.world.objects,
+      (x, y, of) => (of ? this.world.railFrom(of, x, y) : this.world.railAt(x, y).dz),
+      (x, y, of) => this.world.depthOver(x, y, of),
     );
     this.floaters = new Floaters(this.atlas, this.world.overlay, (x, y) =>
       this.world.surfacePoint(x, y),
@@ -1960,17 +1976,16 @@ export class Game implements UiHost {
     };
     this.world.wireGhost = (tiles, kind) =>
       this.overhead.ghost(this.world.overlay, kind === 'third_rail' ? [] : tiles, kind);
-    // a train on a beam line rides the beam's top, its skirts down the sides
     this.trainRenderer = new TrainRenderer(this.atlas, this.world.objects, (x, y, axis) => {
-      const rail = this.world.railAt(x, y, axis);
-      return this.trainRenderer?.onGuideway &&
-        carriesBeam(this.track.get(Math.round(x), Math.round(y)))
-        ? { ...rail, dz: rail.dz - BEAM_RIDE * UP_TILE_PX }
-        : rail;
+      const rail = this.world.railAt(x, y, axis),
+        up = this.beamUp(!!this.trainRenderer?.onGuideway, x, y);
+      return up ? { ...rail, dz: rail.dz - up } : rail;
     });
     // a shadow on a bridge stays on its deck; under the ground no light throws one
     const shadows = new TrainShadows(
-      (x, y) => this.world.deckLift(Math.round(x), Math.round(y)) > 1,
+      (x, y) =>
+        this.world.deckLift(Math.round(x), Math.round(y)) > 1 ||
+        this.world.onHighRamp(Math.round(x), Math.round(y)),
     );
     this.world.trainShade.addChild(shadows.mesh);
     this.trainRenderer.shadows = shadows;
@@ -2200,6 +2215,7 @@ export class Game implements UiHost {
     if (this.world) {
       this.world.buildingLife.enabled = this.settings.buildingLife;
       this.world.ambient.enabled = this.settings.buildingLife;
+      this.world.iceLife.enabled = this.settings.buildingLife;
       this.world.wildlife.enabled = this.settings.buildingLife;
       this.world.movingWater = this.settings.movingWater;
       this.world.chunkPreview = !!this.settings.chunkPreview;
@@ -2533,6 +2549,7 @@ export class Game implements UiHost {
   private onDecorChanged(d: Decor, removed: boolean) {
     this.world.builtChanged();
     this.overhead?.refresh();
+    if (!removed) this.restringIfUnderGantry([d]);
     const id = `decor:${d.x},${d.y}`;
     if (d.id === 'signal') this.fleet.signals.rebuild(this.builder.decor.values());
     this.houses?.sync(d, removed);
@@ -2712,6 +2729,7 @@ export class Game implements UiHost {
   }
   private onBuildingChanged(b: Building, removed: boolean) {
     this.overhead?.refresh();
+    if (!removed) this.restringIfUnderGantry(buildingFootprint(b.id, b.x, b.y, b.rot ?? 0));
     const id = `building:${b.x},${b.y}`;
     if (buildingDef(b.id).bridge) {
       this.railsDirty = true;
@@ -2779,6 +2797,10 @@ export class Game implements UiHost {
   private postsStale = false;
   /** are the pylons shown as they are seen from far off? */
   private farPosts = false;
+  /** Something now stands on `tiles`: a gantry that stood off its wall there must move. */
+  private restringIfUnderGantry(tiles: readonly { x: number; y: number }[]) {
+    if (tiles.some((t) => this.powerLines?.gantryOn(t.x, t.y))) this.postsStale = true;
+  }
   private stringPower() {
     this.postsStale = false;
     this.powerLines.rebuild(this.power);
@@ -2880,8 +2902,36 @@ export class Game implements UiHost {
     this.world.setSeasonTint(fx.ground, fx.props, fx.snow);
     this.coat.turn(s, force);
     this.world.setFootSeason(s);
-    for (const st of this.builder.stations)
-      st.productionMul = productionMul(st.def.id, s) * this.biomeProduction(st);
+    for (const st of this.builder.stations) this.yieldNow(st);
+  }
+  /** What the season, the ground and the ice make of a station's output. */
+  private yieldNow(s: Station) {
+    s.iced = harbourIce(this.map, this.frost(), s);
+    s.productionMul =
+      productionMul(s.def.id, this.season ?? 'spring') *
+      this.biomeProduction(s) *
+      iceMul(s.iced, s.level);
+  }
+  /** The frost the waters freeze by; none with the weather off. */
+  private frost() {
+    return this.settings.weather ? this.weather.frost : 0;
+  }
+  /** The frost the harbours' waters were last looked at in. */
+  private frozeAt = 0;
+  /** As the frost comes and goes, harbours freeze in and open again (sim/ice.ts). */
+  private freezeHarbours() {
+    const frost = this.frost();
+    if (Math.abs(frost - this.frozeAt) < 0.01 && (frost > 0 || this.frozeAt === 0)) return;
+    this.frozeAt = frost;
+    for (const s of this.builder.stations) {
+      if (!s.def.jetty) continue;
+      const was = s.iced;
+      this.yieldNow(s);
+      const shut = s.iced >= FROZEN_IN;
+      if (shut === was >= FROZEN_IN || !alertOn(this.settings.alerts, 'event', 'toast')) continue;
+      if (shut) this.toasts.push(STR.harbour.frozen(s.name, s.level >= TUG_LEVEL), 'info');
+      else this.toasts.push(STR.harbour.open(s.name), 'good');
+    }
   }
   /** The atlas as the posts of the electric line are drawn from it: copies under the season. */
   private readonly postAtlas = {
@@ -2938,6 +2988,7 @@ export class Game implements UiHost {
   }
   private onStationChanged(s: Station, removed: boolean) {
     this.overhead?.refresh();
+    if (!removed) this.restringIfUnderGantry(s.footprint());
     if (s.def.depot) this.fleet.settleHomes();
     const id = `station:${s.id}`;
     if (removed) {
@@ -2948,7 +2999,7 @@ export class Game implements UiHost {
         if (terrainAt(this.map, f.x, f.y) === Terrain.Hill && !this.track.has(f.x, f.y))
           this.world.setFlattened(f.x, f.y, false);
     } else {
-      s.productionMul = productionMul(s.def.id, this.season ?? 'spring') * this.biomeProduction(s);
+      this.yieldNow(s);
       for (const f of s.footprint()) {
         if (terrainAt(this.map, f.x, f.y) === Terrain.Hill) this.world.setFlattened(f.x, f.y, true);
         this.world.removeProps(f.x, f.y);
@@ -3976,24 +4027,32 @@ export class Game implements UiHost {
     this.pathTimer = 1;
     if (!t) this.applyPathHighlight([]);
   }
+  /**
+   * How high over the rails at (x, y) a train rides, world px: one that `floats` rides the top of
+   * its guideway's beam, its skirts down the sides.
+   */
+  private beamUp(floats: boolean, x: number, y: number) {
+    return floats && carriesBeam(this.track.get(Math.round(x), Math.round(y)))
+      ? BEAM_RIDE * UP_TILE_PX
+      : 0;
+  }
+  /** Where vehicle `i` of `t` is drawn with its wheels at tile position (x, y), in world pixels. */
+  private trainPoint(t: Train, x: number, y: number, i = 0) {
+    const w = tileToWorld(x, y),
+      gauge = t.locoDef?.gauge,
+      up = gauge === 'hyperloop' ? TUBE_FLOOR * UP_TILE_PX : this.beamUp(gauge === 'maglev', x, y);
+    // the line it is on, where another passes over or under it
+    const axis = Math.abs(Math.cos(t.poses[i]?.heading ?? 0)) > 0.7 ? 'x' : 'y',
+      floats = gauge === 'maglev' || gauge === 'hyperloop';
+    return {
+      x: w.x,
+      y: w.y + this.world.railOn(x, y, t.levelAt(i), floats ? axis : undefined) - up,
+    };
+  }
   /** The train whose cars lie under the cursor in the field view (nearest car within reach). */
   private trainUnderMouse(): Train | null {
     const m = this.camera.screenToWorld(this.input.mouseX, this.input.mouseY);
-    let best: Train | null = null;
-    let bd = Infinity;
-    for (const t of this.fleet.trains)
-      for (const [i, p] of t.poses.entries()) {
-        const w = this.tilePoint(p.x, p.y, t.levelAt(i));
-        const wy = w.y;
-        const dx = Math.abs(w.x - m.x);
-        const dy = Math.abs(wy - 10 - m.y);
-        const d = Math.hypot(dx, dy * 1.6);
-        if (dx <= 22 && dy <= 16 && d < bd) {
-          bd = d;
-          best = t;
-        }
-      }
-    return best;
+    return trainAt(this.fleet.trains, m, (t, x, y, i) => this.trainPoint(t, x, y, i));
   }
   /** Pick a train in the field view: its path lights up, its panel opens, the camera follows it. */
   selectFieldTrain(t: Train | null) {
@@ -4119,7 +4178,10 @@ export class Game implements UiHost {
     const took = !this.paused;
     const resume = () => {
       // a menu that opened over the window paused first and closed it after: the menu's close ends it
-      if (!this.ui.menuOpen) this.resumeGame();
+      if (this.ui.menuOpen) return;
+      this.resumeGame();
+      // the Depot, or another screen, may stand where the window stood: the clock is its to hold
+      this.holdForScreen(this.screens.holdsClock);
     };
     this.pauseGame();
     this.lookAtTile({ x, y });
@@ -4136,7 +4198,7 @@ export class Game implements UiHost {
       const t = this.fleet.byId(id);
       if (!t) return undefined;
       const p = t.poses[0];
-      return p ? this.tilePoint(p.x, p.y, t.levelAt(0)) : null;
+      return p ? this.trainPoint(t, p.x, p.y) : null;
     };
     const to = this.follow.step(this.camera, find, dt);
     if (to) this.camera.centerOn(to.x, to.y);
@@ -4173,7 +4235,7 @@ export class Game implements UiHost {
     if (this.camera.farLevel === 0) {
       this.camera.zoomIndex = WATCH_ZOOM;
       this.camera.zoom = ZOOM_STEPS[WATCH_ZOOM];
-      const at = this.tilePoint(p.x, p.y, t.levelAt(0));
+      const at = this.trainPoint(t, p.x, p.y);
       this.camera.centerOn(at.x, at.y);
     }
     this.follow.start(t.id);
@@ -4344,8 +4406,9 @@ export class Game implements UiHost {
     this.vehicleTextures?.step();
     this.world.treeSway.fadeAround(this.trainRenderer.positions(), dt);
     // the tube opens round the selected pod, so it is seen where it runs
-    this.world.tubes.open(this.fieldSelected?.headPos ?? null);
-    this.world.spans.open(this.fieldSelected?.headPos ?? null);
+    const head = this.fieldSelected?.headPos ?? null;
+    this.world.tubes.open(this.fieldSelected?.pod ? head : null);
+    this.world.spans.open(head);
     const night = this.settings.dayNight ? nightness(this.clock.dayFraction) : 0;
     // the day breaks: a chime as the night falls below half, while the clock runs
     if (this.settings.dayNight && this.clock.speedIndex > 0 && this.lastNight > 0.5 && night <= 0.5)
@@ -4444,6 +4507,13 @@ export class Game implements UiHost {
       );
     else this.world.rest();
     this.world.wind = this.weather.wind;
+    const cold = this.settings.weather;
+    this.world.setFrost(
+      cold ? this.weather.frost : 0,
+      cold ? frostADay(this.clock.day, this.weather.kind, this.weather.visible) : 0,
+      this.season === 'winter' && this.weather.kind === 'rain' ? this.weather.visible : 0,
+      (dt * this.clock.speed) / daySeconds(),
+    );
     // paused, the weather does not tick, so a rain that began (or a setting turned on) meanwhile
     // would stay invisible: let what shows catch up with the weather in force in real time
     if (!this.clock.speed && this.settings.weather)
@@ -4458,6 +4528,12 @@ export class Game implements UiHost {
     );
     const dusk = this.settings.dayNight ? nightness(this.clock.dayFraction) : 0;
     this.world.ambient.update(this.clock.speed ? dt : 0, dusk);
+    this.world.iceLife.update(
+      this.clock.speed ? dt : 0,
+      dusk,
+      this.camera.viewRect(),
+      this.camera.farness < FAR_CALM.from,
+    );
     this.world.wildlife.update(this.clock.speed ? dt : 0, this.camera.viewRect(), {
       wind: this.weather.wind,
       night: dusk,
@@ -4578,7 +4654,8 @@ export class Game implements UiHost {
     }));
     this.situationBadges.sync(running);
     this.overview.situations = running;
-    this.powerLines.update(dt);
+    // a house's drop wire strung again moves the masts that must not stand under it
+    if (this.powerLines.update(dt)) this.overhead?.refresh();
     this.updateTrainMarks(dt);
     this.minimap.draw(this.minimapMarks());
     if (this.debug.open) this.updateDebug();
@@ -4811,6 +4888,7 @@ export class Game implements UiHost {
       trackCostFactor: this.builder.terrainMul(x, y),
       narrowCostFactor: this.builder.terrainMul(x, y, { cls: 'narrow' }),
       weeklyAtLevel1: weeklyOutput(1, 1),
+      frozen: icedAt(this.map, this.frost(), x, y),
     };
   }
   /** What the overview picked, as it is now; a station or a train since gone says so. */

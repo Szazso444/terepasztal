@@ -1,4 +1,3 @@
-import { crossLine } from './autoCrossing';
 import type { StationDef } from '../data/content';
 import { structureFrame } from '../art/frames';
 import { semaphoreFrame } from '../art/structures';
@@ -12,9 +11,10 @@ import { bridgeSpan, onDeck } from '../sim/bridges';
 import { Terrain, terrainAt } from '../world/tiles';
 import { levelAt } from '../world/elevation';
 import { climbAxes } from '../world/railProfile';
-import type { TrackClass, TrackItem } from '../world/track';
+import type { TrackClass } from '../world/track';
 import type { TexturedBridge } from '../render/worldRenderer';
 import type { Footprint } from '../render/depthTies';
+import type { BridgeTile } from './bridgeDrag';
 
 /** Whether the atlas has a frame: the registry, or a set of names in a test. */
 export interface FrameNames {
@@ -208,83 +208,48 @@ export function supplyFrame(kind: SupplyKind, links: readonly (readonly number[]
   return `structures/supply_${kind}_${ns && !ew ? 'ns' : ew && !ns ? 'ew' : 'x'}`;
 }
 
-/**
- * A dragged bridge as a line: each tile's platform before the rail on it. The rail takes the line
- * of the track it meets at either end, else Branch. The Bridge tool places exactly this, and its
- * ghost is described from it (`bridgeGhostTiles`), so the two cannot disagree on the rail.
- */
-export function bridgeLinePieces(
-  builder: Builder,
-  line: readonly { x: number; y: number; rot: number }[],
-  defId: string,
-): LinePiece[] {
-  // over another network's line the rail goes in as the crossing piece, as a rail drag lays it
-  return crossLine(builder.track, bridgeRailPieces(builder, line, defId)).pieces;
+/** A platform the ghost of a bridge shows: its kind, and the straight that goes on it with it. */
+export interface GhostDeck {
+  x: number;
+  y: number;
+  defId: string;
+  rail: { cls: TrackClass; rot: number } | null;
 }
 
-/** A Bridge tool drag before its crossings are put in: a platform and a straight on each tile. */
-export function bridgeRailPieces(
-  builder: Builder,
-  line: readonly { x: number; y: number; rot: number }[],
-  defId: string,
-): LinePiece[] {
-  const [a, b] = [line[0], line[line.length - 1]],
-    step = line[0].rot === 1 ? { x: 1, y: 0 } : { x: 0, y: 1 },
-    way = Math.sign(b.x - a.x + b.y - a.y),
-    before = builder.track.get(a.x - step.x * way, a.y - step.y * way),
-    after = builder.track.get(b.x + step.x * way, b.y + step.y * way),
-    item: TrackItem = { kind: 'straight', cls: before?.cls ?? after?.cls ?? 'branch' };
-  return line.flatMap((l): LinePiece[] => [
-    { kind: 'platform', x: l.x, y: l.y, defId },
-    { kind: 'track', x: l.x, y: l.y, item, rot: l.rot },
-  ]);
+/** The platforms of a drag with the Bridge tool, as its ghost draws them (`bridgeDrag`). */
+export function dragDecks(tiles: readonly BridgeTile[], defId: string): GhostDeck[] {
+  return tiles
+    .filter((t) => t.deck)
+    .map((t) => ({ x: t.x, y: t.y, defId, rail: t.cls ? { cls: t.cls, rot: t.rot } : null }));
 }
 
 /**
- * The rail the Bridge tool lays on each tile of a drag, as the ghost draws it: the class and
- * rotation of the track pieces `bridgeLinePieces` hands the release (so it is that rail, not a
- * second guess). Null for a click, which lays no rail.
- */
-export function bridgeGhostRails(
-  builder: Builder,
-  tiles: readonly { x: number; y: number; rot: number }[],
-  defId: string,
-  laying: boolean,
-): ({ cls: TrackClass; rot: number } | null)[] {
-  if (!laying) return tiles.map(() => null);
-  return bridgeRailPieces(builder, tiles, defId)
-    .filter((p): p is Extract<LinePiece, { kind: 'track' }> => p.kind === 'track')
-    .map((p) => ({ cls: p.item.cls, rot: p.rot }));
-}
-
-/**
- * The bridge the Bridge tool's ghost stands for, one `TexturedBridge` per tile of `tiles`, as
- * `texturedBridge` will describe each placed platform once the tool lays it. `laying` is a drag
- * (`bridgeLinePieces`: each tile with the straight track the drag lays on it, along its `rot`);
- * otherwise a click, which stands a bare platform on the tile as it is.
+ * The bridge a ghost stands for, one `TexturedBridge` per platform of `decks`, as `texturedBridge`
+ * will describe each once it is placed with the straight that goes on it.
  */
 export function bridgeGhostTiles(
   builder: Builder,
-  tiles: readonly { x: number; y: number; rot: number }[],
-  defId: string,
-  laying: boolean,
+  decks: readonly GhostDeck[],
+  /** the line that lays them, where its rail crosses one that stands (`checkBridgeDrag`) */
+  pieces: readonly LinePiece[] = [],
 ): TexturedBridge[] {
-  const rails = bridgeGhostRails(builder, tiles, defId, laying);
   // where the drag crosses a line, the deck is told by the world as the release will leave it
-  const pieces = laying ? bridgeLinePieces(builder, tiles, defId) : [];
   if (pieces.some((p) => p.kind === 'track' && p.over)) {
     const after = builder.previewLine(pieces);
-    return tiles.map((l) => texturedBridge(after, after.buildingAt(l.x, l.y)!));
+    return decks.map((d) => texturedBridge(after, after.buildingAt(d.x, d.y)!));
   }
-  return tiles.map((l, i) =>
+  return decks.map((d) =>
     texturedBridge(
       builder,
-      { id: defId, x: l.x, y: l.y, level: 1, deck: undefined },
-      rails[i]
-        ? { links: rails[i]!.rot === 1 ? [[1, 3]] : [[0, 2]], cls: rails[i]!.cls }
-        : undefined,
+      // a platform that stands keeps its height and level under the ghost
+      { ...{ level: 1, deck: undefined }, ...stands(builder, d), id: d.defId, x: d.x, y: d.y },
+      d.rail ? { links: d.rail.rot === 1 ? [[1, 3]] : [[0, 2]], cls: d.rail.cls } : undefined,
     ),
   );
+}
+function stands(builder: Builder, at: { x: number; y: number }) {
+  const b = builder.platformAt(at.x, at.y);
+  return b && { level: b.level ?? 1, deck: b.deck };
 }
 
 /**
@@ -307,14 +272,16 @@ export function texturedBridge(
     // a bridge is as wide as its track: narrow gauge alone pulls it in, a crossing of two lines
     // stays wide
     narrow = piece?.cls === 'narrow' && (real ? (real.cls2 ?? 'narrow') === 'narrow' : true),
-    // a member of a wide curve or switch, or a crossing, stands on a square pad
-    span = !piece || (!real?.unit && climbAxes(piece.links).length === 1),
+    road = !piece && builder.roads.has(b.x, b.y),
+    // a member of a wide curve or switch, a crossing and a platform with nothing on it yet stand on
+    // a square pad
+    span = road || (!!piece && !real?.unit && climbAxes(piece.links).length === 1),
     axis = piece && !real ? (piece.links.some((l) => l.includes(Dir.E)) ? 1 : 0) : s.axis;
   return {
     x: b.x,
     y: b.y,
     material: s.material,
-    carries: !piece && builder.roads.has(b.x, b.y) ? 'road' : 'rail',
+    carries: road ? 'road' : 'rail',
     axis: span ? (axis as 0 | 1) : null,
     open: DIRS.map((d) => !!piece?.links.some((l) => l.includes(d))),
     water,
@@ -322,5 +289,17 @@ export function texturedBridge(
     height: b.deck,
     raised,
     narrow,
+    line: piece?.cls,
+    piece:
+      real && !span
+        ? {
+            kind: real.kind,
+            cls: real.cls,
+            cls2: real.cls2,
+            rot: real.rot,
+            form: real.form,
+            member: real.unit?.member,
+          }
+        : undefined,
   };
 }

@@ -651,6 +651,27 @@ describe('levels and names', () => {
     expect(state(g)).toEqual(was);
   });
 
+  it('a wooden bridge rebuilt in stone under its rail', () => {
+    const g = game(),
+      line = (defId: string) =>
+        [20, 21].map((x) => ({ kind: 'platform', x, y: ROW, defId }) as const);
+    g.builder.placeLine([
+      ...line('bridge_wood'),
+      ...[20, 21].map((x) => ({ kind: 'track', x, y: ROW, item: STRAIGHT, rot: EW }) as const),
+    ]);
+    roundTrip(g, () => g.builder.placeLine(line('bridge_stone')));
+    expect([20, 21].map((x) => g.builder.bridgeAt(x, ROW)?.id)).toEqual([
+      'bridge_stone',
+      'bridge_stone',
+    ]);
+    expect(g.track.get(20, ROW)?.kind).toBe('straight');
+  });
+  it('a whole bridge strengthened at once', () => {
+    const g = game();
+    for (const x of [20, 21, 22]) g.builder.placeBuilding(x, ROW, 'bridge_wood', 0);
+    roundTrip(g, () => g.builder.upgradeBridge(g.builder.bridgeAt(21, ROW)!));
+    for (const x of [20, 21, 22]) expect(g.builder.bridgeAt(x, ROW)?.work, `${x}`).toBeTruthy();
+  });
   it('a raised bridge, all its platforms together', () => {
     const g = game();
     for (const x of [20, 21]) g.builder.placeBuilding(x, ROW, 'bridge_wood', 0);

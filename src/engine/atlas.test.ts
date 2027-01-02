@@ -372,6 +372,22 @@ describe('a group drawn when first wanted', () => {
     expect(order).toEqual(['slow starts', 'slow ends', 'quick']);
   });
 
+  it('lets a group asked for as first pass those that wait, but not the one under way', async () => {
+    const atlas = new AtlasRegistry(new Set(), '/');
+    const order: string[] = [];
+    const ask = (name: string, first = false) =>
+      atlas.drawLate(group(name), () => order.push(name), { first });
+    ask('under way');
+    // its turn has begun by the time the others are wanted
+    await Promise.resolve();
+    ask('worn 1');
+    ask('worn 2');
+    ask('joined 1', true);
+    await ask('joined 2', true);
+    await ask('last');
+    expect(order).toEqual(['under way', 'joined 1', 'joined 2', 'worn 1', 'worn 2', 'last']);
+  });
+
   it('goes quiet when its generator fails, and the next group is still drawn', async () => {
     const atlas = new AtlasRegistry(new Set(), '/');
     const broken = {

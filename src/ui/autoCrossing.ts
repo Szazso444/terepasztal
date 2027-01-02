@@ -2,6 +2,7 @@ import { Dir } from '../engine/iso';
 import type { Cost } from '../data/content';
 import type { Builder, LineCheck, LinePiece, PlacementCheck } from '../sim/build';
 import { STR } from '../strings';
+import { foldCheck, withBridges } from './bridgeDrag';
 import type { RunTile } from './dragPath';
 import type { RoutePlan } from './routePlan';
 import {
@@ -95,9 +96,11 @@ export function crossingRefusal(cls: TrackClass, pick: Extract<CrossingPick, { o
   return STR.build.crossApart(name(cls), name(pick.other).toLowerCase());
 }
 
+type LineTrack = Extract<LinePiece, { kind: 'track' }>;
+
 /** A line with its crossings put in. `refused` and `crossing` go by the piece's index. */
-export interface CrossedLine {
-  pieces: LinePiece[];
+export interface CrossedLine<P extends LinePiece = LineTrack> {
+  pieces: P[];
   /** pieces that meet another network's line where no crossing may go, and why */
   refused: Map<number, string>;
   /** pieces that are crossings the line runs over or through */
@@ -109,11 +112,11 @@ export interface CrossedLine {
  * over a standing crossing of the same two lines it runs on through. A curve or a switch of its own
  * network is left to the ordinary rules, which refuse it.
  */
-export function crossLine(
+export function crossLine<P extends LinePiece>(
   track: RunWorld['track'],
-  line: readonly LinePiece[],
+  line: readonly P[],
   items: readonly TrackItem[] = TRACK_ITEMS,
-): CrossedLine {
+): CrossedLine<P> {
   const pieces = [...line],
     refused = new Map<number, string>(),
     crossing = new Set<number>();
@@ -149,26 +152,64 @@ export function crossLine(
   return { pieces, refused, crossing };
 }
 
-/**
- * `crossLine` judged as a whole by the builder. A refusal at a crossing, or where one may not go,
- * says which tile it is on.
- */
-export function checkCrossed(
-  builder: Pick<Builder, 'track' | 'checkLine'>,
-  line: readonly LinePiece[],
-): CrossedLine & { check: LineCheck } {
-  const crossed = crossLine(builder.track, line);
-  const check = builder.checkLine(crossed.pieces);
+/** `check` with each refusal at a crossing, or where one may not go, told with its tile. */
+function named(
+  check: LineCheck,
+  pieces: readonly LinePiece[],
+  refused: (i: number) => string | undefined,
+  crossing: (i: number) => boolean,
+): LineCheck {
   const steps = check.steps.map((s, i) => {
-    const why = crossed.refused.get(i) ?? (crossed.crossing.has(i) && !s.ok ? s.reason : undefined);
+    const p = pieces[i];
+    if (p.kind !== 'track') return s;
+    const why = refused(i) ?? (crossing(i) && !s.ok ? s.reason : undefined);
     if (!why) return s;
-    const { x, y } = crossed.pieces[i];
     // a pole in the way is named with its own tile already
-    const reason = why.startsWith(STR.build.poleInWay) ? why : STR.build.atTile(why, x, y);
+    const reason = why.startsWith(STR.build.poleInWay) ? why : STR.build.atTile(why, p.x, p.y);
     return { ...s, ok: false, cost: {}, reason };
   });
-  const reason = check.at === undefined ? check.reason : steps[check.at].reason;
-  return { ...crossed, check: { ...check, steps, reason } };
+  return {
+    ...check,
+    steps,
+    reason: check.at === undefined ? check.reason : steps[check.at].reason,
+  };
+}
+
+/** `crossLine` with the bridges it needs over water, judged piece by piece as `checkLine` does. */
+function judgeCrossed(builder: Builder, line: readonly LineTrack[]) {
+  const crossed = crossLine(builder.track, line),
+    laid = withBridges(builder, crossed.pieces),
+    check = named(
+      builder.checkLine(laid.pieces),
+      laid.pieces,
+      (i) => crossed.refused.get(laid.owner[i]),
+      (i) => crossed.crossing.has(laid.owner[i]),
+    );
+  return { ...crossed, laid, check };
+}
+/**
+ * `crossLine` judged as a whole by the builder. A refusal at a crossing, or where one may not go,
+ * says which tile it is on. `laid` is what goes down: the line with its bridges.
+ */
+export function checkCrossed(builder: Builder, line: readonly LineTrack[]) {
+  const { check, ...crossed } = judgeCrossed(builder, line);
+  return { ...crossed, check: foldCheck(check, crossed.laid.owner, crossed.pieces.length) };
+}
+/**
+ * The same for a drag of the Bridge tool, whose platforms are among its pieces already: over
+ * another network's line its rail goes in as the crossing piece, as a rail drag lays it.
+ */
+export function checkBridgeDrag(builder: Builder, line: readonly LinePiece[]) {
+  const crossed = crossLine(builder.track, line);
+  return {
+    ...crossed,
+    check: named(
+      builder.checkLine(crossed.pieces),
+      crossed.pieces,
+      (i) => crossed.refused.get(i),
+      (i) => crossed.crossing.has(i),
+    ),
+  };
 }
 
 /**
@@ -191,8 +232,7 @@ export function crossingRoute(
     ahead = dx ? (dx > 0 ? Dir.E : Dir.W) : dy > 0 ? Dir.S : Dir.N,
     back = ((ahead + 2) % 4) as Dir;
   const path = Array.from({ length: n + 1 }, (_, i) => ({ x: a.x + dx * i, y: a.y + dy * i }));
-  const line: LinePiece[] = [];
-  let bridges = 0;
+  const line: LineTrack[] = [];
   for (const [i, t] of path.entries()) {
     const q = i === 0 || i === n ? builder.track.get(t.x, t.y) : undefined;
     if (q && (classesJoin(cls, q.cls) || classesJoin(cls, q.cls2 ?? q.cls))) {
@@ -200,18 +240,11 @@ export function crossingRoute(
       if (builder.track.opensTo(t.x, t.y, i === 0 ? ahead : back)) continue;
       return null;
     }
-    if (!builder.bridgeAt(t.x, t.y) && builder.routeGround(t.x, t.y, cls, rot) === 'water') {
-      const defId = builder.routeBridge(t.x, t.y);
-      if (defId) {
-        line.push({ kind: 'platform', ...t, defId });
-        bridges++;
-      }
-    }
     line.push({ kind: 'track', ...t, item: { kind: 'straight', cls }, rot });
   }
-  const { pieces, check, crossing, refused } = checkCrossed(builder, line);
+  const { laid, check, crossing, refused } = judgeCrossed(builder, line);
   if (!crossing.size && !refused.size) return null;
-  return { path, pieces, check, bridges, tunnels: [] };
+  return { path, pieces: laid.pieces, check, decks: laid.decks, tunnels: [] };
 }
 
 /** One tile of a dragged run as its release would lay it. */

@@ -149,6 +149,8 @@ import {
 } from './saveSlots';
 import { startNewGame } from './newGameTuning';
 import { goalKeys } from './guideContent';
+import { loadFonts } from './fonts';
+import { followWindow, toUi, uiWindow } from './uiScale';
 
 /**
  * The play UI: every panel, screen and menu of a game, built and wired in one place. The game
@@ -245,8 +247,8 @@ export interface UiHost {
   readonly selectedTrain: Train | null;
   /** the rare landmarks the panel reads (a game with none has an empty registry) */
   readonly landmarks: LandmarkRegistry;
-  /** the weather the landmark panel reads the storm from */
-  readonly weather: { readonly wind: { readonly level: WindLevel } };
+  /** the weather the landmark panel reads the storm from, and the placing tooltip the frost */
+  readonly weather: { readonly wind: { readonly level: WindLevel }; readonly frost: number };
   /** the registry tells the game what happened to a landmark; the panels toast it (#548) */
   onLandmarkEvent: ((e: LandmarkEvent) => void) | null;
   /** pick a train from anywhere, the overview too, and go to it */
@@ -449,6 +451,8 @@ export function createPlayUi(
   const ages = () => ageStatus(d.economy.tier, host.ageSnapshot(), d.economy.ageReady);
   // the chips in strings (a cost in a toast or the cursor note) and the painted icons draw from it
   bindResAtlas(d.atlas);
+  void loadFonts();
+  followWindow();
   const hud = new Hud(d.clock, ages, d.atlas, d.tooltip, audio);
   const depot = new DepotScreen(
     d.inventory,
@@ -1125,6 +1129,7 @@ export function createPlayUi(
     content: (doc) => renderTip(doc, d.atlas),
     label: (text, corner) => yieldLabel.show(text, corner),
     season,
+    frost: () => (d.settings.weather ? host.weather.frost : 0),
   };
   toolbar.onFloor = (dir) => d.build.stepDrillFloor(dir);
   toolbar.onRampMode = (on) => d.build.setRampMode(on);
@@ -1697,10 +1702,10 @@ export function createPlayUi(
     rootStyle.transform = '';
     if (frame) {
       const box = (r: DOMRect): Box => ({
-        left: r.left,
-        top: r.top,
-        right: r.right,
-        bottom: r.bottom,
+        left: toUi(r.left),
+        top: toUi(r.top),
+        right: toUi(r.right),
+        bottom: toUi(r.bottom),
       });
       const footEl = frame.querySelector('.k-foot');
       const stuff: Box[] = [];
@@ -1713,7 +1718,7 @@ export function createPlayUi(
         if (b.width > 0) stuff.push(box(b));
       });
       const spot = toastSpot(
-        { w: window.innerWidth, h: window.innerHeight },
+        uiWindow(),
         box(frame.getBoundingClientRect()),
         footEl ? box(footEl.getBoundingClientRect()) : null,
         stuff,
@@ -1785,6 +1790,9 @@ export function createPlayUi(
     },
     get screenOpen() {
       return !!d.screens.current;
+    },
+    get screenHoldsClock() {
+      return d.screens.holdsClock;
     },
     get building() {
       return d.build.tool.kind !== 'none' || !!d.build.selected;

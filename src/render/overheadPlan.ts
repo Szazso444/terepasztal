@@ -287,6 +287,9 @@ export interface OverheadPlan {
 /** The lines last told of a piece, and what of it they were told from. */
 const linesOf = new WeakMap<object, { was: string; links: unknown; lines: Vec2[][] }>();
 
+/** Ends of lines nearer than this are one point, tiles. */
+const JOIN = 0.05;
+
 /** The centre lines of the rails on tile (x, y), in tile coordinates, edge to edge. */
 export function tileLines(track: TrackGraph, x: number, y: number): Vec2[][] {
   const p = track.get(x, y);
@@ -299,6 +302,10 @@ export function tileLines(track: TrackGraph, x: number, y: number): Vec2[][] {
   const seen = new Set<string>(),
     out: Vec2[][] = [];
   for (const pts of rel) {
+    // A two-lane switch has a road that only touches the corner of one of its tiles: a line of no
+    // length. It carries no rail. Kept, it would loop on the node the siding's line passes through,
+    // break the wire there and make a run of its own with a single support.
+    if (arcs(pts)[pts.length - 1] < JOIN) continue;
     const ends = [pts[0], pts[pts.length >> 1], pts[pts.length - 1]].map(
       (q) => `${q.x.toFixed(3)},${q.y.toFixed(3)}`,
     );
@@ -444,7 +451,7 @@ function* edgesOf(source: OverheadSource): Generator<void, { edges: Edge[]; node
     for (let dx = -1; dx <= 1; dx++)
       for (let dy = -1; dy <= 1; dy++)
         for (const n of cells.get(`${cx + dx},${cy + dy}`) ?? [])
-          if (n.level === level && Math.hypot(n.x - p.x, n.y - p.y) < 0.05) return n;
+          if (n.level === level && Math.hypot(n.x - p.x, n.y - p.y) < JOIN) return n;
     const made = { x: p.x, y: p.y, level, edges: [] };
     const key = `${cx},${cy}`;
     cells.set(key, [...(cells.get(key) ?? []), made]);

@@ -70,6 +70,7 @@ import {
 } from './wheatField';
 import { WheatFields } from './wheatFields';
 import { NOTHING_DUG } from './tunnelGlass';
+import { Slices } from './slices';
 import { WorldRenderer } from './worldRenderer';
 import { landmarkDepth } from './landmarkDraw';
 
@@ -201,6 +202,7 @@ function renderer() {
     atlas: { has: (k: string) => k in FRAMES, get: (k: string) => FRAMES[k] },
     map: { w: 1, h: 1, originX: 0, originY: 0, terrain: [0], biome: [0] },
     objects,
+    slices: new Slices(objects),
     contactGround,
     underground: NOTHING_DUG,
     followed: { under: NOTHING_DUG, version: 0 },
@@ -2295,26 +2297,30 @@ describe('a tile of mixed props under track', () => {
     SLOW,
   );
 
-  it('does so for any mix of props and any piece', () => {
-    const OFFSETS = [-0.42, -0.3, -0.2, -0.05, 0, 0.05, 0.3, 0.35, 0.42];
-    forAll(
-      (rng) => ({
-        piece: rng.pick(EVERY_PIECE),
-        props: Array.from({ length: rng.int(1, 5) }, () =>
-          prop(rng.pick(MIXED), rng.pick(OFFSETS), rng.pick(OFFSETS)),
-        ),
-      }),
-      ({ piece, props }) => {
-        checkMixedTile(props, piece);
-      },
-      {
-        seeds: SEEDS.slice(0, 60),
-        shrink: ({ piece, props }) =>
-          [...shrinkArray(props)].filter((p) => p.length > 0).map((p) => ({ piece, props: p })),
-        format: ({ piece, props }) => `${named(piece)} over ${JSON.stringify(props)}`,
-      },
-    );
-  });
+  it(
+    'does so for any mix of props and any piece',
+    () => {
+      const OFFSETS = [-0.42, -0.3, -0.2, -0.05, 0, 0.05, 0.3, 0.35, 0.42];
+      forAll(
+        (rng) => ({
+          piece: rng.pick(EVERY_PIECE),
+          props: Array.from({ length: rng.int(1, 5) }, () =>
+            prop(rng.pick(MIXED), rng.pick(OFFSETS), rng.pick(OFFSETS)),
+          ),
+        }),
+        ({ piece, props }) => {
+          checkMixedTile(props, piece);
+        },
+        {
+          seeds: SEEDS.slice(0, 60),
+          shrink: ({ piece, props }) =>
+            [...shrinkArray(props)].filter((p) => p.length > 0).map((p) => ({ piece, props: p })),
+          format: ({ piece, props }) => `${named(piece)} over ${JSON.stringify(props)}`,
+        },
+      );
+    },
+    SLOW,
+  );
 
   it(
     'cuts only the field when displaceProps runs, before the piece itself is shown',
@@ -2365,7 +2371,11 @@ describe('a tile of mixed props under track', () => {
       new Map([[ID, { axis: 'y', flat: false, spans: [{ from: 0, to: 5, a: 0, b: 2 }] }]]),
     );
     lay(world, makePiece('straight', 0));
-    const meshes = () => world.track.children.filter((c) => c instanceof Mesh && !c.destroyed);
+    // a line this high over its ground stands among the things on the map
+    const meshes = () =>
+      [...world.track.children, ...world.objects.children].filter(
+        (c) => c instanceof Mesh && !c.destroyed,
+      );
     expect(meshes(), 'the piece is drawn as a mesh').toHaveLength(1);
     expect(fieldsDrawn(world)).toHaveLength(0);
     world.retile(TILE.x, TILE.y);
@@ -2458,6 +2468,22 @@ describe('textured bridges over the painted water', () => {
     world.setTexturedBridges(tiles);
     world.animate(1 / 60);
     for (const [k, under] of parts()) expect(under, `tile ${k}`).toBe(first.get(k));
+  });
+
+  it('carry snow in winter, those built in it too, and none after it', () => {
+    const { world, tiles } = bridged(),
+      snow = () =>
+        [...(world['texturedParts'] as Map<number, { snow: Container[] }>).values()].map((t) =>
+          t.snow.map((c) => c.visible),
+        );
+    world.setTexturedBridges(tiles.slice(0, 2));
+    expect(snow().flat()).not.toContain(true);
+    world.setSeasonTint(0xffffff, 0xffffff, 1);
+    world.setTexturedBridges(tiles);
+    expect(snow()).toHaveLength(4);
+    expect(snow().flat()).not.toContain(false);
+    world.setSeasonTint(0xffffff, 0xffffff, 0);
+    expect(snow().flat()).not.toContain(true);
   });
 
   it("are drawn again when a town paves a bank in their water's reach, and only those", () => {

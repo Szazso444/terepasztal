@@ -119,6 +119,8 @@ export class DifficultyScreen implements Screen {
         el('dt', { text: STR.difficulty.production }),
         el('dd', { text: t.chain }),
       ),
+      // the card is the button; its foot says so
+      el('span', { class: 'btn pri diff-pick', text: STR.difficulty.pick }),
     );
     b.addEventListener('click', (e) => {
       e.stopPropagation();

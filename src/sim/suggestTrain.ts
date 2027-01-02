@@ -858,7 +858,7 @@ function replacements(
     const runsOn = (b: Extract<Blocker, { kind: 'room' }>) => {
       if (!b.gate || !('checkLine' in builder) || !home) return false;
       const lay = builder as unknown as LoopBuildDeps['builder'];
-      const cls = gauge === 'narrow' ? 'narrow' : 'branch';
+      const cls = gaugeLine(gauge);
       return !!planGateLine(lay, home, [b.gate], cls, b.tiles - 1);
     };
     for (const engine of options) {

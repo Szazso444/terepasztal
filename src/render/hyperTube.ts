@@ -395,10 +395,14 @@ export class HyperTubes {
     }
   }
 
-  /** Open the near half round tile point `at` (the selected pod), or close it again with null. */
+  /**
+   * Open the near half round tile point `at` (the selected pod), or close it again with null. A
+   * pod standing where it was changes nothing, so nothing is faded again.
+   */
   open(at: { x: number; y: number } | null) {
-    if (!at && !this.opened) return;
-    this.opened = at;
+    const o = this.opened;
+    if (at ? o && o.x === at.x && o.y === at.y : !o) return;
+    this.opened = at && { x: at.x, y: at.y };
     for (const p of this.pieces.values()) this.fade(p);
   }
   /** How dark the night is, 0 to 1: the light along the tube comes on. */

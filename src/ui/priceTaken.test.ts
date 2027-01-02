@@ -5,8 +5,8 @@ import { simWorld, station } from '../testing/simWorld';
 import { layGround, planGround } from '../sim/groundPlan';
 import { Terrain } from '../world/tiles';
 import { TRACK_CLASSES, TRACK_ITEMS, type TrackClass } from '../world/track';
-import { checkCrossed, layRun, planRun } from './autoCrossing';
-import { bridgeLinePieces } from './placedPicture';
+import { checkBridgeDrag, checkCrossed, layRun, planRun } from './autoCrossing';
+import { bridgeDrag, bridgePieces } from './bridgeDrag';
 import type { LinePiece } from '../sim/build';
 
 vi.mock('../engine/audio', () => ({ sfx: vi.fn() }));
@@ -48,7 +48,11 @@ const shown = (c: { cost: Cost; back?: Cost }) => {
   for (const [k, v] of Object.entries(c.back ?? {})) out[k] = (out[k] ?? 0) - v;
   return out;
 };
-const across = (cls: TrackClass, from = AT - 1, to = AT + 1): LinePiece[] =>
+const across = (
+  cls: TrackClass,
+  from = AT - 1,
+  to = AT + 1,
+): Extract<LinePiece, { kind: 'track' }>[] =>
   Array.from({ length: to - from + 1 }, (_, i) => ({
     kind: 'track',
     x: from + i,
@@ -118,8 +122,10 @@ describe('the price shown is the price taken', () => {
       w.builder.free = true;
       w.builder.placeTrack(AT, ROW, { kind: 'straight', cls: under }, 0);
       w.builder.free = false;
-      const pieces = bridgeLinePieces(w.builder, line, 'bridge_stone'),
-        check = w.builder.checkLine(pieces);
+      const { pieces, check } = checkBridgeDrag(
+        w.builder,
+        bridgePieces(bridgeDrag(w.builder, line), 'bridge_stone'),
+      );
       if (!check.ok) continue;
       expect(
         taken(w, () => w.builder.placeLine(pieces)),

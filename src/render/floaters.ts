@@ -1,6 +1,7 @@
 import { Container, Sprite, Text } from 'pixi.js';
 import type { AtlasRegistry } from '../engine/atlas';
 import { goodsText } from './goodsText';
+import { TITLE_FONT } from './mapMarkers';
 
 interface Floater {
   node: Container;
@@ -39,7 +40,7 @@ export class Floaters {
     const label = new Text({
       text,
       style: {
-        fontFamily: 'Georgia, serif',
+        fontFamily: TITLE_FONT,
         fontSize: big ? 26 : 16,
         fontWeight: 'bold',
         fill: 0xd9f2a8,
@@ -85,7 +86,7 @@ export class Floaters {
     const label = new Text({
       text: goodsText(positive, Math.abs(delta), name),
       style: {
-        fontFamily: 'Georgia, serif',
+        fontFamily: TITLE_FONT,
         fontSize: 13,
         fontWeight: 'bold',
         fill: positive ? 0x9fd0ff : 0xe8c27a,

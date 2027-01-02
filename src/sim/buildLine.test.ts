@@ -18,7 +18,7 @@ import type { Rng } from '../engine/rng';
 import { sfx } from '../engine/audio';
 import type { Cost } from '../data/content';
 import { Builder, type LinePiece } from './build';
-import { BUILDING_DEFS } from './buildings';
+import { BUILDING_DEFS, buildingDef, type Building } from './buildings';
 import { bridgeCapacity } from './bridges';
 import { Economy } from './economy';
 import { resetStationIds } from './stations';
@@ -99,9 +99,37 @@ function single(w: World, p: LinePiece) {
     ? w.builder.placeTrack(p.x, p.y, p.item, p.rot)
     : !!w.builder.placeBuilding(p.x, p.y, p.defId, 0);
 }
-/** The piece stands where the line asks for it. */
+/** What a bridge carries, t: the measure of which of two kinds is the stronger. */
+const carries = (id: string) => buildingDef(id).bridge?.capacity ?? Infinity;
+/** What stands on (x, y), if it is a bridge platform. */
+const deckOn = (w: World, x: number, y: number) => {
+  const id = w.builder.buildingAt(x, y)?.id;
+  return id !== undefined && BRIDGES.includes(id) ? id : undefined;
+};
+/**
+ * What the bridges a line rebuilds give back: each platform piece that carries more than the
+ * platform on its tile takes its place, whether that one stood before or came with the line.
+ */
+function givenBack(w: World, line: readonly LinePiece[]) {
+  const on = new Map<string, string | undefined>(),
+    sum = RES.map(() => 0);
+  for (const p of line) {
+    if (p.kind !== 'platform') continue;
+    const key = `${p.x},${p.y}`,
+      old = on.has(key) ? on.get(key) : deckOn(w, p.x, p.y);
+    if (old !== undefined && carries(p.defId) <= carries(old)) continue;
+    if (old !== undefined)
+      vec(w.builder.buildingRefund({ id: old } as Building)).forEach((v, i) => (sum[i] += v));
+    on.set(key, p.defId);
+  }
+  return sum;
+}
+/** The piece stands where the line asks for it, a bridge as strong as asked for or stronger. */
 function stands(w: World, p: LinePiece) {
-  if (p.kind === 'platform') return w.builder.buildingAt(p.x, p.y)?.id === p.defId;
+  if (p.kind === 'platform') {
+    const id = deckOn(w, p.x, p.y);
+    return id !== undefined && carries(id) >= carries(p.defId);
+  }
   const q = w.track.get(p.x, p.y);
   const n = rotationCount(p.item.kind);
   return (
@@ -361,13 +389,10 @@ describe('a bridge line', () => {
       w.ground(13, 8, Terrain.Grass);
       expect(w.builder.placeBuilding(13, 8, 'windmill')).not.toBeNull();
     };
-    const stone = (w: World) =>
-      expect(w.builder.placeBuilding(11, 8, 'bridge_stone')).not.toBeNull();
     const none = () => {};
     const cases: [string, (w: World) => void, LinePiece[], number, string][] = [
       ['rock under a platform', rock, bridge(10, 15, 8), 4, STR.build.nothingOn.rock],
       ['a works on the span', works, bridge(10, 15, 8), 6, STR.build.occupied],
-      ['the other material standing', stone, bridge(10, 15, 8), 2, STR.build.occupied],
       [
         'rail without its platform',
         none,
@@ -387,6 +412,50 @@ describe('a bridge line', () => {
       expect(w.builder.placeLine(line), what).toBe(false);
       expect(snapshot(w), what).toEqual(before);
     }
+  });
+
+  it('joins a stronger bridge that stands, and rebuilds a weaker one under its rail', () => {
+    const w = world();
+    for (let x = 10; x <= 15; x++) w.ground(x, 8, Terrain.Water);
+    expect(w.builder.placeBuilding(11, 8, 'bridge_stone')).not.toBeNull();
+    const stone = w.builder.buildingAt(11, 8);
+    const timber = w.builder.checkLine(bridge(10, 15, 8));
+    expect(timber.ok).toBe(true);
+    expect(timber.steps[2]).toEqual({ ok: true, cost: {}, skip: true });
+    expect(w.builder.placeLine(bridge(10, 15, 8))).toBe(true);
+    expect(w.builder.buildingAt(11, 8), 'the stone platform stays').toBe(stone);
+
+    const rail = [...w.track.pieces.entries()],
+      line = bridge(10, 15, 8, 'bridge_stone'),
+      check = w.builder.checkLine(line),
+      held = w.held(),
+      back = givenBack(w, line);
+    expect(check.ok).toBe(true);
+    expect(check.steps.filter((s) => !s.skip)).toHaveLength(5);
+    expect(vec(times(buildingDef('bridge_stone').cost, 5))).toEqual(vec(check.cost));
+    expect(back.some((v) => v > 0)).toBe(true);
+    expect(w.builder.placeLine(line)).toBe(true);
+    expect(spent(held, w.held()), 'the price less what the timber gives back').toEqual(
+      vec(check.cost).map((v, i) => v - back[i]),
+    );
+    expect([...w.track.pieces.entries()], 'the rail stays').toEqual(rail);
+    for (let x = 10; x <= 15; x++) expect(deckOn(w, x, 8)).toBe('bridge_stone');
+  });
+
+  it('rebuilds one platform by a click as a line does, and never in a weaker kind', () => {
+    const [w, twin] = [world(), world()];
+    for (const v of [w, twin]) {
+      v.ground(10, 8, Terrain.Water);
+      expect(v.builder.placeLine(bridge(10, 10, 8))).toBe(true);
+    }
+    expect(w.builder.placeBuilding(10, 8, 'bridge_stone')).toBe(w.builder.buildingAt(10, 8));
+    expect(twin.builder.placeLine([platform(10, 8, 'bridge_stone')])).toBe(true);
+    expect(snapshot(w)).toEqual(snapshot(twin));
+    expect(deckOn(w, 10, 8)).toBe('bridge_stone');
+    const before = snapshot(w);
+    for (const id of BRIDGES)
+      expect(w.builder.placeBuilding(10, 8, id), `${id} over stone`).toBeNull();
+    expect(snapshot(w)).toEqual(before);
   });
 
   it('takes only bridge platforms as platform pieces', () => {
@@ -564,13 +633,14 @@ describe('lines over seeded worlds', () => {
         expect(snapshot(w), 'checkLine changed the world').toEqual(before);
         expect(check.steps).toHaveLength(c.line.length);
         expect(check.ok).toBe(check.at === undefined && w.stock.canAfford(check.cost));
-        const held = w.held();
+        const held = w.held(),
+          back = givenBack(w, c.line);
         expect(w.builder.placeLine(c.line)).toBe(check.ok);
         if (!check.ok) {
           expect(snapshot(w), 'a refused line changed the world').toEqual(before);
           return;
         }
-        expect(spent(held, w.held())).toEqual(vec(check.cost));
+        expect(spent(held, w.held())).toEqual(vec(check.cost).map((v, i) => v - back[i]));
         for (const p of c.line) expect(stands(w, p), JSON.stringify(p)).toBe(true);
       },
       { shrink: shrinkCase },
@@ -594,9 +664,12 @@ describe('lines over seeded worlds', () => {
             expect(stands(twin, p), `step ${i} skipped`).toBe(true);
             continue;
           }
-          const held = twin.held();
+          const held = twin.held(),
+            back = givenBack(twin, [p]);
           expect(single(twin, p), `step ${i}`).toBe(true);
-          expect(spent(held, twin.held()), `step ${i} price`).toEqual(vec(check.steps[i].cost));
+          expect(spent(held, twin.held()), `step ${i} price`).toEqual(
+            vec(check.steps[i].cost).map((v, k) => v - back[k]),
+          );
         }
         if (check.at !== undefined) {
           const p = c.line[check.at];
@@ -871,13 +944,13 @@ const sort = (p: TrackPiece) => [p.kind, p.cls, p.cls2, p.rot, p.unit?.ax, p.uni
 const sounds = () => vi.mocked(sfx).mock.calls.length;
 
 /**
- * Q25 b's matching piece, stated apart from the builder: on a tile of the map, a platform of the
- * same bridge, or track of the same kind and classes (both axes of a crossing) at the same turn
+ * Q25 b's matching piece, stated apart from the builder: on a tile of the map, a bridge platform
+ * that carries as much as the piece or more, or track of the same kind and classes (both axes of a crossing) at the same turn
  * (modulo the kind's rotations) with its anchor on this tile.
  */
 function matches(w: World, p: LinePiece) {
   if (p.x < 0 || p.y < 0 || p.x >= W || p.y >= W) return false;
-  if (p.kind === 'platform') return w.builder.buildingAt(p.x, p.y)?.id === p.defId;
+  if (p.kind === 'platform') return stands(w, p);
   const q = w.track.get(p.x, p.y),
     n = rotationCount(p.item.kind);
   return (
@@ -988,6 +1061,7 @@ describe.each(GENERATORS)('lines over seeded %s', (_name, gen, seeds) => {
         }
 
         const held = w.held(),
+          back = givenBack(w, s.line),
           hush = sounds();
         expect(w.builder.placeLine(s.line)).toBe(check.ok);
         if (!check.ok) {
@@ -997,18 +1071,28 @@ describe.each(GENERATORS)('lines over seeded %s', (_name, gen, seeds) => {
           expect(sounds(), 'a refused line played a sound').toBe(hush);
           return;
         }
-        expect(spent(held, w.held()), 'charged the total').toEqual(s.free ? [0, 0, 0] : vec(total));
+        expect(spent(held, w.held()), 'charged the total, less what rebuilt bridges give').toEqual(
+          s.free ? [0, 0, 0] : vec(total).map((v, i) => v - back[i]),
+        );
         expect(state(w, false), 'the world laid one by one').toEqual(state(twin, false));
         expect(log, 'the callbacks one by one').toEqual(heard);
         expect(sounds() - hush, 'one sound when anything was laid').toBe(lays ? 1 : 0);
-        // nothing removed: each tile keeps its track, and each building, decor and station stands
+        // nothing removed: each tile keeps its track, and each building, decor and station stands,
+        // but for a bridge platform a stronger one took the place of
         for (const [k, was] of sorts) {
           const q = w.track.pieces.get(k);
           expect(q && sort(q), `tile ${k} kept its track`).toEqual(was);
         }
         const still = new Set(objects(w));
         for (const o of standing)
-          if (!('links' in o)) expect(still.has(o), 'a building, decor or station kept').toBe(true);
+          if (!('links' in o) && !still.has(o)) {
+            const { id, x, y } = o as Building,
+              now = deckOn(w, x, y);
+            expect(
+              BRIDGES.includes(id) && now !== undefined && carries(now) > carries(id),
+              'a building, decor or station kept, or its bridge made stronger',
+            ).toBe(true);
+          }
       },
       options,
     );

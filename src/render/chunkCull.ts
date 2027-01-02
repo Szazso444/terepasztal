@@ -51,6 +51,20 @@ const OUT = 0,
   IN = 1,
   EDGE = 2;
 
+/**
+ * Children that others are drawn in place of (slices.ts): kept culled wherever they are, so that Pixi
+ * neither draws them nor writes their moves into a batch they are not in.
+ */
+export const stoodInFor = new WeakSet<Container>();
+/** Draw others in place of `child`, or `child` itself again: its layer's cull settles it next. */
+export function standIn(child: Container, others: boolean) {
+  if (others) stoodInFor.add(child);
+  else stoodInFor.delete(child);
+  // counts as a change of its picture, so that the cull looks at it again and its walk follows
+  (child as Counted)._didViewChangeTick++;
+  child.culled = others;
+}
+
 /** How far (screen px) past the screen's edge a chunk still counts as in view. */
 const SLACK = 2;
 
@@ -160,11 +174,11 @@ export class ChunkCull {
       seen[k] = child._didContainerChangeTick;
       seen[k + 1] = child._didViewChangeTick;
       this.measured++;
-      if (!child.cullable || !child.measurable || !child.includeInBuild) {
+      if (!child.cullable || !child.measurable || !child.includeInBuild || stoodInFor.has(child)) {
         if (m.chunk) this.leave(m, m.chunk);
         m.deep = false;
         seen[k + DEEP] = 0;
-        this.setCulled(m, false);
+        this.setCulled(m, stoodInFor.has(child));
         continue;
       }
       this.measure(m);

@@ -93,6 +93,20 @@ describe('supplyAdvice: never a dead end', () => {
     expect(supplyAdvice('iron', 500, w).fix.kind).toBe('build');
   });
 
+  it('says buy, not sell, when the purse already covers what is short', () => {
+    const w = world('normal');
+    const store = w.stores.selected!;
+    // too little to keep money in the purse after the purchase, so no sale for that either
+    store.add('wheat', 2);
+    const { buy } = w.trade.spotQuote('goods');
+    const short = Math.ceil(200 / buy);
+    w.economy.money = short * buy + 400;
+    expect(supplyAdvice('goods', short, w).fix).toMatchObject({ kind: 'buy', units: short });
+    // the desk never takes the last of the money: then one sale is what it takes
+    w.economy.money = short * buy;
+    expect(supplyAdvice('goods', short, w).fix).toMatchObject({ kind: 'sell', good: 'wheat' });
+  });
+
   it('names the input a standing works lacks, with its own fix', () => {
     const w = world('easy');
     w.builder.free = true;

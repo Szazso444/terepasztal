@@ -59,6 +59,8 @@ export interface SwitchSnap {
   y: number;
   /** straights between the two legs first, the switch last */
   pieces: Extract<LinePiece, { kind: 'track' }>[];
+  /** `pieces` with what they need under them, as they are laid */
+  laid: LinePiece[];
   check: PlacementCheck;
 }
 
@@ -78,6 +80,8 @@ interface Candidate {
 /**
  * The join nearest to the pointer's tile (px, py) that can be built, no further from it than the
  * switch is wide; null when the switch is better left where the pointer holds it.
+ * `under` adds to the rails what they need to stand on, such as a bridge's platforms over water;
+ * the place is judged with it.
  */
 export function snapSwitch(
   builder: Builder,
@@ -85,6 +89,7 @@ export function snapSwitch(
   py: number,
   item: TrackItem,
   rot: number,
+  under: (pieces: SwitchSnap['pieces']) => LinePiece[] = (pieces) => pieces,
 ): SwitchSnap | null {
   if (item.kind !== 'switch' && item.kind !== 'switch3') return null;
   if (!isUnitKind(item.kind, item.cls)) return null;
@@ -178,13 +183,15 @@ export function snapSwitch(
     const taken = [...c.gap, ...footprintOf(site.x, site.y, item.kind, rot, item.cls, site.form)];
     if (taken.some((g) => track.has(g.x, g.y) && !freed.some((f) => f.x === g.x && f.y === g.y)))
       continue;
-    const line = builder.checkLine(pieces);
+    const laid = under(pieces),
+      line = builder.checkLine(laid);
     // the rules decide where it may snap; a short stock shows there, as on any ghost
     if (line.steps.every((s) => s.ok))
       return {
         x: c.x,
         y: c.y,
         pieces,
+        laid,
         check: { ok: line.ok, cost: line.cost, reason: line.reason },
       };
   }

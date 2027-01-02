@@ -40,6 +40,17 @@ export function bridgeCarries(bridge: BuildingDef['bridge'], cls: TrackClass): b
   return !limit || line.network !== limit.network || line.tier <= limit.tier;
 }
 
+/** Whether bridge `a` carries more than bridge `b`: heavier trains, on every line `b` carries. */
+export function strongerBridge(a: BuildingDef, b: BuildingDef): boolean {
+  const heavier = (a.bridge?.capacity ?? Infinity) > (b.bridge?.capacity ?? Infinity);
+  return (
+    heavier &&
+    (Object.keys(LINES) as TrackClass[]).every(
+      (c) => bridgeCarries(a.bridge, c) || !bridgeCarries(b.bridge, c),
+    )
+  );
+}
+
 /** The bridges that carry a line, in the order of the data. */
 export function bridgesCarrying(cls: TrackClass): BuildingDef[] {
   return BUILDING_DEFS.filter((b) => b.bridge && bridgeCarries(b.bridge, cls));
@@ -76,13 +87,14 @@ export function onDeck(
   builder: Builder,
   x: number,
   y: number,
-): Pick<TrackPiece, 'links' | 'cls' | 'cls2' | 'unit'> | undefined {
+): Pick<TrackPiece, 'kind' | 'rot' | 'form' | 'links' | 'cls' | 'cls2' | 'unit'> | undefined {
   const p = builder.track.get(x, y),
     pass = passingOver(p, builder.roads.has(x, y));
   if (!p || !pass || !builder.overpasses().decks.has(builder.track.key(x, y))) return p;
-  return pass.lower === 'road'
-    ? undefined
-    : { cls: pass.lower, links: p.links.filter((_, i) => i !== pass.link) };
+  if (pass.lower === 'road') return undefined;
+  // what stays on the deck of a crossing is the straight of the lower line
+  const links = p.links.filter((_, i) => i !== pass.link);
+  return { kind: 'straight', rot: links[0][0] % 2, cls: pass.lower, links };
 }
 
 /**

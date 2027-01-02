@@ -179,9 +179,14 @@ interface Drawn {
   shadow: StrokeMesh;
   /** the signature of the strokes `shadow` holds */
   cast: string;
-  /** the light edge of the head, and the signature of its line */
+  /** the heading and paint `cast` was built from */
+  castX?: number;
+  castY?: number;
+  castPainted?: boolean;
+  /** the light edge of the head, the signature of its line and the heading it was built for */
   glint?: StrokeMesh;
   glinted?: string;
+  glintAngle?: number;
   /** the frame on its insulators, for a roof with none painted */
   stand: Sprite | null;
   arms: Sprite;
@@ -210,6 +215,8 @@ export interface PantographState {
   speed: number;
   /** the depth of the body it stands on */
   z: number;
+  /** the depth of its roof `at` tiles ahead of its middle, where the body is drawn in strips */
+  zAt?: (at: number) => number;
   tint: number;
   /** 0 by day .. 1 in deep night */
   night?: number;
@@ -288,6 +295,7 @@ export class Pantographs {
       if (!d) return;
       d.owed += away;
       const foot = footOf(carrier, fit.at);
+      d.z = (state.zAt?.(fit.at) ?? state.z) + 0.012;
       if (!state.visible || !this.lines.seen(foot.x, foot.y)) {
         d.view.visible = false;
         // out of sight in a shed it is put away
@@ -311,12 +319,18 @@ export class Pantographs {
       const picture = pantographPicture(fit.kind, carrier.angle, pose, fit.kneeForward);
       d.shadow.position.set(pose.base.x, pose.base.y);
       d.shadow.rescale(this.lines.screenScale);
-      // the shadow is told from the pose's own middle: it mostly stands as it did
-      const cast = shadowStrokes(pose, fit.painted),
-        told = signature(cast);
-      if (told !== d.cast) {
-        d.cast = told;
-        d.shadow.set(cast);
+      // the shadow is told from the pose's own middle: it mostly stands as it did. Its strokes
+      // follow from the pose's heading and the paint alone, so they are built only when those move
+      if (pose.along.x !== d.castX || pose.along.y !== d.castY || fit.painted !== d.castPainted) {
+        d.castX = pose.along.x;
+        d.castY = pose.along.y;
+        d.castPainted = fit.painted;
+        const cast = shadowStrokes(pose, fit.painted),
+          told = signature(cast);
+        if (told !== d.cast) {
+          d.cast = told;
+          d.shadow.set(cast);
+        }
       }
       if (d.stand) this.show(d.stand, pantographBaseFrame(carrier.angle), pose.base.x, pose.base.y);
       this.show(d.arms, picture.frame, picture.x, picture.y);
@@ -325,7 +339,7 @@ export class Pantographs {
       d.view.visible = true;
       d.foot = foot;
       // the head takes a light edge along its bow where something is behind it
-      const backed = d.lift > 0.5 && this.lines.behind(pose.head, state.z);
+      const backed = d.lift > 0.5 && this.lines.behind(pose.head, d.z);
       if (backed && !d.glint) {
         d.glint = d.view.addChild(new StrokeMesh([], this.lines.screenScale));
         d.glint.tint = GLINT;
@@ -333,8 +347,13 @@ export class Pantographs {
       if (d.glint) {
         d.glint.visible = backed;
         if (backed) {
-          const bow = tileToWorld(-Math.sin(carrier.angle) * BOW, Math.cos(carrier.angle) * BOW);
           d.glint.position.set(pose.head.x, pose.head.y);
+          d.glint.rescale(this.lines.screenScale);
+        }
+        // the bow's line follows from the heading alone, so it is built only when that turns
+        if (backed && carrier.angle !== d.glintAngle) {
+          d.glintAngle = carrier.angle;
+          const bow = tileToWorld(-Math.sin(carrier.angle) * BOW, Math.cos(carrier.angle) * BOW);
           const lines = [
             glintStroke([
               { x: -bow.x, y: -bow.y },
@@ -342,14 +361,12 @@ export class Pantographs {
             ]),
           ];
           const told = signature(lines);
-          d.glint.rescale(this.lines.screenScale);
           if (told !== d.glinted) {
             d.glinted = told;
             d.glint.set(lines);
           }
         }
       }
-      d.z = state.z + 0.012;
       d.view.zIndex = d.z;
       // a portal cuts the pantograph as it cuts the body under it
       if (d.view.mask !== owner.mask) d.view.mask = owner.mask;
@@ -362,7 +379,7 @@ export class Pantographs {
       );
       if (usable && d.lift === 1 && state.speed > 0.05) {
         const rate = this.winter() ? WINTER_SPARKS : SPARKS;
-        if (this.random() < rate * dt) this.spark(pose.head, state.z + OVER_VEHICLE + 0.1);
+        if (this.random() < rate * dt) this.spark(pose.head, d.z + OVER_VEHICLE + 0.1);
       }
     });
   }

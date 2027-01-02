@@ -56,7 +56,7 @@ describe('a route with two clicks, laid', () => {
     river(w, 14, 16);
     const r = planRoute(w.builder, { x: 6, y: 10 }, { x: 24, y: 10 }, 'branch', 0)!;
     expect(r.check.ok, r.check.reason).toBe(true);
-    expect(r.bridges).toBe(3);
+    expect(r.decks).toHaveLength(3);
     expect(w.builder.placeLine(r.pieces)).toBe(true);
     for (let x = 14; x <= 16; x++) {
       expect(w.builder.bridgeAt(x, 10)).toBeTruthy();
@@ -68,7 +68,7 @@ describe('a route with two clicks, laid', () => {
     for (let y = 9; y <= 11; y++) for (let x = 12; x <= 14; x++) w.ground(x, y, Terrain.Water);
     const r = planRoute(w.builder, { x: 4, y: 10 }, { x: 22, y: 10 }, 'narrow', 0)!;
     expect(r.check.ok, r.check.reason).toBe(true);
-    expect(r.bridges).toBe(0);
+    expect(r.decks).toHaveLength(0);
   });
   it('goes round rock', () => {
     const w = world();

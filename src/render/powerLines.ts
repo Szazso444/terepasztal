@@ -545,6 +545,25 @@ const STEPS_OUT = [0, 0.5, 1, 1.5, 2],
   TOWER_PX = 60;
 
 /**
+ * The tiles a gantry at `at` stands on: the one its middle is on, or both of two when it stands on
+ * the edge between them (half a tile out or along), where its legs reach into each.
+ */
+export function gantryTiles(at: Vec2): { x: number; y: number }[] {
+  const on = (v: number) =>
+    Math.abs(v - Math.floor(v) - 0.5) < 1e-6 ? [Math.floor(v), Math.ceil(v)] : [Math.round(v)];
+  // `+ 0`: no -0 from Math.ceil(-0.5)
+  return on(at.x).flatMap((x) => on(at.y).map((y) => ({ x: x + 0, y: y + 0 })));
+}
+/** Is every tile a gantry at `at` stands on free for it? */
+const freeUnder = (at: Vec2) => gantryTiles(at).every((t) => freeAt(t.x, t.y));
+
+/** Is a gantry at `at` beside its wall, where it may stand whatever is on the tile? */
+function besideWall(at: Vec2, stood: { at: Vec2; axis: 'x' | 'y' }): boolean {
+  const along = stood.axis === 'x' ? 'y' : 'x';
+  return at[along] === stood.at[along] && Math.abs(at[stood.axis] - stood.at[stood.axis]) <= 1;
+}
+
+/**
  * The gantry of `plant` for the line to `post`: by `takeoffAt`, its beam square across the way to
  * the post. For a pylon's line, where its three phases would then cross each other or run over one
  * of its legs, it moves to a free place near by where they do not, still square if one is there;
@@ -559,13 +578,7 @@ export function gantry(plant: PowerNode, post: PowerNode, axisOf: AxisOf): Gantr
   const along = stood.axis === 'x' ? 'y' : 'x';
   let best = chosen.get(key);
   // one chosen before stands as long as its place does: looking for it again is dear
-  if (
-    best &&
-    ((best.at[along] === stood.at[along] &&
-      Math.abs(best.at[stood.axis] - stood.at[stood.axis]) <= 1) ||
-      freeAt(Math.round(best.at.x), Math.round(best.at.y)))
-  )
-    return best;
+  if (best && (besideWall(best.at, stood) || freeUnder(best.at))) return best;
   best = undefined;
   let least = Infinity;
   const natural = way(stood.at),
@@ -580,11 +593,7 @@ export function gantry(plant: PowerNode, post: PowerNode, axisOf: AxisOf): Gantr
         // beside its wall it may stand anywhere the plain rule allows; further off only where free
         near = !slide && step <= 1;
       if ((step || slide) && far < NEAR_POST) continue;
-      if (
-        !near &&
-        (far < FAR_POST || column < TOWER_PX || !freeAt(Math.round(at.x), Math.round(at.y)))
-      )
-        continue;
+      if (!near && (far < FAR_POST || column < TOWER_PX || !freeUnder(at))) continue;
       for (const line of [natural, ...POLE_LINES.filter((l) => l !== natural)]) {
         const looks =
           (line === 'yx' ? 20 : 0) + 2 * step + 1.5 * Math.abs(slide) + (line === natural ? 0 : 6);
@@ -1123,6 +1132,13 @@ export class PowerLines {
   ) {}
   /** the take-offs and Battery insulators of this build, by where they stand */
   private takeoffs = new Set<string>();
+  /** the tiles of this build's gantries that stand off their walls, where only free ground will do */
+  private readonly offWall = new Set<string>();
+
+  /** Does a gantry stand off its wall on tile (x, y)? Building there calls for a `rebuild`. */
+  gantryOn(x: number, y: number): boolean {
+    return this.offWall.has(`${x},${y}`);
+  }
 
   /** The wires take a faint moonlight, as the overhead line's do. */
   setNight(night: number) {
@@ -1456,6 +1472,7 @@ export class PowerLines {
     this.poleLine = [];
     this.takeoffs.clear();
     this.strung.length = 0;
+    this.offWall.clear();
     const edges = withoutSecondFeeds(grid.edges());
     // one walk of the spans for all the posts' axes
     const reached = new Map<PowerNode, PowerNode[]>();
@@ -1774,6 +1791,8 @@ export class PowerLines {
       z = front ? Math.max(house + 0.5, own) : Math.min(house - 0.5, own);
     const g = gantry(n, other, axisOf),
       key = `${g.at.x},${g.at.y},${g.line}`;
+    if (!besideWall(g.at, takeoffAt(n, centre(other))))
+      for (const t of gantryTiles(g.at)) this.offWall.add(`${t.x},${t.y}`);
     if (!this.takeoffs.has(key)) {
       this.takeoffs.add(key);
       this.takeoff(n, g, z);
@@ -1881,9 +1900,11 @@ export class PowerLines {
     );
   }
 
-  /** The wires hang still: they are strung again only when the houses changed. */
-  update(_dt: number) {
-    if (this.stale && this.grid) this.rebuild(this.grid);
+  /** The wires hang still: they are strung again only when the houses changed. Says whether they were. */
+  update(_dt: number): boolean {
+    if (!this.stale || !this.grid) return false;
+    this.rebuild(this.grid);
+    return true;
   }
 
   /** The pictures strung now; for tests. */

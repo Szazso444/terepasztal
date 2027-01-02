@@ -22,6 +22,7 @@ import type { Commands } from '../sim/commands';
 import type { AtlasRegistry } from '../engine/atlas';
 import { decorateSegmented, fragment, ScrollKeep, switchLine, vehicleArt } from './economyParts';
 import { rarityClass } from './rarityClass';
+import { toUi } from './uiScale';
 import { copyCard } from './vehicleRow';
 import {
   KIND_FILTERS,
@@ -92,7 +93,7 @@ export class RosterScreen implements Screen {
     if (!on) return;
     const box = this.cards.getBoundingClientRect();
     const r = on.getBoundingClientRect();
-    this.cards.scrollTop += r.top - box.top - (box.height - r.height) / 2;
+    this.cards.scrollTop += toUi(r.top - box.top - (box.height - r.height) / 2);
   }
   onClose() {
     this.focus = null;

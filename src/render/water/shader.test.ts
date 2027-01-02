@@ -17,6 +17,7 @@ describe("the water's shader", () => {
       'surf',
       'shoreFoam',
       'sky',
+      'ice',
     ]);
     let last = -1;
     for (const { name } of WATER_PARTS) {

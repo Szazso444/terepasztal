@@ -1364,6 +1364,26 @@ describe('audio in a browser', () => {
       expect(play).toHaveBeenCalledTimes(2);
     });
 
+    it('marks the tenth delivery only in a game that began with no income', async () => {
+      const kinds = async (earnedNothing: boolean) => {
+        const { bus } = await musicBus({});
+        const play = vi.spyOn(bus, 'play');
+        let earned = earnedNothing ? 0 : 5000;
+        bus.noIncomeYet = () => earned === 0;
+        for (let i = 0; i < 25; i++) {
+          bus.play('train.deliver');
+          earned += 100;
+        }
+        return play.mock.calls
+          .filter(([name]) => name === 'milestone.first')
+          .map(([, opts]) => opts?.kind);
+      };
+      // a new game: its first delivery, its tenth and its twenty-fifth
+      expect(await kinds(true)).toEqual([0, 4, 5]);
+      // a loaded game that had earned already: the tenth delivery of this page is not its tenth
+      expect(await kinds(false)).toEqual([]);
+    });
+
     it('plays nothing of a group at 0, and the other groups as ever', async () => {
       const { bus } = await musicBus({});
       const play = vi.spyOn(bus.synth, 'play').mockImplementation(() => {});

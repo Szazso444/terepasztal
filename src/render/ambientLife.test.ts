@@ -144,3 +144,120 @@ describe('the herd', () => {
     for (const s of animals) expect(s.tint).toBe(0xffffff);
   });
 });
+
+describe('room under the caps', () => {
+  // a texture for each kind of thing, so the sprites in the layer can be told apart
+  const textures = { animals: new Texture(), people: new Texture(), fx: new Texture() };
+  const atlas = {
+    has: () => true,
+    get: (key: string) => ({
+      texture: textures[key.split('/')[0] as keyof typeof textures],
+      anchorX: 0.5,
+      anchorY: 1,
+      w: 46,
+      h: 31,
+    }),
+  } as unknown as AtlasRegistry;
+  const W = 80,
+    map = { w: W, h: W, seed: 1, terrain: new Uint8Array(W * W) } as unknown as GameMap;
+  const make = () => {
+    const layer = new Container();
+    return { layer, life: new AmbientLife(atlas, layer, map) };
+  };
+  const bodyAt = (i: number) => {
+    const at = tileToWorld(5 + (i % 10) * 7, 5 + Math.floor(i / 10) * 7),
+      body = new Sprite(Texture.EMPTY);
+    body.position.set(at.x, at.y);
+    return body;
+  };
+  const farm = (life: AmbientLife, i: number, body = bodyAt(i)) =>
+    life.place(`farm-${i}`, body, 'structures/farm_1');
+  const station = (life: AmbientLife, i: number) =>
+    life.place(`station-${i}`, bodyAt(50 + i), 'structures/station_1');
+  const sprites = (layer: Container, kind: keyof typeof textures) =>
+    (layer.children as Sprite[]).filter((s) => s.texture === textures[kind]);
+  /** Where the animals of one farm are drawn, placed alone on an empty board. */
+  const alone = (i: number) => {
+    const { layer, life } = make();
+    farm(life, i);
+    return sprites(layer, 'animals').map((s) => [s.x, s.y, s.zIndex, s.scale.x]);
+  };
+  const shown = (layer: Container) =>
+    sprites(layer, 'animals').map((s) => [s.x, s.y, s.zIndex, s.scale.x]);
+
+  it('gives the room a removed farm frees to the farms the cap left short', () => {
+    const { layer, life } = make();
+    for (let i = 0; i < 14; i++) farm(life, i);
+    expect(sprites(layer, 'animals').length).toBe(MAX_ANIMALS);
+    expect(life.grazerTiles('farm-13')).toEqual([]);
+    for (let i = 0; i < 5; i++) {
+      life.remove(`farm-${i}`);
+      expect(sprites(layer, 'animals').length).toBeLessThanOrEqual(MAX_ANIMALS);
+    }
+    expect(life.grazerTiles('farm-13').length).toBeGreaterThan(0);
+  });
+
+  it('draws a refilled farm as it would have been with room', () => {
+    const { layer, life } = make();
+    for (let i = 0; i < 11; i++) farm(life, i);
+    for (let i = 0; i < 9; i++) life.remove(`farm-${i}`);
+    // what is left is farm 9, then farm 10, which the cap had left empty
+    const want = [...alone(9), ...alone(10)];
+    expect(shown(layer).sort()).toEqual(want.sort());
+  });
+
+  it('refills in the order the farms were first placed', () => {
+    const { life } = make();
+    for (let i = 0; i < 20; i++) farm(life, i);
+    const first = [...Array(20).keys()].find(
+      (i) => life.grazerTiles(`farm-${i}`).length < alone(i).length,
+    )!;
+    life.remove('farm-0');
+    expect(life.grazerTiles(`farm-${first}`).length).toBe(alone(first).length);
+    expect(life.grazerTiles('farm-19')).toEqual([]);
+  });
+
+  it('gives a station the figures a removed one frees', () => {
+    const { layer, life } = make();
+    for (let i = 0; i < 20; i++) station(life, i);
+    const before = sprites(layer, 'people').length;
+    for (let i = 0; i < 8; i++) life.remove(`station-${i}`);
+    // the twelve figures are all still there, among the stations that are left
+    expect(before).toBe(12);
+    expect(sprites(layer, 'people').length).toBe(12);
+  });
+
+  it('hands on the room of a farm that turns into something else', () => {
+    const { life } = make();
+    for (let i = 0; i < 14; i++) farm(life, i);
+    for (let i = 0; i < 5; i++) life.place(`farm-${i}`, bodyAt(i), 'structures/mine_1');
+    expect(life.grazerTiles('farm-13').length).toBeGreaterThan(0);
+  });
+
+  it('forgets a short farm whose body was destroyed', () => {
+    const { life } = make(),
+      gone = bodyAt(13);
+    for (let i = 0; i < 13; i++) farm(life, i);
+    farm(life, 13, gone);
+    gone.destroy();
+    for (let i = 0; i < 5; i++) life.remove(`farm-${i}`);
+    expect(life.grazerTiles('farm-13')).toEqual([]);
+  });
+
+  it('counts exactly what is alive, through any run of placing and removing', () => {
+    const { layer, life } = make(),
+      counts = life as unknown as { animals: number; figures: number };
+    for (let step = 0; step < 600; step++) {
+      const i = Math.floor(lotOf('which', step) * 16),
+        what = lotOf('what', step);
+      if (what < 0.35) farm(life, i);
+      else if (what < 0.6) station(life, i);
+      else if (what < 0.8) life.remove(`farm-${i}`);
+      else life.remove(`station-${i}`);
+      expect(counts.animals).toBe(sprites(layer, 'animals').length);
+      expect(counts.figures).toBe(sprites(layer, 'people').length);
+      expect(counts.animals).toBeLessThanOrEqual(MAX_ANIMALS);
+      expect(counts.figures).toBeLessThanOrEqual(12);
+    }
+  });
+});
