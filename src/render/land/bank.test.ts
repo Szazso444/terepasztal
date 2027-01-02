@@ -8,6 +8,8 @@ import { bladeAt, grassOf, Verdure } from './verdure';
 /** Level ground with a plateau one level up in the middle of it. */
 function plateau() {
   const map = emptyMap(3, 24, 24);
+  // (the steps of a meadow are slopes with a face: turfSlope.test.ts)
+  map.biome!.fill(Biome.Swamp);
   map.generatedLevel = new Uint8Array(24 * 24);
   for (let y = 8; y < 16; y++) for (let x = 8; x < 16; x++) map.generatedLevel[y * 24 + x] = 1;
   return { map, relief: buildRelief(map, new Set()) };

@@ -8,11 +8,13 @@
  * On low dark ground, the moss and heath of the cold country, a fringe of grass and a dark line below it
  * read as a ditch. There a bank is `soft`: a broad shade that comes on over half a tile and goes again,
  * and its line wanders in wide waves.
+ * The steps of a land in `LAWN_BANKS`, and those of stony ground, are slopes with a face of their own
+ * (turfSlope.ts) instead.
  */
 import type { LandscapeMap } from '../landscapeModel';
 import type { TerrainRelief } from '../terrainRelief';
 import { surfaceNoise } from '../terrainMaterials';
-import { Biome } from '../../world/tiles';
+import { Biome, Terrain, climateAtIndex } from '../../world/tiles';
 
 export interface Bank {
   /** how much of the point lies on a bank, 0 to 1 */
@@ -37,6 +39,30 @@ export const noBank = (): Bank => ({
 });
 /** The lands whose banks are soft, and how far (tiles) out of the tiles' own line theirs may lie. */
 export const SOFT_BANKS: ReadonlySet<number> = new Set([Biome.Taiga]);
+/** Those whose steps are slopes with a face (turfSlope.ts). */
+export const LAWN_BANKS: ReadonlySet<number> = new Set([Biome.Forest, Biome.Plains]);
+/** Whether tile `i` is stony high ground, whose steps follow the hill's own form (treads.ts). */
+export const onStone = (map: LandscapeMap, i: number) => {
+  const t = map.terrain[i],
+    climate = climateAtIndex(map, i);
+  return (
+    (t === Terrain.Rock || t === Terrain.Mountain) &&
+    climate !== Biome.Desert &&
+    climate !== Biome.Mesa
+  );
+};
+/** Whether tile `i` is of a stony hill, or of a stream or ice in one. */
+export function onHill(map: LandscapeMap, i: number): boolean {
+  if (onStone(map, i)) return true;
+  const t = map.terrain[i];
+  if (t !== Terrain.Water && t !== Terrain.Ice) return false;
+  return [-1, 1, -map.w, map.w].some(
+    (d) => i + d >= 0 && i + d < map.terrain.length && onStone(map, i + d),
+  );
+}
+/** Whether the steps of tile `i` are slopes with a face. */
+export const sloped = (map: LandscapeMap, i: number) =>
+  LAWN_BANKS.has(climateAtIndex(map, i)) || onHill(map, i);
 const WAVES = 0.8,
   MOST = 0.32;
 /** Tiles over which the slope and the bend of the surface are read. */

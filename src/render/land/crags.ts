@@ -91,6 +91,7 @@ const DRY: ReadonlySet<number> = new Set([
   Terrain.Forest,
 ]);
 
+const unit = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 const inside = (map: GameMap, x: number, y: number) => x >= 0 && y >= 0 && x < map.w && y < map.h;
 
 const steps = new WeakMap<Uint8Array, StepAt>();
@@ -461,7 +462,7 @@ function pathOf(heart: Step, at: StepAt): (t: number) => Spot | null {
 const same = (p: Step, q: Step) => p.x === q.x && p.y === q.y && p.axis === q.axis;
 
 /** 1 at the heart of a low hill's rock, down to 0 some tiles off: the summit's step nearest the camera. */
-function heartNear(map: GameMap, s: Step) {
+function heartNear(map: GameMap, s: { x: number; y: number }, out?: { level: number }) {
   let best = -1,
     far = 9;
   for (let y = s.y - 4; y <= s.y + 4; y++)
@@ -474,6 +475,7 @@ function heartNear(map: GameMap, s: Step) {
         if (rank <= best) continue;
         best = rank;
         far = Math.hypot(x - s.x, y - s.y);
+        if (out) out.level = t.hi - 1;
       }
   return Math.max(0, 1 - far / 4.2);
 }
@@ -689,7 +691,12 @@ function facesAt(map: GameMap, x: number, y: number): IslePiece[] {
       return form.h + waveAt(form, px + ox, py + oy);
     };
   form.read(x, y);
-  if (form.close < 0.6 || form.gx + form.gy > -0.7) return out;
+  if (form.gx + form.gy > -0.35) return out;
+  const top = { level: -1 },
+    // a low hill has its rock in one run, about the heart of its top and in the bank of that level
+    low = form.close < 0.9 ? unit((heartNear(map, { x, y }, top) - 0.04) / 0.26) : 0;
+  form.read(x, y);
+  if (form.close < 0.6 && low <= 0) return out;
   const wX = (x + ox - y - oy) * 32;
   for (let c = Math.floor((wX - 34) / ALONG); c <= Math.ceil((wX + 34) / ALONG); c++)
     for (let level = Math.floor(form.h) - 3; level <= Math.floor(form.h) + 3; level++) {
@@ -704,17 +711,36 @@ function facesAt(map: GameMap, x: number, y: number): IslePiece[] {
         if (high(px, py) >= level + 0.5 && high(...on(s + 0.05)) < level + 0.5) edge = s + 0.025;
       }
       if (Number.isNaN(edge)) continue;
-      const [ex, ey] = on(edge),
-        rock = rockAt(level, ex + ox, ey + oy);
-      if (rock < 0.3) continue;
+      const [ex, ey] = on(edge);
       high(ex, ey);
-      if (form.close < 0.9 || form.gx + form.gy > -0.8) continue;
+      const many = form.close >= 0.9,
+        // (on a low hill every second place is enough, and a smaller run lies in the bank below it)
+        rock = many
+          ? rockAt(level, ex + ox, ey + oy)
+          : c & 1 && Math.abs(form.gx - form.gy) > 0.5 * Math.abs(form.gx + form.gy)
+            ? 0
+            : level === top.level
+              ? low
+              : level === top.level - 1
+                ? 0.9 * unit((low - 0.75) / 0.2)
+                : 0;
       // the line's own fall in the picture, and the world px from it down to the next one
       const lean = form.gx - form.gy,
         down = -(form.gx + form.gy),
-        slant = lean / (2 * down),
-        gap = (32 + 9.8 * down) / down,
-        want = Math.max(13, Math.min(30, 0.86 * gap + 3)) * (0.9 + 0.3 * rock * roll(1));
+        slant = lean / (2 * down);
+      if (rock < 0.3 || down < (many ? 0.8 : 0.45) * Math.hypot(form.gx, form.gy)) continue;
+      // here and there the turf comes down through it
+      if (many && (rock < 0.98 ? roll(9) < 0.3 : roll(9) < 0.08)) continue;
+      const gap = (32 + 9.8 * down) / down,
+        // from the line up to the edge of the upper turf (turfSlope.ts)
+        raise = many ? 7 : 10,
+        want =
+          (many
+            ? Math.max(13, Math.min(30, 0.86 * gap + 3)) + raise - 3
+            : level === top.level
+              ? 29 + 15 * low
+              : 24) *
+          (0.9 + 0.3 * rock * roll(1));
       // down the column to where the face ends
       const seenAt = (at: number) => {
         form.read(...on(at));
@@ -722,20 +748,21 @@ function facesAt(map: GameMap, x: number, y: number): IslePiece[] {
       };
       let foot = edge;
       high(ex, ey);
-      const top = edge * 32 - form.h * STEP_PX;
-      while (foot < edge + 1.2 && seenAt(foot) < top + want) foot += 0.03;
+      const edgeY = edge * 32 - form.h * STEP_PX - raise;
+      while (foot < edge + 1.2 && seenAt(foot) < edgeY + want) foot += 0.03;
       const [px, py] = on(foot),
         tx = Math.round(px),
         ty = Math.round(py),
         kind = Math.abs(slant) < 0.1 ? 'flat' : slant > 0 ? 'down' : 'up',
-        turn = (n: number) => 'abc'[(((c * 2 + level) % n) + n) % n],
-        id =
-          Math.abs(slant) > 0.36
-            ? `face_steep_${kind}`
-            : `face_${kind}_${turn(kind === 'flat' ? 2 : 3)}`,
-        scale = (want / FACE_HIGH[id]) * (rock < 0.7 ? 0.8 : 1),
-        z = foot * 32 - (top + want);
+        // no two beside each other are alike, nor two runs
+        pool = RUNS[Math.abs(slant) > 0.36 ? `steep_${kind}` : kind],
+        start = Math.floor(pool.length * hash2(level * 31, map.seed, 5473)),
+        id = pool[(((c * (level & 1 ? 2 : 1) + start) % pool.length) + pool.length) % pool.length],
+        scale = (want / (FACE_HIGH[id] ?? HIGH_AS[id])) * (rock < 0.7 ? 0.8 : 1),
+        z = foot * 32 - (edgeY + want);
       if (!inside(map, tx, ty) || !DRY.has(map.terrain[ty * map.w + tx])) continue;
+      const climate = climateAtIndex(map, ty * map.w + tx);
+      if (climate === Biome.Mesa || climate === Biome.Desert) continue;
       if (!offStream(map, px, py, 40 * scale)) continue;
       // a crag that stands here already is the face
       const taken = [-1, 0, 1].some((dy) =>
@@ -762,6 +789,14 @@ function facesAt(map: GameMap, x: number, y: number): IslePiece[] {
     }
   return out;
 }
+/** The pieces of a face, by the way its line falls in the picture. */
+const RUNS: Readonly<Record<string, readonly string[]>> = {
+  down: ['face_down_a', 'crag_run_r', 'face_down_c', 'crag_left', 'face_down_b'],
+  up: ['face_up_a', 'crag_run_l', 'face_up_c', 'crag_right', 'face_up_b'],
+  flat: ['face_flat_a', 'crag_low', 'crag_leaning', 'face_flat_b', 'crag_table'],
+  steep_down: ['face_steep_down', 'crag_run_r', 'face_down_c'],
+  steep_up: ['face_steep_up', 'crag_run_l', 'face_up_c'],
+};
 /** World px the middle of a face's top stands over its foot, as it is drawn. */
 const FACE_HIGH: Readonly<Record<string, number>> = {
   face_down_a: 23,
@@ -876,21 +911,21 @@ const GROWN = ['pale_grass', 'dwarf_pine', 'alpine_rose', 'pale_grass'];
 const OUTCROPS = ['sunk_crag_run_l', 'sunk_crag_run_r', 'sunk_crag_table', 'sunk_crag_left'];
 /** Whether a crag stands in step `s` of stony land: 0 none, 1 a lesser, 2 a great one. */
 function standsAt(map: GameMap, s: Step) {
+  // (the rock of a low hill is one run in its bank: `facesAt`)
+  if (landOf(map, s) === 'stony') return 0;
   const over = stoniness(map, s) - STONE_FROM;
   if (over <= 0) return 0;
-  const low = landOf(map, s) === 'stony',
-    great = over > (low ? 0.2 : 0.13),
+  const great = over > 0.13,
     // neighbours in one step join into a mass; by itself no crag stands
     joins = ([-1, 1] as const).some((way) => {
       const to = neighbour(s, way, stepAtOf(map));
       return !!to && holds(map, to) && stoniness(map, to) > STONE_FROM;
     });
-  if (low ? heartNear(map, s) <= 0 : !joins) return 0;
+  if (!joins) return 0;
   const wx = s.x + map.originX,
     wy = s.y + map.originY,
     roll = hash2(wx * 2 + s.axis + 26, wy * 2 - 18, map.seed + 5459);
-  if (roll > (low ? (great ? 0.86 : 0.7) : great ? 0.95 : 0.84)) return 0;
-  return great ? 2 : 1;
+  return roll > (great ? 0.95 : 0.84) ? 0 : great ? 2 : 1;
 }
 /** How many steps along the line from `s` the next crag stands, up to 3, and to which side; 0 for none. */
 function beside(map: GameMap, s: Step): [number, -1 | 1] {
@@ -1070,7 +1105,7 @@ function layRock(map: GameMap, x: number, y: number): readonly IslePiece[] {
     // stones and low growth sit on its edge, more of them on some steps than on others
     const lined = surfaceNoise(wx / 2.1 + s.hi * 3.1, wy / 2.1, map.seed + 5463) - 0.36;
     for (let n = 0; n < 3; n++)
-      if (!stands && roll(90 + n) < 1.5 * lined)
+      if (!stands && roll(90 + n) < (low ? 0.5 : 1.5) * lined)
         put(
           roll(93 + n) < 0.12 * (s.hi < 12 ? 1 : 0.4)
             ? GROWN[Math.floor(roll(96 + n) * GROWN.length)]
@@ -1083,7 +1118,7 @@ function layRock(map: GameMap, x: number, y: number): readonly IslePiece[] {
           s.hi,
         );
     // small stones half sunk in the grass below the banks, of three sizes, most right by the masses
-    const many = over > -0.02 ? 2 : over > -0.09 ? 1 : 0;
+    const many = low ? 0 : over > -0.02 ? 2 : over > -0.09 ? 1 : 0;
     for (let n = 0; n < many; n++) {
       if (roll(12 + n) > 0.66) continue;
       const size = roll(20 + n);

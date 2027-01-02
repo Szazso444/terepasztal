@@ -59,20 +59,18 @@ import { LANDS } from './land';
 import { LitterPainter } from './land/litter';
 import { ShadePainter } from './land/shade';
 import { wornBy } from './land/places';
-import { bankAt, bankShade, lightBank, lightSnow, noBank, SOFT_BANKS } from './land/bank';
 import {
-  between,
-  earthAt,
-  edgeAt,
-  farLight,
-  HillForm,
-  openAt,
-  slopeLight,
-  spurAt,
-  stepLight,
-  withinStep,
-  type SlopeLight,
-} from './land/treads';
+  bankAt,
+  bankShade,
+  lightBank,
+  lightSnow,
+  noBank,
+  onHill,
+  sloped,
+  SOFT_BANKS,
+} from './land/bank';
+import { browAt, HillForm, patchAt, shoulderLight, waveAt, withinStep } from './land/treads';
+import type { Hill } from './land/turfSlope';
 import { Verdure, grassOf } from './land/verdure';
 import { MesaRock, redShare } from './mesaRock';
 import { MesaWash } from './mesaWash';
@@ -107,8 +105,7 @@ const pooled = new ShadePainter();
 /** the small stones in the turf, laid over it */
 const litter = new LitterPainter();
 /** The hill through the steps of stony ground, and its light at the point being painted (land/treads.ts). */
-const hill = new HillForm(),
-  onSlope: SlopeLight = { light: 1, shade: 0, bare: 0, patch: 0, open: 0, rim: 0, blue: 0 };
+const hill = new HillForm();
 /** The mesa's cliffs (mesaRock.ts). */
 let cliffs: MesaRock;
 /** Its dry washes (mesaWash.ts). */
@@ -120,10 +117,6 @@ const bank = noBank(),
   turf = [0, 0, 0];
 const exactAt = (x: number, y: number) => reliefHeight(map, relief, x, y),
   heightAt = (x: number, y: number) => (cliffs.steps ? cliffs.height(x, y) : exactAt(x, y));
-/** The grass in a bank's shade, before that shade, and what shows where it has slipped. */
-const CALM = [128, 134, 72],
-  EARTH = [150, 126, 86],
-  EARTH_STONE = [176, 168, 146];
 /** What a dry patch of the treads has more than a fresh one of red, green and blue. */
 const TREAD_PATCH = [0.13, 0.07, 0.06];
 /** How dark the turf of a bank may be before any shade. */
@@ -281,7 +274,7 @@ self.onmessage = async (event: MessageEvent) => {
         const own = plainTile(map, x + tx - 1, y + ty - 1);
         plain[ty * (w + 2) + tx] = STONES.has(own) || !land.has(own) ? -1 : own;
       }
-    if (hilly && relief.tiles) hill.begin(relief.tiles, map.w, map.h, x, y, w, h);
+    if (hilly && relief.tiles) hill.begin(relief.tiles, map.w, map.h, x - 4, y - 4, w + 8, h + 8);
     verdure.any = false;
     if (hilly && relief.style.crags && relief.style.rockFaces !== false)
       verdure.begin(
@@ -298,6 +291,7 @@ self.onmessage = async (event: MessageEvent) => {
           for (let c = 0; c < 3; c++) out[c] = BANK_GRASS[c];
           return true;
         },
+        stonyHill,
       );
     wash.begin(x, y, w, h);
     for (let py = 0; py < height; py += 1)
@@ -655,10 +649,8 @@ self.onmessage = async (event: MessageEvent) => {
           banked = 1,
           // how much its levels follow each other closely (land/treads.ts)
           crowd = 0,
-          // how much of the blades of its banks (land/verdure.ts) stands
-          bladed = 1,
-          // how much of a bank's face the winter's snow leaves bare
-          faceOpen = 0;
+          // how much of the ground has steps with a face (land/turfSlope.ts), whose light is theirs
+          lawn = 0;
         if (raised && !solid) takes = groundShade(color, terrain === Terrain.Forest, steep ?? 0);
         // a grassy bank has a light of its own (land/bank.ts), and little of the broad one
         const turned = raised && !solid && red < 1 && relief.tiles !== undefined;
@@ -667,95 +659,24 @@ self.onmessage = async (event: MessageEvent) => {
             bankAt(map, relief, heightAt, tx, ty, land.breaks(), bank, softAt(tx, ty));
           else bank.on = bank.face = bank.crest = bank.foot = bank.soft = 0;
           unshaded = lumaOf(color);
-          // a side that runs up the picture is seen edge on, and all its shade lies on one spot
-          const edgeOn = (1 - Math.min(1, Math.abs(bank.near) * 1.5)) * (1 - Math.min(1, sand));
-          bank.foot *= 1 - (stony > 0 ? 0.85 : 0.5) * edgeOn;
-          bank.on *= 1 - (stony > 0 ? 0.8 : 0.45) * edgeOn;
-          if (stony > 0 && relief.style.crags) {
-            const much = Math.min(1, stony);
-            // the next step begins where the shade of this one would still lie
-            bank.foot *= 1 - 0.55 * much;
-            if (nearEdge(tileIndex)) {
-              const { step } = relief.style,
-                here = z / step,
-                dry = much * (1 - Math.max(waterWeight, ice, rubble)),
-                X = sx + (map.originX - map.originY) * 32,
-                Y = sy + (map.originX + map.originY) * 16;
-              hill.seen(bx, by, z, step);
-              const close = hill.close * much;
-              crowd = close;
-              let face = 0,
-                k = 1,
-                bare = 0;
-              if (close < 1) {
-                face = withinStep(relief.tiles!, map.w, map.h, tx, ty, here);
-                const at = (px: number, py: number) => heightAt(px, py) / step,
-                  spur = face > 0 ? 0 : spurAt(at, tx, ty, here),
-                  // on a spur the light of both its sides would meet: the edge to the camera alone has it
-                  edge = face > 0 ? 0 : edgeAt(at, tx, ty, here) ** (1 + 2 * spur),
-                  top = Math.ceil(here - 0.01);
-                k = stepLight(face, edge, top, wx, wy, between.rise);
-                if (k < 1) k += (1 - k) * 0.75 * edgeOn;
-                bladed *= 1 - 0.8 * edgeOn * much;
-                if (bank.near < 0) {
-                  k *= 1 + (farLight(at, tx, ty, here, wx, wy) - 1) * (1 - spur);
-                  // (behind a flank of several levels nothing but their edges shows)
-                  bank.foot *= 1 - 0.7 * much;
-                }
-                bladed *= 1 - 0.7 * spur;
-                if (winter > 0 && face > 0 && bank.near > 0)
-                  faceOpen = openAt(face, top, wx, wy) * unit(bank.near * 2) * dry * (1 - close);
-                if (face > 0 && bank.near > 0)
-                  bare = face < 0.7 ? earthAt(top, face / 0.68, wx, wy) : 0;
-              }
-              if (close > 0) {
-                let more = 0;
-                if (winter > 0) {
-                  // the treads carry more of it than level ground, as it slides off the banks
-                  const lie = open > 0 ? land.form() * open : 0,
-                    torn = open > 0 ? land.breaks() * open : 0;
+          lawn = slopedAt(tx, ty);
+          if (stony > 0 && relief.style.crags && nearEdge(tileIndex)) {
+            hill.seen(bx, by, z, relief.style.step);
+            crowd = hill.close * Math.min(1, stony);
+            if (crowd > 0) {
+              const dry = crowd * (1 - Math.max(waterWeight, ice, rubble)),
+                patch = patchAt(wx, wy),
+                broad = 1 + (shoulderLight(hill, wx, wy) - 1) * dry;
+              // the treads are of drier and of fresher ground, in patches larger than a step
+              for (let c = 0; c < 3; c++) color[c] *= (1 + TREAD_PATCH[c] * patch * dry) * broad;
+              if (winter > 0) {
+                // they carry more snow than level ground, as it slides off the banks
+                const lie = open > 0 ? land.form() * open : 0,
+                  torn = open > 0 ? land.breaks() * open : 0,
                   more = winterSnow(wx, wy, Math.min(0.98, winter + 0.5), lie, torn);
-                }
-                slopeLight(hill, wx, wy, X, Y, onSlope, winter > 0 ? 0.4 : 1, more);
-                k += (onSlope.light - k) * close;
-                bare += (onSlope.bare - bare) * close;
-                // the treads are of drier and of fresher ground, in patches larger than a step
-                for (let c = 0; c < 3; c++)
-                  color[c] *= 1 + TREAD_PATCH[c] * onSlope.patch * close * dry;
-                // no pale tuft stands in the shade of a bank, and none of the tiles' own light is left
-                const calm = 0.3 * onSlope.shade * close * dry;
-                for (let c = 0; c < 3; c++) color[c] += (CALM[c] - color[c]) * calm;
-                if (winter > 0) {
-                  fallen +=
-                    (Math.max(fallen, more, onSlope.rim) * (1 - ice) * (1 - 0.7 * road) - fallen) *
-                    close *
-                    dry;
-                  faceOpen += (onSlope.open - faceOpen) * close * dry;
-                  edge *= 1 - close;
-                }
-                bank.on *= 1 - close;
-                bank.foot *= 1 - close;
-                bank.crest *= 1 - close;
-                bladed *= 1 - close;
+                fallen += (Math.max(fallen, more) * (1 - 0.7 * road) - fallen) * dry;
+                edge *= 1 - crowd;
               }
-              if (bare > 0) {
-                // earth with crumbs and small stones in it
-                const grain = surfaceNoise(X * 0.8, Y * 1.1, 661),
-                  own = grain > 0.73 ? EARTH_STONE : EARTH,
-                  light = 0.84 + 0.36 * surfaceNoise(X * 0.9, Y * 0.9, 663);
-                for (let c = 0; c < 3; c++)
-                  color[c] += (own[c] * light - color[c]) * 0.85 * bare * dry;
-              }
-              const kept = 1 + (k - 1) * dry * (1 - 0.25 * bare);
-              for (let c = 0; c < 3; c++) color[c] *= kept;
-              // a step that falls away is a thin line of grass: it comes and goes
-              if (bank.near < 0)
-                bladed *=
-                  1 -
-                  0.85 *
-                    much *
-                    unit(-bank.near * 2) *
-                    (1 - unit((surfaceNoise(wx * 0.8, wy * 0.8, 665) - 0.36) / 0.2));
             }
           }
           if (veg > 0) {
@@ -765,24 +686,20 @@ self.onmessage = async (event: MessageEvent) => {
               land.lit(turf, open);
               if (winter > 0) {
                 const luma = lumaOf(turf);
-                for (let c = 0; c < 3; c++) turf[c] += (luma * WINTER_GRASS[c] - turf[c]) * 0.5;
+                for (let c = 0; c < 3; c++)
+                  turf[c] += (luma * WINTER_GRASS[c] - turf[c]) * (0.5 + 0.45 * lawn);
               }
             }
           }
-          lightBank(
-            color,
-            bank,
-            (1 - red) * (1 - (steep ?? 0)) * (1 - Math.max(waterWeight, ice, rubble)),
-            sand,
-          );
+          const share = (1 - red) * (1 - (steep ?? 0)) * (1 - Math.max(waterWeight, ice, rubble));
+          if (lawn < 1) lightBank(color, bank, share * (1 - lawn), sand);
+          const lit = lumaOf(color);
+          if (lawn > 0) verdure.slopes.paint(py * width + px, color, share * lawn, winter);
           // the paving takes the broad light whole, and the ground does toward its edge
           takes *= BROAD + (1 - BROAD) * unit(1 + pave / PAVING_FRINGE);
-          banked =
-            bank.on > 0 || bank.foot > 0 || bank.soft > 0
-              ? lumaOf(color) / Math.max(1, unshaded)
-              : 1;
+          banked = bank.on > 0 || bank.foot > 0 || bank.soft > 0 ? lit / Math.max(1, unshaded) : 1;
           // blades and stones of the bank; under a winter of its own they lie in the snow
-          if (veg > 0) verdure.lay(py * width + px, color, turf, bladed);
+          if (veg > 0) verdure.lay(py * width + px, color, turf, 1);
         }
         let rock = 0;
         if (red > 0) {
@@ -798,8 +715,7 @@ self.onmessage = async (event: MessageEvent) => {
           if (turned && shade > 1 && !(steep! > 0)) shade = 1 + (shade - 1) * (0.1 + 0.9 * sand);
           if (shade < 1) shade = 1 - (1 - shade) * takes;
           // its banks have light enough of their own, one close behind the other
-          if (turned && shade < 1)
-            shade += (1 - shade) * Math.max(0.75 * Math.min(1, stony), crowd);
+          if (turned && shade < 1) shade += (1 - shade) * Math.max(0.94 * lawn, crowd);
         } else if (raised) {
           const dx =
             (reliefHeight(map, relief, tx + 0.65, ty) - reliefHeight(map, relief, tx - 0.65, ty)) /
@@ -810,6 +726,12 @@ self.onmessage = async (event: MessageEvent) => {
           shade = Math.max(0.83, Math.min(1.12, 1 + dx * 0.012 - dy * 0.015));
         }
         snowed = 0;
+        if (lawn > 0 && winter > 0)
+          fallen +=
+            (verdure.slopes.snowOn(py * width + px, fallen, winter) - fallen) *
+            lawn *
+            (1 - road) *
+            (1 - Math.max(waterWeight, ice));
         // The paving is lit by its level like the ground, the solid middle too, so the line from
         // which the ground under it is not painted shows no step; snow goes on painted ground only.
         if (raised && red < 1 && waterWeight < 1) {
@@ -846,7 +768,7 @@ self.onmessage = async (event: MessageEvent) => {
             Math.max(waterWeight, 0.35 * ice, 0.25 * rubble),
             source,
             fallen,
-            faceOpen > 0.01 ? 1 - faceOpen : -1,
+            -1,
           );
           // the shade of a soft bank is broad: the slope's own, a narrow dark line, is little of it
           if (turned && bank.soft > 0 && shade < 1)
@@ -906,16 +828,8 @@ self.onmessage = async (event: MessageEvent) => {
         }
         // (what is left in summer lies level, clean and white)
         if (turned && snowed > 0) {
-          lightSnow(color, bank, snowed * (1 - (steep ?? 0)) * (winter > 0 ? 1 : 0.3));
-          if (winter > 0 && crowd > 0) {
-            // on a slope of many steps: white along each edge, blue in the face and down to its foot
-            const much = snowed * crowd,
-              white = 0.6 * onSlope.rim * much;
-            for (let c = 0; c < 3; c++) {
-              color[c] *= 1 - SNOW_FACE[c] * onSlope.blue * much;
-              color[c] += (255 - color[c]) * white;
-            }
-          }
+          lightSnow(color, bank, snowed * (1 - (steep ?? 0)) * (1 - lawn) * (winter > 0 ? 1 : 0.3));
+          if (lawn > 0 && winter > 0) verdure.slopes.snow(py * width + px, color, snowed * lawn);
         }
         if (edge > 0 && sand < 0.5)
           for (let c = 0; c < 3; c++) color[c] *= 1 - EDGE_SHADE[c] * edge * (1 - waterWeight);
@@ -1369,6 +1283,30 @@ function nearEdge(k: number) {
     if (tiles[row - 1] !== here || tiles[row] !== here || tiles[row + 1] !== here) return true;
   return !!relief.rails?.size || !!relief.lift;
 }
+/** How much of the ground at map point (x, y) is `is`, by the four tiles round it. */
+function shareAt(is: (tile: number) => boolean, x: number, y: number) {
+  const x0 = Math.max(0, Math.min(map.w - 2, Math.floor(x))),
+    y0 = Math.max(0, Math.min(map.h - 2, Math.floor(y))),
+    k = y0 * map.w + x0,
+    a = +is(k),
+    b = +is(k + 1),
+    c = +is(k + map.w),
+    d = +is(k + map.w + 1);
+  if (a === b && b === c && c === d) return a;
+  const u = Math.max(0, Math.min(1, x - x0)),
+    v = Math.max(0, Math.min(1, y - y0));
+  return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
+}
+const slopedAt = (x: number, y: number) => shareAt((i) => sloped(map, i), x, y);
+/** The form of stony hills for the slopes of their steps (land/turfSlope.ts). */
+const stonyHill: Hill = {
+  of: (x, y) => shareAt((i) => onHill(map, i), x, y),
+  height(x, y) {
+    hill.read(x, y);
+    return hill.h + waveAt(hill, x + map.originX, y + map.originY);
+  },
+  strong: browAt,
+};
 /** How much of the ground at map point (x, y) has soft banks (land/bank.ts), by the four tiles round it. */
 function softAt(x: number, y: number) {
   const x0 = Math.max(0, Math.min(map.w - 2, Math.floor(x))),
@@ -1479,8 +1417,6 @@ const SNOW_SHADE = [0.2, 0.14, 0.05],
 const ICE_TONE = [0.76, 0.82, 0.78];
 /** The moraine's rubble: grey, under the same light. */
 const RUBBLE_TONE = [0.72, 0.76, 0.74];
-/** What the face of a step takes of the light on snow. */
-const SNOW_FACE = [0.34, 0.22, 0.08];
 /** Rime on grass. */
 const RIME = [206, 212, 208];
 /** What the grass between patches of snow keeps of its light in red, green and blue: straw. */

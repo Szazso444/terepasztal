@@ -13,7 +13,8 @@ import { Biome, Terrain, climateAtIndex } from '../../world/tiles';
 import type { LandscapeMap } from '../landscapeModel';
 import { surfaceNoise } from '../terrainMaterials';
 import { reliefHeight, type TerrainRelief } from '../terrainRelief';
-import { bladeOf, SOFT_BANKS, strayAt } from './bank';
+import { bladeOf, onHill, sloped, SOFT_BANKS, strayAt } from './bank';
+import { greenOf, isLitter, TurfSlopes, type Hill } from './turfSlope';
 
 type Point = [number, number];
 
@@ -92,6 +93,8 @@ export class Verdure {
   private left = 0;
   private top = 0;
   private readonly items: Item[] = [];
+  /** the slopes with a face of their own (turfSlope.ts) */
+  readonly slopes = new TurfSlopes();
 
   /**
    * Lays the green of map rectangle (x, y, w, h) into a picture `width` x `height` with (left, top) at
@@ -105,6 +108,7 @@ export class Verdure {
     picture: { left: number; top: number; width: number; height: number; scale: number },
     free: (tile: number) => boolean,
     grown: Grown | null = null,
+    hill: Hill | null = null,
   ) {
     this.any = false;
     this.grown = grown;
@@ -121,6 +125,45 @@ export class Verdure {
     for (let y = Math.max(0, area.y - 2); y < Math.min(h - 1, area.y + area.h + 3); y++)
       for (let x = Math.max(0, area.x - 2); x < Math.min(w - 1, area.x + area.w + 3); x++)
         for (const axis of [0, 1] as const) this.verdure(map, relief, x, y, axis, free);
+    const tile = (px: number, py: number) => Math.round(py) * w + Math.round(px);
+    this.slopes.begin(
+      ...([
+        map,
+        relief.style.step,
+        (px: number, py: number) => reliefHeight(map, relief, px, py),
+      ] as const),
+      ...([area, picture] as const),
+      (px, py) => {
+        if (px < 0 || py < 0 || px > w - 1 || py > h - 1) return false;
+        const i = tile(px, py);
+        // (beside a stream in the hills it runs on to the water)
+        return (TURFED.has(map.terrain[i]) && sloped(map, i)) || onHill(map, i);
+      },
+      hill,
+    );
+    let litter = false;
+    if (this.slopes.any)
+      this.slopes.strokes(
+        {
+          get litter() {
+            return litter;
+          },
+          dip: (px, py, cool) => {
+            const grass = this.look([0, 0, px, py]);
+            litter = grass >= 0 && isLitter(mean);
+            if (litter || grass <= 0.5) return false;
+            this.ink[0] = Math.max(
+              1,
+              Math.round(this.ink[0] * (1 - 0.2 * cool * greenOf(this.ink))),
+            );
+            return true;
+          },
+          ink: (...c) => this.ink.splice(0, 3, ...c),
+          blade: (points, k) => this.blade(points as readonly Point[], Math.round(k)),
+        },
+        (px, py) => free(tile(px, py)) && TURFED.has(map.terrain[tile(px, py)]),
+        this.items,
+      );
     if (!this.items.length) return;
     this.any = true;
     const size = this.width * this.height;
@@ -151,6 +194,8 @@ export class Verdure {
       const climate = climateAtIndex(map, i);
       if (!TURFED.has(map.terrain[i]) || climate === Biome.Desert || climate === Biome.Mesa) return;
     }
+    // that has a face of its own
+    if (sloped(map, k) && sloped(map, n)) return;
     this.items.push({
       depth: x + y,
       draw: () =>

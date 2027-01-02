@@ -54,6 +54,8 @@ function knoll(map: GameMap, x: number, y: number) {
     }
   return level > 0 && all.length <= 4;
 }
+/** World px the edge of the upper turf lies over the middle of a step's slope (turfSlope.ts). */
+const TURF = 8;
 const great = (p: IslePiece) => p.id.startsWith('land_stone/crag_');
 const maps = [777, 4242].map((seed) => generateMap(seed, { w: 128, h: 128 }));
 
@@ -247,7 +249,7 @@ describe('the crags of the hills', () => {
       for (const back of rock)
         for (const front of rock) {
           if (front.level >= back.level || front.Y <= back.Y || front.Y - back.Y > 90) continue;
-          if (Math.abs(front.X - back.X) > 0.08 * (front.wide + back.wide)) continue;
+          if (Math.abs(front.X - back.X) > 0.115 * (front.wide + back.wide)) continue;
           pairs++;
           // the front one's top does not reach over the back one's foot
           expect(front.Y - front.high).toBeGreaterThan(back.Y - 4);
@@ -324,7 +326,7 @@ describe('the crags of the hills', () => {
         const own = hill.h,
           h = own + waveAt(hill, x + map.originX, y + map.originY);
         if (Math.abs(h - Math.floor(h) - 0.5) < 0.04)
-          near = Math.min(near, Math.abs(s * 32 - own * 9.8 - Y));
+          near = Math.min(near, Math.abs(s * 32 - own * 9.8 - TURF - Y));
       }
       expect(near, p.id).toBeLessThan(8);
     }
