@@ -25,6 +25,8 @@ export interface Course {
   half: Float32Array;
   /** how milky it still is from the glacier it comes out of, 0 to 1 */
   milk: Float32Array;
+  /** how much of a bank of earth it has: `high`, and less and less over the tiles below the hill */
+  earth: Float32Array;
 }
 
 /** Half a lowland river's water, and half a hill stream's, tiles. */
@@ -43,8 +45,9 @@ export function courseOf(map: LandscapeMap): Course {
     from = new Int8Array(n).fill(-1),
     high = new Float32Array(n),
     half = new Float32Array(n).fill(LOW_HALF),
-    milk = new Float32Array(n);
-  if (!flowDir) return { from, high, half, milk };
+    milk = new Float32Array(n),
+    earth = new Float32Array(n);
+  if (!flowDir) return { from, high, half, milk, earth };
   const river = (i: number) => terrain[i] === Terrain.Water && flowDir[i] > 0;
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
@@ -93,7 +96,21 @@ export function courseOf(map: LandscapeMap): Course {
       at = y * w + x;
     }
   }
-  return { from, high, half, milk };
+  // the cut bank of the hill thins out over the first tiles of the low country
+  earth.set(high);
+  for (let i = 0; i < n; i++) {
+    if (!river(i) || high[i] <= 0) continue;
+    let left = high[i];
+    for (let at = i; left > 0 && river(at); left -= 0.3) {
+      earth[at] = Math.max(earth[at], left);
+      const d = (flowDir[at] - 1) as Dir,
+        x = (at % w) + DIR_DX[d],
+        y = Math.floor(at / w) + DIR_DY[d];
+      if (x < 0 || y < 0 || x >= w || y >= h || !((feature?.[i] ?? 0) & MELT_BIT)) break;
+      at = y * w + x;
+    }
+  }
+  return { from, high, half, milk, earth };
 }
 
 /**
@@ -259,13 +276,13 @@ export function blockAt(sx: number, sy: number, wide: number, tall: number, out:
 }
 /**
  * Broken rock as the crags' pictures have it: blocks of one tone each with a lit top, a shaded right
- * side and a dark joint round them, `size` px large.
+ * side and a dark joint round them, `size` px large. Of a share `bare` only the earth between them is left.
  */
-export function cobble(sx: number, sy: number, size: number, out: number[]) {
+export function cobble(sx: number, sy: number, size: number, out: number[], bare = 0.52) {
   blockAt(sx, sy, size, size * 0.8, block);
   const { dx, dy, own } = block,
     // single stones lie in the earth, no two touching
-    joint = own < 0.52 ? 0 : smooth((block.joint - 0.16) / 0.09),
+    joint = own < bare ? 0 : smooth((block.joint - 0.16 + 0.1 * (0.52 - bare)) / 0.09),
     // (a lit top over two sides, the right one in shade: blocks, not paving)
     face = dy > 0.04 + 0.25 * Math.abs(dx) ? 1.17 : dx < 0.02 ? 0.66 : 0.86,
     tone = (0.84 + 0.24 * own) * face,
@@ -355,6 +372,7 @@ export function streamAt(p: StreamSite, o: Lay) {
     to = map.flowDir![tile] - 1,
     high = along(course.high, map, p.legs, tile, a, b),
     milk = along(course.milk, map, p.legs, tile, a, b),
+    earth = along(course.earth, map, p.legs, tile, a, b),
     from = course.from[tile];
   courseAt(from, to, a, b, at);
   const q = at.q,
@@ -365,6 +383,7 @@ export function streamAt(p: StreamSite, o: Lay) {
     lip = 0,
     foam = 0,
     tall = 0,
+    crest = 0,
     // where on the lip the water at the point went over, and how far down the face it is
     from0 = q,
     down = 0;
@@ -376,7 +395,8 @@ export function streamAt(p: StreamSite, o: Lay) {
     if (Math.abs(across) > 0.5) continue;
     const go = rx * f.dx + ry * f.dy,
       // neither lip nor foot is ruled across the stream
-      ragged = (n2(q * 9 + f.mx * 3, f.my * 5) - 0.5) * 0.16,
+      // (and the lip is rounded: in the middle the water goes over further out)
+      ragged = (n2(q * 9 + f.mx * 3, f.my * 5) - 0.5) * 0.2 + 1.6 * q * q - 0.04,
       t = go / (2 * SLOPE) + 0.5 + ragged;
     if (t < -0.5 || t > 2) continue;
     const face = smooth((t - OVER) / 0.06) * (1 - smooth((t - LANDS) / 0.1));
@@ -390,6 +410,14 @@ export function streamAt(p: StreamSite, o: Lay) {
       foam,
       smooth((t - LANDS + 0.1) / 0.12) * (1 - smooth((t - LANDS - 0.1) / 0.36)),
     );
+    // over a step that falls away from the view the drop is not seen, but its white edge is
+    if (!f.near)
+      crest = Math.max(
+        crest,
+        smooth((t - 0.02) / 0.1) *
+          (1 - smooth((t - OVER - 0.08) / 0.1)) *
+          smooth((n2(q * 17 + 3, go * 9) - 0.3) / 0.2),
+      );
     tall = Math.max(tall, Math.min(1, (f.zHi - f.zLo) / 22));
   }
 
@@ -402,12 +430,14 @@ export function streamAt(p: StreamSite, o: Lay) {
       // the shoulders of a step are rock, broad at the top of the hill and narrow at its foot
       wide = (0.03 + 0.13 * n2(run * 4 + 3, q > 0 ? 7 : 2)) * (0.35 + 0.65 * high),
       k = notch * (1 - smooth((dry - wide - 0.08 * (lump - 0.5)) / 0.03)),
-      // along a level reach bare earth and gravel, in patches
+      // along a level reach bare earth with stones in it, unbroken, here narrow and there broad
       worn =
-        high *
+        smooth(earth / 0.25) *
         (1 - notch) *
-        (1 - smooth((dry - 0.075 * n2(run * 5 + 11, q > 0 ? 4 : 9)) / 0.03)) *
-        smooth((lump - 0.3) / 0.2);
+        (1 -
+          smooth(
+            (dry - (0.02 + 0.06 * n2(run * 5 + 11, q > 0 ? 4 : 9)) * (0.3 + 0.7 * earth)) / 0.02,
+          ));
     // grey gravel round the mouth of the glacier
     const grit =
       smooth((milk - 0.6) / 0.2) * (1 - smooth((dry - 0.04 - 0.12 * n2(x * 5, y * 5 + 9)) / 0.03));
@@ -422,12 +452,17 @@ export function streamAt(p: StreamSite, o: Lay) {
     }
     if (worn > 0.01) {
       p.stone(rock);
-      over(o, rock[0] * 0.78, rock[1] * 0.74, rock[2] * 0.68, worn * ground * 0.9);
+      over(o, rock[0] * 0.78, rock[1] * 0.74, rock[2] * 0.68, worn * ground);
     }
-    // snow lies on the stones down to the water, in places
-    if (p.snow > 0 && Math.max(k, grit, worn) > 0.01) {
-      const lies = smooth((n2(x * 6 + 1, y * 6 + 8) + 0.2 * lump - 0.46) / 0.1);
-      lay(o, SNOW, lies * Math.max(k, grit, worn) * p.snow * ground * 0.95);
+    // snow lies on the stones down to the water, in places, and along the top of the bank even where
+    // the ground beside it is bare
+    if (p.winter > 0 && Math.max(k, grit, worn) > 0.01) {
+      const lies = smooth((n2(x * 6 + 1, y * 6 + 8) + 0.2 * lump - 0.46) / 0.1) * p.snow,
+        top =
+          smooth((dry - 0.035) / 0.02) *
+          smooth((n2(x * 4 + 7, y * 4 + 3) - 0.42) / 0.08) *
+          p.winter;
+      lay(o, SNOW, Math.max(lies, top) * Math.max(k, grit, worn) * ground * 0.95);
     }
     // the shade between the bank and the water, deepest in the notch
     o.dark = Math.max(
@@ -456,6 +491,7 @@ export function streamAt(p: StreamSite, o: Lay) {
   if (milk > 0.5) blocks(p, o, from, to, a, b, tx + map.originX, ty + map.originY);
   if (p.winter > 0) lay(o, COLD, 0.4 * Math.max(high, milk) * p.winter * inside);
   if (Math.max(slope, lip, foam, high) <= 0) {
+    if (earth > 0) channel(p, o, earth, milk, slope, lip, run);
     return;
   }
   // the painted water, three looks side by side as it is finer than the ground
@@ -487,7 +523,15 @@ export function streamAt(p: StreamSite, o: Lay) {
     lay(o, SHADE, slope * (0.3 + 0.5 * behind) * (1 - 0.6 * smooth((down - 0.3) / 0.6)) * inside);
     const falls = smooth((thread + 0.22 * w + 0.1 * down - 0.52) / 0.3);
     lay(o, FOAM, slope * falls * 0.3 * inside);
-    lay(o, FOAM, slope * (1 - smooth(Math.abs(down - 0.06) / 0.09)) * (0.3 + 0.5 * w) * inside);
+    lay(
+      o,
+      FOAM,
+      slope *
+        (1 - smooth(Math.abs(down - 0.1) / 0.12)) *
+        smooth((n2(q * 23 + 5, run) - 0.5) / 0.2) *
+        0.45 *
+        inside,
+    );
   }
   if (foam > 0) {
     // broken water where it lands: a pale bed, clots of three sizes on it, thinning down the stream
@@ -499,43 +543,29 @@ export function streamAt(p: StreamSite, o: Lay) {
     lay(o, AIRY, foam * (0.25 + 0.3 * smooth((much - 0.3) / 0.3)) * inside);
     lay(o, FOAM, smooth((much - 0.44) / 0.2) * (0.2 + 0.55 * foam) * inside);
   }
+  if (crest > 0) lay(o, FOAM, crest * 0.85 * inside);
   // (before the gate of the glacier there is no bank, only the ice)
-  if (high > 0)
-    channel(
-      p,
-      o,
-      high * (1 - smooth((milk - 0.8) / 0.15) * (1 - smooth((at.s - 0.38) / 0.2))),
-      milk,
-      slope,
-      lip,
-      run,
-    );
+  if (earth > 0) {
+    const gate = smooth((milk - 0.8) / 0.15) * (1 - smooth((at.s - 0.2) / 0.2));
+    channel(p, o, earth * (1 - gate), milk, slope, lip, run);
+  }
   // (no shelf grows before the glacier, where the melt comes out)
   if (p.winter > 0) frostAt(p, o, high * (1 - smooth((milk - 0.5) / 0.3)), slope, down, q, run);
 }
 
 /**
- * How the melt leaves the ice: in three thin threads between stones and broken ice, which draw together
- * to the one stream before its first fall. Over the bed between them lies rubble.
+ * How the melt leaves the ice: into one pool, in the shade of the front at first, where three threads of
+ * current draw together to the one stream.
  */
 function threads(p: StreamSite, o: Lay, s: number, q: number, milk: number) {
-  const near = smooth((milk - 0.8) / 0.2),
-    joined = smooth((s - 0.3) / 0.36);
-  let open = -1;
+  const near = smooth((milk - 0.8) / 0.2) * p.water;
+  lay(o, SHADE, near * (1 - smooth((s - 0.1) / 0.22)) * 0.75);
+  const apart = 1 - smooth((s - 0.12) / 0.62);
   for (let k = -1; k <= 1; k++) {
-    const way =
-        k * 0.15 * (1 - joined) + 0.06 * (n2(s * 7 + k * 5, p.tile * 0.37) - 0.5) * (1 - joined),
-      half = 0.02 + 0.012 * n2(s * 11, k * 3.7) + 0.24 * joined * joined;
-    open = Math.max(open, half - Math.abs(q - way));
+    const way = k * (0.03 + 0.07 * apart) + 0.07 * (n2(s * 5 + k * 5, p.tile * 0.37) - 0.5),
+      thread = 1 - smooth((Math.abs(q - way) - 0.003) / 0.01);
+    lay(o, FOAM, near * thread * (0.3 + 0.35 * n2(s * 13, k * 3.7)) * smooth((s - 0.06) / 0.1));
   }
-  const dry = (1 - smooth((open + 0.006) / 0.012)) * near * p.water;
-  if (dry > 0) {
-    p.stone(rock);
-    over(o, rock[0] * 0.92, rock[1] * 0.94, rock[2] * 0.98, dry);
-    // each thread has cut itself in a little
-    lay(o, SHADE, dry * (1 - smooth((-open - 0.004) / 0.018)) * 0.5);
-  } else
-    lay(o, FOAM, near * (1 - joined) * smooth((n2(q * 60, s * 9) - 0.45) / 0.15) * 0.6 * p.water);
 }
 
 /** A few blocks that have come off the glacier, aground in the melt: white on top, blue below. */
@@ -583,6 +613,8 @@ function blocks(
       whole = Math.max(top, 1 - smooth((Math.min(out(py), out(py + high / 2)) + 0.1) / 0.5)),
       wet = 1 - smooth((out(py - 0.9) + 0.1) / 0.9);
     lay(o, SHADE, wet * 0.45 * p.water);
+    // a thin line of light where the water laps at it
+    lay(o, FOAM, (1 - smooth(Math.abs(out(py - 0.25) - 0.35) / 0.3)) * 0.6 * p.water);
     lay(o, ICE, whole * p.water, px > 0 ? 0.74 : 0.92);
     lay(o, SNOW, top * p.water * 0.9, 0.96);
   }
@@ -702,6 +734,15 @@ function frostAt(
     facet = n2(Math.floor(x * 13 + 2 * n2(x * 5, y * 5)) * 3.1, Math.floor(y * 13) * 2.7),
     shelf = 0.27 * smooth((where - 0.3) / 0.3) * smooth((grows - 0.26) / 0.3) * (0.5 + 0.6 * facet),
     lies = smooth((p.snow - 0.35) / 0.3) * cold * (1 - slope) * water;
+  // where no snow lies a thin edge of ice still grows along the quiet reaches, in pieces
+  const thin =
+    cold *
+    (1 - slope) *
+    water *
+    smooth((n2(run * 2.1 + 4, side * 1.7) - 0.4) / 0.08) *
+    (1 - smooth((line - 0.012 - 0.03 * grows * facet) / 0.006));
+  lay(o, SNOW, thin * 0.8);
+  lay(o, ICE, thin * smooth((line - 0.016 * grows) / 0.008) * 0.6);
   if (lies <= 0 || shelf < 0.012) return;
   const k = 1 - smooth((line - shelf) / 0.008),
     edge = smooth((line - shelf + 0.026) / 0.01);

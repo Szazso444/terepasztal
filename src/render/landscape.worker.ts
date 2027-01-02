@@ -127,10 +127,10 @@ const streamSite = {
   gravel(out: number[]) {
     this.rock(6.2, out);
   },
-  rock(size: number, out: number[]) {
+  rock(size: number, out: number[], bare?: number) {
     const wx = this.x + map.originX,
       wy = this.y + map.originY;
-    cobble((wx - wy) * 32, (wx + wy) * 16 - this.z, size, out);
+    cobble((wx - wy) * 32, (wx + wy) * 16 - this.z, size, out, bare);
   },
   lineAt(dx: number, dy: number) {
     const x = this.x + dx,
@@ -144,8 +144,9 @@ const streamSite = {
   fall(u: number, v: number, out: number[]) {
     wildTexel(sheet, Material.FallLit, u, v, out);
   },
-} as StreamSite & { z: number; rock(size: number, out: number[]): void };
-const rubbleAt = (out: number[]) => streamSite.gravel(out);
+} as StreamSite & { z: number; rock(size: number, out: number[], bare?: number): void };
+/** The rim of a glacier, where stone lies by stone. */
+const rubbleAt = (out: number[]) => streamSite.rock(4.6, out, 0.3);
 const lay: Lay = { r: 0, g: 0, b: 0, a: 0, dark: 0 };
 self.onmessage = async (event: MessageEvent) => {
   const data = event.data;
@@ -802,7 +803,7 @@ self.onmessage = async (event: MessageEvent) => {
             terrain === Terrain.Water &&
             !paved &&
             isRiver(map, tileIndex) &&
-            (falls || channels.course.high[tileIndex] > 0);
+            (falls || channels.course.earth[tileIndex] > 0);
           const icy = fronts || terrain === Terrain.Ice || channels.iced[tileIndex] > 0;
           if (flows || icy) {
             lay.a = lay.dark = 0;
@@ -826,20 +827,7 @@ self.onmessage = async (event: MessageEvent) => {
               streamAt(s, lay);
             }
             // (the end of the ice lies over the melt that comes out of it)
-            if (icy)
-              iceSideAt(
-                channels,
-                map,
-                tileIndex,
-                tx,
-                ty,
-                z,
-                unit((levels - 1.1) / 1),
-                ice,
-                winter,
-                rubbleAt,
-                lay,
-              );
+            if (icy) iceSideAt(channels, map, tileIndex, tx, ty, z, ice, winter, rubbleAt, lay);
             const ground = 1 - lay.dark;
             for (let c = 0; c < 3; c++) color[c] *= ground;
             if (lay.a > 0) {

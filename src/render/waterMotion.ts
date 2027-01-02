@@ -1307,18 +1307,22 @@ export class WaterMotion {
             });
           });
       };
-    // it comes over the lip thin, and thins again at the banks and into its foam
-    strip(
-      lip - 0.03,
-      lands + 0.03,
-      false,
-      [0.25, 0.5, 0.75, 1, 1, 1, 1, 1, 0.75, 0.5, 0.25],
-      [
-        [0, 0.1, 0.5],
-        [0.1, 0.9, 1],
-        [0.9, 1, 0.5],
-      ],
-    );
+    // each breadth of it breaks at a height of its own, later in the middle, where the lip is round
+    const wx = x + map.originX,
+      wy = y + map.originY;
+    for (let k = 0; k < 7; k++) {
+      const left = k / 7,
+        mid = 2 * left + 1 / 7 - 1,
+        late = 0.05 * (1 - mid * mid) + 0.07 * (hash2(wx * 7 + k, wy, 1217) - 0.5),
+        side = k === 0 || k === 6 ? 0.6 : 1;
+      strip(
+        lip + late - 0.02,
+        lands + 0.03,
+        false,
+        [0.12, 0.3, 0.55, 0.8, 1, 1, 1, 1, 0.75, 0.5, 0.25],
+        [[left, left + 1 / 7, side]],
+      );
+    }
     strip(lands - 0.06, lands + 0.32, true, [0.4, 0.8, 1, 0.9, 0.7, 0.5, 0.3, 0.15], [[0, 1, 1]]);
     return out;
   }

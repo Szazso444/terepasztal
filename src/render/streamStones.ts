@@ -59,7 +59,7 @@ export function iceStones(map: GameMap, x: number, y: number): BankPiece[] {
       const [px, py] = put(Math.min(0.47, o + 0.06)),
         [id, size] = RIM[Math.floor(roll(2) * RIM.length)];
       out.push({ id, x: px, y: py, foam: false, scale: size * (0.7 + 0.6 * roll(3)) });
-      // grass comes up between them, and one has rolled out on the ice
+      // grass comes up between them
       if (roll(4) < 0.55) {
         const [gx, gy] = put(Math.min(0.49, o + 0.09)),
           side = 0.1 * (roll(5) < 0.5 ? -1 : 1);
@@ -69,16 +69,6 @@ export function iceStones(map: GameMap, x: number, y: number): BankPiece[] {
           y: gy + dirX(d) * side,
           foam: false,
           scale: 0.4 + 0.3 * roll(7),
-        });
-      }
-      if (roll(8) < 0.3 && o > 0.3) {
-        const [ix, iy] = put(o - 0.06 - 0.1 * roll(9));
-        out.push({
-          id: roll(10) < 0.5 ? 'land_stone/stones' : 'land_stone/crag',
-          x: ix,
-          y: iy,
-          foam: false,
-          scale: roll(10) < 0.5 ? 0.26 : 0.15,
         });
       }
     }
