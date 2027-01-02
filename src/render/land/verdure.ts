@@ -47,7 +47,7 @@ const FACE = 20,
   // and the most cushions along a side of a soft bank
   CUSHIONS = 6,
   // and the most tufts along one of a lawn
-  HANGING = 12;
+  HANGING = 8;
 /**
  * The outline of a blade that stands at (X, Y), `high` world px high and `wide` at its foot: it
  * narrows all the way up to its point, which leans out by `lean`.
@@ -320,8 +320,8 @@ export class Verdure {
         [ex, ey] = at(t, 0),
         thick =
           surfaceNoise((ex + map.originX) * 0.9, (ey + map.originY) * 0.9, 5339) -
-          0.4 +
-          0.3 * (roll(200 + q) - 0.5);
+          0.47 +
+          0.34 * (roll(200 + q) - 0.5);
       if (thick < 0) continue;
       // down from the upper level to where the line is
       let o = -0.8,
@@ -339,8 +339,14 @@ export class Verdure {
         p = this.place([px, py], height(px, py));
       if (this.look(p) <= 0.5) continue;
       const own = (i: number) => roll(1000 + q * 60 + i),
-        long = (1.8 + 3.6 * own(38) ** 1.7) * (0.75 + Math.min(0.6, thick * 1.6));
-      this.tuft(p[0], p[1] + 1, long, 3 + Math.floor(5 * own(39)), near ? LIT : FAR, 0.8, own);
+        // a large one now and then among small ones, off the line by as much as it is wide
+        long = (1.6 + 4.6 * own(38) ** 2.4) * (0.75 + Math.min(0.6, thick * 1.6)),
+        light = 0.25 + 0.5 * own(56);
+      this.tuft(
+        p[0] + (own(57) - 0.5) * 5,
+        p[1] + 1 + (own(58) - 0.5) * 2.4,
+        ...([long, 3 + Math.floor(6 * own(39)), near ? LIT : FAR, light, own] as const),
+      );
       for (let i = 0; near && i < 3; i++)
         this.blade(
           bladeAt(
@@ -350,7 +356,7 @@ export class Verdure {
             (own(48 + i) - 0.3) * 2.6,
             0.9,
           ),
-          LIT[Math.floor(LIT.length * own(52 + i))] - 14,
+          Math.round(100 + (LIT[Math.floor(LIT.length * own(52 + i))] - 100) * light),
         );
     }
   }

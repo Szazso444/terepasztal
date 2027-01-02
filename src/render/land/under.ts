@@ -246,7 +246,8 @@ export function underOf(
       sx: roll(7) < 0.5 ? -k : k,
       sy: high,
       tint: tone.blades,
-      alpha: 1,
+      // (the dark between its blades is a disc under a stem as thin as a young tree's)
+      alpha: young < 1 ? 0.25 + 0.55 * young : 1,
       flat: false,
     });
   }

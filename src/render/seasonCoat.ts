@@ -278,7 +278,7 @@ void main() {
   if (int(vCoat.y + 0.5) == ${ELDER} && autumn + winter > 0.0) {
     // what is pale on it is its blossom
     float petal = smoothstep(0.42, 0.6, light) * smoothstep(0.34, 0.5, least / max(most, 0.05)) * (autumn + winter);
-    c = mix(c, toned(vec3(0.30, 0.34, 0.18), 0.13 + 0.16 * light), petal);
+    c = mix(c, toned(vec3(0.34, 0.34, 0.17), 0.2 + 0.2 * light), petal);
     light = dot(c, LUMA);
     green = max(green, petal);
   }
