@@ -64,6 +64,10 @@ export interface BankHost {
   sway?(s: Sprite, kind: string, key: string): void;
   /** gives picture `key` with its foot at (x, y) the shade and the grass at its foot (land/under.ts) */
   under?(s: Sprite, key: string, x: number, y: number): void;
+  /** gives a standing piece, `own` its tint, to the ground's painter: true if it may take it (land/lowPlants.ts) */
+  low?(s: Sprite, key: string, x: number, y: number, own: number): boolean;
+  /** tells it of one it may not take */
+  tall?(s: Sprite, x: number, y: number): void;
 }
 
 interface Placed {
@@ -454,7 +458,13 @@ export class RiverBanks {
       body.alpha = piece.shows ?? 1;
     }
     if (piece.flip) for (const s of [body, foam, under]) if (s) s.scale.x *= -1;
-    if (body) host.sway?.(body, id.startsWith('banks/') ? id.slice(6) : id, key);
+    // what is low and still goes into the painted ground (land/lowPlants.ts), and the wind leaves it alone
+    const still =
+      !!body && !low && !sunken && !piece.foam && host.low?.(body, key, piece.x, piece.y, own);
+    if (body && !still) {
+      host.sway?.(body, id.startsWith('banks/') ? id.slice(6) : id, key);
+      if (!low) host.tall?.(body, piece.x, piece.y);
+    }
     if (body && !low) host.under?.(body, key, piece.x, piece.y);
     const far = FAR_ISLE.test(key) || FAR_LAND.test(key);
     for (const s of [body, shade, under]) if (s && far) s.visible = true;

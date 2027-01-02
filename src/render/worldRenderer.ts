@@ -66,7 +66,9 @@ import { fieldTree } from './land/fieldTrees';
 import { MarshAir } from './land/marshAir';
 import { HIDE_REACH, lonely, placeNear } from './land/places';
 import { beforeHut, marshPicture, wellsOf } from './land/wells';
+import { LowPlants } from './land/lowPlants';
 import { Undergrowth } from './land/undergrowth';
+import type { SeasonCoat } from './seasonCoat';
 import { WOOD_TREES, atRim, crowded, woodlandAt } from './land/woods';
 import type { Harbour } from '../sim/harbour';
 import { levelAt, tileLevels } from '../world/elevation';
@@ -435,6 +437,10 @@ export class WorldRenderer {
   readonly treeSway = new TreeSway();
   /** the shade and the long grass at the foot of what grows */
   private readonly undergrowth?: Undergrowth;
+  /** the low plants the ground is painted with */
+  readonly lowPlants?: LowPlants;
+  /** the season's look of the pictures (seasonCoat.ts); without it no plant goes into the ground */
+  coat: Pick<SeasonCoat, 'settled' | 'read'> | null = null;
   /** leaves, blossom and powder snow on the wind */
   readonly leafFall = new LeafFall();
   /** the smoke of the kilns and the light in the clearings of a wood */
@@ -715,6 +721,16 @@ export class WorldRenderer {
       this.landscape.shadeChanged(x, y),
     );
     this.landscape.shade = (...at) => this.undergrowth!.pools(...at);
+    this.lowPlants = new LowPlants({
+      objects: this.objects,
+      size: [Math.ceil(map.w / CHUNK), Math.ceil(map.h / CHUNK)],
+      picture: (key) => this.coat?.read(this.atlas.get(key)) ?? null,
+      settled: () => this.coat?.settled === true,
+      tint: () => this.propTint,
+      holds: (cx, cy, id) => this.landscape.holds(cx * CHUNK, cy * CHUNK, id),
+      repaint: (cx, cy) => this.landscape.shadeChanged(cx * CHUNK, cy * CHUNK),
+    });
+    this.landscape.plants = (cx, cy) => this.lowPlants?.job(cx, cy);
     this.wildlife = new Wildlife(this.atlas, this.objects, map, {
       clear: (x, y) => {
         if (x < 0 || y < 0 || x >= map.w || y >= map.h) return false;
@@ -923,6 +939,8 @@ export class WorldRenderer {
       surface: (x, y) => this.surfacePoint(x, y),
       tint: () => this.propTint,
       under: (s, key, x, y) => this.undergrowth?.add(s, key, x, y),
+      low: (s, key, x, y, own) => this.lowPlants?.add(s, key, x, y, own) ?? false,
+      tall: (s, x, y) => this.lowPlants?.addTall(s, x, y),
       behindRails: (x, y) => this.behindRails(Math.round(x), Math.round(y)),
       foams: () => this.water?.drawn === true,
       hidden: (x, y) => this.beamOver(x, y),
@@ -1687,6 +1705,7 @@ export class WorldRenderer {
       key,
     );
     this.undergrowth?.add(s, key, x + p.ox, y + p.oy);
+    this.lowPlants?.addTall(s, x + p.ox, y + p.oy);
     return s;
   }
   /** Rebuild the visual-only nature on one tile from its current surroundings. */
@@ -1957,6 +1976,7 @@ export class WorldRenderer {
     this.dressing.update(this.view, dt);
     if (this.wind) surge.blow(this.view, this.wind, this.movingWater ? dt : 0);
     this.undergrowth?.update();
+    this.lowPlants?.update();
     this.banks.update(dt, this.waterClock, this.waterLife > 0, this.movingWater, this.view);
     if (this.view)
       this.coldAir.update(

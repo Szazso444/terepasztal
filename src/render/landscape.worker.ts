@@ -58,6 +58,7 @@ import { LANDS } from './land';
 import { CAST_FOOT, POOL_SIZE, ShadePainter } from './land/shade';
 import { wornBy } from './land/places';
 import { bankAt, bankShade, lightBank, lightSnow, noBank, SOFT_BANKS, softTone } from './land/bank';
+import { layStamps } from './land/stamps';
 import { Verdure } from './land/verdure';
 import { MesaRock, redShare } from './mesaRock';
 import { MesaWash } from './mesaWash';
@@ -836,6 +837,8 @@ self.onmessage = async (event: MessageEvent) => {
         pixels[k + 3] = 255;
       }
     cliffs.outline(pixels, width, height, scale);
+    if (data.plants)
+      layStamps(pixels, { left, top, width, height, scale }, data.plants, data.pictures);
     ctx.putImageData(new ImageData(pixels, width, height), 0, 0);
     // Identical world-seeded strokes overlap without extending chunk alpha boundaries.
     ctx.globalCompositeOperation = 'source-atop';

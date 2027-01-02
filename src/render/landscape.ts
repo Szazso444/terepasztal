@@ -12,6 +12,7 @@ import { TUFT_LINE, buildTuftMeshes, joinTufts } from './grassTufts';
 import { GrassWind } from './grassWind';
 import type { Season } from '../sim/weather';
 import type { WindState } from '../sim/wind';
+import type { LowJob } from './land/lowPlants';
 import { type LandscapeMap } from './landscapeModel';
 import { hiddenBy } from './cliffFace';
 import type { Yard } from './buildingYard';
@@ -158,7 +159,14 @@ export function workerErrorText(event: WorkerError): string {
     : what;
 }
 /** A chunk handed to a worker; `sent` is the landscape's running time when it went out. */
-type Job = { id: string; scale: number; version: number; sent: number };
+type Job = {
+  id: string;
+  scale: number;
+  version: number;
+  sent: number;
+  /** the low plants it paints with the ground */
+  plants?: ReadonlySet<number>;
+};
 /** `resent`: the map version last handed to this worker again after it turned a job away. */
 type Slot = { worker: Worker; loaded: boolean; job: Job | null; resent: number };
 /** What a paint worker sends back (landscape.worker.ts). */
@@ -192,6 +200,9 @@ type Chunk = {
   sharpShade?: string;
   /** and the shade that was last seen to lie on it */
   lies?: string;
+  /** the low plants painted into each (land/lowPlants.ts) */
+  plants?: ReadonlySet<number>;
+  sharpPlants?: ReadonlySet<number>;
   x: number;
   y: number;
   w: number;
@@ -483,6 +494,7 @@ export class Landscape {
       this.pump();
       return;
     }
+    const plants = slot.job?.plants;
     slot.job = null;
     if (data.stale) {
       this.turnedAway(slot, data.version, data.scale);
@@ -514,6 +526,7 @@ export class Landscape {
       c.sharp?.destroy(true);
       c.sharp = texture;
       c.sharpVersion = data.version;
+      c.sharpPlants = plants;
       this.show(c);
       this.sharpPaintCount++;
       this.sharpPaintMilliseconds += data.ms;
@@ -532,6 +545,7 @@ export class Landscape {
     }
     c.look = this.look;
     c.base = texture;
+    c.plants = plants;
     if (c.sharp && c.sharpVersion !== data.version) {
       c.sharp.destroy(true);
       c.sharp = null;
@@ -849,12 +863,32 @@ export class Landscape {
   }
   /** Gives the pools of shade that lie on a chunk (land/undergrowth.ts), read as it is handed out. */
   shade: ((x: number, y: number, w: number, h: number) => Float32Array | undefined) | null = null;
-  /** The shade on the chunk at tile (x, y) may have changed: it is painted again if it has. */
+  /** Gives the low plants that go into the ground of a chunk (land/lowPlants.ts). */
+  plants: ((cx: number, cy: number) => LowJob | undefined) | null = null;
+  /** Whether the chunk at tile (x, y) shows a picture with plant `id` in it. */
+  holds(x: number, y: number, id: number) {
+    const c = this.chunks.get(`${x},${y}`);
+    return (
+      !!c &&
+      !this.failed &&
+      !this.contextLost &&
+      c.base !== Texture.EMPTY &&
+      !!c.plants?.has(id) &&
+      (!c.sharp || !!c.sharpPlants?.has(id))
+    );
+  }
+  /** What lies on a chunk now: the pools, the plants, and a key that tells them from others. */
+  private laidOn(c: Chunk) {
+    const pools = this.shade?.(c.x, c.y, c.w, c.h),
+      plants = this.plants?.(c.x / CHUNK, c.y / CHUNK);
+    return { pools, plants, key: `${shadeKey(pools)}|${plants?.key ?? ''}` };
+  }
+  /** The shade or the plants on the chunk at tile (x, y) may have changed: it is painted again if they have. */
   shadeChanged(x: number, y: number) {
     const id = `${x},${y}`,
       c = this.chunks.get(id);
     if (!c || !this.shade || this.failed) return;
-    const key = shadeKey(this.shade(c.x, c.y, c.w, c.h));
+    const { key } = this.laidOn(c);
     c.lies = key;
     if (c.shade !== undefined && c.shade !== key) {
       // one on its way back has the old shade: it is asked for again when it is there
@@ -882,9 +916,10 @@ export class Landscape {
       const next = this.next();
       if (!next) return;
       const c = this.chunks.get(next.id)!;
+      let planted: readonly number[] | undefined;
       try {
-        const pools = this.shade?.(c.x, c.y, c.w, c.h);
-        c.lies = shadeKey(pools);
+        const { pools, plants, key } = this.laidOn(c);
+        c.lies = key;
         if (next.scale === 1) c.shade = c.lies;
         else c.sharpShade = c.lies;
         slot.worker.postMessage({
@@ -892,13 +927,18 @@ export class Landscape {
           ...{ x: c.x, y: c.y, w: c.w, h: c.h },
           version: this.version,
           pools,
+          ...(plants && { plants: plants.list, pictures: plants.pictures }),
         });
+        planted = plants?.ids;
       } catch (error) {
         // With no job out, no answer would come back to hand the chunk out again.
         this.crash(slot, `a paint job could not be handed out: ${String(error)}`, error);
         return;
       }
-      slot.job = { ...next, version: this.version, sent: this.awake };
+      slot.job = {
+        ...{ ...next, version: this.version, sent: this.awake },
+        ...(planted && { plants: new Set(planted) }),
+      };
     }
   }
   /**

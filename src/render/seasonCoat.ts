@@ -13,6 +13,7 @@ import {
 } from 'pixi.js';
 import type { FrameInfo } from '../engine/atlas';
 import type { Season } from '../sim/weather';
+import type { StampPicture } from './land/stamps';
 
 /**
  * What the seasons do to everything that grows and stands: leaves turn gold and russet in autumn,
@@ -622,6 +623,20 @@ export class SeasonCoat {
       // between turns only the picture is kept, not its copy on the GPU
       if (step === STEPS && !sheet.shared) sheet.source.unload();
     }
+  }
+
+  /** Whether no season turns now: the pictures are as they stay. */
+  get settled() {
+    return this.step === STEPS;
+  }
+  /** The texels of picture `f` as the season shows it, colours times alpha; null where they cannot be read. */
+  read({ texture, anchorX, anchorY }: FrameInfo): StampPicture | null {
+    if (this.renderer.type !== RendererType.WEBGL || texture.trim || texture.rotate) return null;
+    const { pixels, width, height } = this.renderer.texture.getPixels(texture);
+    return {
+      ...{ w: width, h: height, ax: anchorX * width, ay: anchorY * height },
+      ...{ res: width / texture.orig.width, px: pixels },
+    };
   }
 
   /** The look at the step drawn. */

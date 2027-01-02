@@ -9,6 +9,7 @@ import type { Season } from '../../sim/weather';
 import type { GameMap } from '../../world/tiles';
 import { setOwnTint } from '../atmosphere';
 import { standing } from '../cutout';
+import { PAINTED } from './lowPlants';
 import { POOL_REACH } from './shade';
 import { TREE, leftBy, underOf, type UnderPiece } from './under';
 
@@ -166,7 +167,7 @@ export class Undergrowth {
   }
   private follow(r: Rooted) {
     const { of } = r,
-      shown = of.visible && of.renderable && of.parent === this.objects;
+      shown = of.visible && of.renderable && (of.parent === this.objects || PAINTED.has(of));
     if (of.x !== r.at.x || of.y !== r.at.y) {
       r.at.x = of.x;
       r.at.y = of.y;
