@@ -128,8 +128,8 @@
         ["birch_y", 24.75, 0.04, "tree"],
         ["beech_y", 40.0, 0.04, "tree"],
         ["beech_z", 26.25, 0.04, "tree"],
-        null,
-        null,
+        ["beech_x", 42.25, 0.04, "tree"],
+        ["maple_t", 28.75, 0.04, "tree"],
         null,
         null
       ]

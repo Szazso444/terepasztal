@@ -80,6 +80,17 @@ describe('the pass over a sheet', () => {
     expect(coatFrames(frames, 64, 64, true)).toHaveLength(1);
   });
 
+  it('lets snow lie in caps on the crowns set from single leaves, and on no other', () => {
+    for (const [name, mark] of [
+      ['land_forest-2', 2],
+      ['land_forest', null],
+      ['props', null],
+    ] as const) {
+      const { w, h } = sizeOf(name);
+      for (const f of coatFrames(page(name), w, h, false)) expect(f.mask?.[0] ?? null).toBe(mark);
+    }
+  });
+
   it('no two boxes of a sheet overlap, so none draws over another', () => {
     for (const name of ['props', 'banks', 'dressing', 'searocks']) {
       const { w, h } = sizeOf(name),

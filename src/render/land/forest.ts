@@ -285,7 +285,7 @@ const RUSSET: Ramp = [
     [44, 48, 36],
     [50, 54, 40],
   ];
-/** What each tree lets fall in autumn, by its colour (`hueOf` in seasonCoat.ts): gold, copper, rust, olive, late green. */
+/** What each tree lets fall in autumn, by its colour (`hueOf` in seasonCoat.ts): gold, copper, rust, olive, and straw under one that is green yet. */
 const FALLEN: readonly Ramp[] = [
   [
     [88, 56, 24],
@@ -308,9 +308,9 @@ const FALLEN: readonly Ramp[] = [
     [212, 186, 90],
   ],
   [
-    [62, 58, 28],
-    [138, 134, 58],
-    [182, 174, 90],
+    [68, 56, 28],
+    [158, 130, 56],
+    [202, 174, 88],
   ],
 ];
 /** The same a week later, brown and wet. */

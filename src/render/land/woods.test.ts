@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import props from '../../../public/assets/props.json';
 import plants from '../../../public/assets/land_forest.json';
 import stand from '../../../public/assets/land_forest-2.json';
+import { hash2 } from '../../engine/rng';
 import { emptyMap, generateMap } from '../../world/mapgen';
 import { Biome, Terrain, climateAtIndex } from '../../world/tiles';
 import { TREE_SCALE, isTree } from '../assetScale';
@@ -10,6 +11,7 @@ import {
   NATIVE,
   WOOD_TREES,
   atRim,
+  company,
   crowded,
   shadeIn,
   woodAt,
@@ -103,6 +105,39 @@ describe('the woods', () => {
       // never so dark that its leaves are lost
       expect(luma(woodTint('oak', 1, season))).toBeGreaterThan(255 * 0.5);
     }
+  });
+
+  it('sets no young tree alone in the open, and no two alike beside each other', () => {
+    const at = (wx: number, wy: number, wood: number) =>
+      company({ wx, wy, wood, grove: 0 }, 'land_forest/beech_y', 0, wx, wy, wx, wy, (k) =>
+        hash2(wx * 7 + k, wy * 7 - k * 3, 9),
+      );
+    let none = 0,
+      all = 0;
+    for (let y = -12; y < 12; y++)
+      for (let x = -12; x < 12; x++) {
+        const key = at(x, y, 1)![0].id;
+        for (const [dx, dy] of [
+          [1, 0],
+          [0, 1],
+          [1, 1],
+          [1, -1],
+        ])
+          expect(at(x + dx, y + dy, 1)![0].id).not.toBe(key);
+        const group = at(x, y, 0);
+        all++;
+        if (!group) {
+          none++;
+          continue;
+        }
+        expect(group).toHaveLength(3);
+        expect(group.filter((p) => NATIVE.test(p.id))).toHaveLength(2);
+        expect(group[0].id).not.toBe(group[1].id);
+        // all of it lies on its own tile, whose chunk draws it
+        for (const p of group) expect([Math.round(p.x) + 0, Math.round(p.y) + 0]).toEqual([x, y]);
+      }
+    expect(none / all).toBeGreaterThan(0.4);
+    expect(none / all).toBeLessThan(0.6);
   });
 
   it('has just the trees drawn at their painted size on the page read texel by texel', () => {

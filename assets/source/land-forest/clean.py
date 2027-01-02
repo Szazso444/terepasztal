@@ -428,6 +428,8 @@ GLADE = {
     'birch_y': ('birch', True, dict(seed=167, lean=0.05, wide=0.86, high=0.96, bend=9), 'birch', 1.0, 28),
     'beech_y': ('beech', False, dict(seed=168, lean=0.03, wide=0.7, high=0.78, bend=9), 'beech_cool', 1.0, 42),
     'beech_z': ('beech', True, dict(seed=169, lean=-0.04, wide=0.74, high=0.86, bend=10), 'beech_stand', 1.0, 32),
+    'beech_x': ('beech', False, dict(seed=170, lean=-0.05, wide=0.84, high=1.04, bend=12), 'beech_stand', 1.0, 46),
+    'maple_t': ('maple', True, dict(seed=171, lean=0.06, wide=0.98, high=0.9, bend=11), 'maple', 0.94, 34),
 }
 # a sapling the places use at sizes of their own (src/render/land/places/forest.ts)
 SAPLING = ('beech', False, dict(seed=101, lean=0.03, wide=0.62, high=0.7, bend=9), 'beech_cool', 1.05)

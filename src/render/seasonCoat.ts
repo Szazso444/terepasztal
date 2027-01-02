@@ -13,6 +13,7 @@ import {
 } from 'pixi.js';
 import type { FrameInfo } from '../engine/atlas';
 import type { Season } from '../sim/weather';
+import { NATIVE } from './land/woods';
 
 /**
  * What the seasons do to everything that grows and stands: leaves turn gold and russet in autumn,
@@ -340,6 +341,11 @@ void main() {
         : ${is('evergreen')} ? vec3(-0.05, 0.30, 0.55)
         : ${is('stone')} ? vec3(0.02, 0.30, 0.70) : vec3(0.10, 0.50, 0.32);
       float lit = smoothstep(span.x, span.y, (near - wide) / max(wide, 0.12));
+      // where each leaf has a light of its own it would lie on every one of them as a speck: there it lies in
+      // caps on whole boughs, and only its rim follows the leaves
+      if (vMask.x > 1.5)
+        lit = smoothstep(-0.02, 0.16,
+          (around(3.5) - around(5.6) + 0.3 * (near - wide)) / max(wide, 0.12));
       snow = clamp(lit + (1.0 - at(vec2(-5.0, -9.0))) * span.z, 0.0, 1.0);
       if (${is('leaf', 'bloom', 'evergreen')}) {
         // a trunk stays bare
@@ -366,7 +372,8 @@ export interface CoatFrame {
   hue: number;
   /**
    * its box in the mask, 0..1 of the mask's size; null without one. A piece of track: its box in
-   * world px from the middle of its tile.
+   * world px from the middle of its tile. 2 all round marks a crown set from single leaves, whose snow
+   * lies in caps on its boughs.
    */
   mask: readonly [x0: number, y0: number, x1: number, y1: number] | null;
 }
@@ -389,6 +396,8 @@ const WOOD_HUES: Readonly<Record<string, number>> = {
     beech_glade: 1,
     beech_y: 3,
     beech_z: 0,
+    beech_x: 1,
+    maple_t: 3,
     maple_w: 2,
     maple_x: 1,
     maple_y: 1,
@@ -453,7 +462,11 @@ export function coatFrames(
       h: f.h,
       coat: coatOf(key),
       hue: hueOf(key),
-      mask: masked ? [f.x / w, f.y / h, (f.x + f.w) / w, (f.y + f.h) / h] : null,
+      mask: masked
+        ? [f.x / w, f.y / h, (f.x + f.w) / w, (f.y + f.h) / h]
+        : NATIVE.test(key)
+          ? [2, 2, 2, 2]
+          : null,
     });
   }
   return out;

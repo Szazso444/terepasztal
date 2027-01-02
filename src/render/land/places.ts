@@ -34,7 +34,7 @@ import { DESERT_PLACES } from './places/desert';
 import { FOREST_PLACES } from './places/forest';
 import { MESA_PLACES } from './places/mesa';
 import { edgeOf, onLand, parcelAt } from './meadows';
-import { NATIVE } from './woods';
+import { NATIVE, company } from './woods';
 import { PLAINS_PLACES } from './places/plains';
 import { STONE_PLACES } from './places/stone';
 import { SWAMP_PLACES } from './places/swamp';
@@ -782,9 +782,6 @@ function setOn(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[
   if (props.some((p) => !lonely(map, x, y, p))) return out;
 
   const s = { ...spotOf(map, x, y), settled: placeNear(map, x, y) },
-    wx = x + map.originX,
-    wy = y + map.originY,
-    roll = (k: number) => hash2(wx * 7 + k, wy * 7 - k * 3, map.seed + 3041 + k),
     taken = [...near, ...out, ...green];
   // on a wood's own ground, with more of it right before the camera's side, what is low is behind crowns
   if (
@@ -794,7 +791,54 @@ function setOn(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[
     )
   )
     return out;
-  const young = book === FOREST_PLACES ? youngNear(map, x, y, book.drifts) : [];
+  let young: readonly IslePiece[] | null = null;
+  for (const group of sown(map, x, y, book, s)) {
+    const first = taken.length;
+    for (const [n, piece] of group.entries()) {
+      const { id, x: px, y: py } = piece,
+        stands =
+          clear(id, px, py, n ? taken.slice(0, first) : taken) &&
+          free(px, py, 0.08) &&
+          // what is low does not stand right before the stem of a young tree, which would seem to grow out of it
+          (book !== FOREST_PLACES ||
+            NATIVE.test(id) ||
+            !(young ??= youngNear(map, x, y, book)).some((t) => before(t, px, py))) &&
+          // no bush before a hut or a fold
+          !(book === PLAINS_PLACES && TALL.test(id) && hidesPlace(map, x, y));
+      // without its first the rest of a company does not stand either
+      if (!stands && !n) break;
+      if (!stands) continue;
+      out.push(piece);
+      taken.push(piece);
+    }
+  }
+  return book === PLAINS_PLACES ? out.filter((p) => !SMALL.test(p.id) || !veiled(map, p)) : out;
+}
+/** Whether (px, py) lies right before the foot of `t` on the screen, within a young stem's reach. */
+const before = (t: { x: number; y: number }, px: number, py: number) => {
+  const across = Math.abs(px - py - t.x + t.y) * 32,
+    down = (px + py - t.x - t.y) * 16;
+  return across < 15 && down > -3 && down < 15;
+};
+/** The young trees the drifts sow on tile (x, y) and on those behind it. */
+function youngNear(map: GameMap, x: number, y: number, book: PlaceBook) {
+  const out: IslePiece[] = [];
+  for (let dy = -1; dy <= 1; dy++)
+    for (let dx = -1; dx <= 1; dx++) {
+      if (dx + dy > 0 || !inside(map, x + dx, y + dy) || bookAt(map, x + dx, y + dy) !== book)
+        continue;
+      const s = { ...spotOf(map, x + dx, y + dy), settled: placeNear(map, x + dx, y + dy) };
+      for (const group of sown(map, x + dx, y + dy, book, s))
+        out.push(...group.filter((p) => NATIVE.test(p.id)));
+    }
+  return out;
+}
+/** What the drifts of a book sow on tile (x, y), before anything is in the way of it: what stands together as one. */
+function sown(map: GameMap, x: number, y: number, book: PlaceBook, s: PlaceSpot): IslePiece[][] {
+  const wx = x + map.originX,
+    wy = y + map.originY,
+    roll = (k: number) => hash2(wx * 7 + k, wy * 7 - k * 3, map.seed + 3041 + k),
+    out: IslePiece[][] = [];
   book.drifts.forEach((d, q) => {
     const own = map.seed + 3061 + q * 17,
       n =
@@ -822,52 +866,20 @@ function setOn(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[
       // they stand in clumps within the stretch, not each as far from the next
       if (surfaceNoise((px + map.originX) / 1.25, (py + map.originY) / 1.25, own + 3) < 0.46)
         continue;
-      if (!clear(id, px, py, taken) || !free(px, py, 0.08)) continue;
-      // what is low does not stand right before the stem of a young tree, which would seem to grow out of it
-      if (!NATIVE.test(id) && young.some((t) => before(t, px, py))) continue;
-      // no bush before a hut or a fold
-      if (book === PLAINS_PLACES && TALL.test(id) && hidesPlace(map, x, y)) continue;
-      const [lo, hi] = d.size ?? [0.8, 1.15],
-        // (a young tree is painted at the size it has: NATIVE in woods.ts)
-        piece: IslePiece = {
-          ...{ id, x: px, y: py, foam: false },
-          scale: NATIVE.test(id) ? 1 : lo + (hi - lo) * roll(at + 4),
-        };
-      if (!MADE.test(id) && !STONY.test(id) && !NATIVE.test(id) && roll(at + 5) < 0.5)
-        piece.flip = true;
-      out.push(piece);
-      taken.push(piece);
+      const [lo, hi] = d.size ?? [0.8, 1.15];
+      if (NATIVE.test(id)) {
+        const group = company(s, id, k, px, py, x, y, (n) => roll(at + n));
+        if (group) out.push(group);
+        continue;
+      }
+      const piece: IslePiece = {
+        ...{ id, x: px, y: py, foam: false },
+        scale: lo + (hi - lo) * roll(at + 4),
+      };
+      if (!MADE.test(id) && !STONY.test(id) && roll(at + 5) < 0.5) piece.flip = true;
+      out.push([piece]);
     }
   });
-  return book === PLAINS_PLACES ? out.filter((p) => !SMALL.test(p.id) || !veiled(map, p)) : out;
-}
-/** Whether (px, py) lies right before the foot of `t` on the screen, within a young stem's reach. */
-const before = (t: { x: number; y: number }, px: number, py: number) => {
-  const across = Math.abs(px - py - t.x + t.y) * 32,
-    down = (px + py - t.x - t.y) * 16;
-  return across < 15 && down > -3 && down < 15;
-};
-/** Where the drifts may have set a young tree on tile (x, y) or on one behind it. */
-function youngNear(map: GameMap, x: number, y: number, drifts: readonly Drift[]) {
-  const out: { x: number; y: number }[] = [];
-  for (let dy = -1; dy <= 1; dy++)
-    for (let dx = -1; dx <= 1; dx++) {
-      if (dx + dy > 0 || !inside(map, x + dx, y + dy)) continue;
-      const wx = x + dx + map.originX,
-        wy = y + dy + map.originY,
-        roll = (k: number) => hash2(wx * 7 + k, wy * 7 - k * 3, map.seed + 3041 + k);
-      drifts.forEach((d, q) => {
-        if (!d.of.some((id) => NATIVE.test(id))) return;
-        for (let k = 0; k < Math.ceil(d.thick); k++) {
-          const at = 20 + q * 40 + k * 7;
-          if (roll(at) < d.thick / Math.ceil(d.thick))
-            out.push({
-              x: x + dx + (roll(at + 2) - 0.5) * 0.92,
-              y: y + dy + (roll(at + 3) - 0.5) * 0.92,
-            });
-        }
-      });
-    }
   return out;
 }
 const TALL = /shrub|tree|maple|birch|rose|broom/;

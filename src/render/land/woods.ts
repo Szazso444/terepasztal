@@ -16,6 +16,7 @@ import {
 import type { Season } from '../../sim/weather';
 import { TREE_SCALE } from '../assetScale';
 import { surfaceNoise } from '../terrainMaterials';
+import type { IslePiece } from '../isle';
 
 export type Wood = 'oak' | 'birch' | 'beech' | 'mixed';
 
@@ -91,7 +92,52 @@ const OAK = own('oak_r', 'oak_s', 'oak_t', 'oak_h', 'oak_l', 'oak_m', 'oak_n', '
  * grass beside it. They are drawn at no other size and no other width.
  */
 export const NATIVE =
-  /^land_forest\/(oak_[hklmnorst]|beech_[klmnopyz]|birch_[wxy]|maple_[wxyz]|birch_(tall|side)|beech_glade|\w+_king)$/;
+  /^land_forest\/(oak_[hklmnorst]|beech_[klmnopxyz]|birch_[wxy]|maple_[twxyz]|birch_(tall|side)|beech_glade|\w+_king)$/;
+/** Young trees, each of another height than the next ones in the list: tiles beside each other never have the same. */
+const YOUNG = own('beech_x', 'maple_z', 'beech_y', 'birch_y', 'maple_t', 'maple_y'),
+  BESIDE = own('shrub_hazel_b', 'shrub_bramble', 'shrub_haw', 'shrub_hazel');
+/**
+ * Young tree `id`, sown at (px, py) of tile (x, y), and what came up with it. Under a wood it stands alone. Out in
+ * the open a single one looks like a pin in the ground: half of them are not there, and each of the others has a
+ * second one of another height beside it and a bush at its foot. Null where there is none.
+ */
+export function company(
+  s: { wx: number; wy: number; wood: number; grove: number },
+  id: string,
+  k: number,
+  px: number,
+  py: number,
+  x: number,
+  y: number,
+  roll: (k: number) => number,
+): IslePiece[] | null {
+  const tree = (id: string, x: number, y: number): IslePiece => ({
+      id,
+      x,
+      y,
+      foam: false,
+      scale: 1,
+    }),
+    of = (n: number) => YOUNG[(((s.wx + 2 * s.wy + n) % 6) + 6) % 6],
+    small = id.endsWith('maple_z');
+  // (the sapling of a hem stays a sapling)
+  if (s.wood || s.grove > 0.3) return [tree(small ? id : of(k), px, py)];
+  if (roll(6) < 0.5) return null;
+  const near = (v: number, at: number) => Math.max(at - 0.2, Math.min(at + 0.2, v)),
+    ax = near(px, x),
+    ay = near(py, y),
+    m = roll(5) < 0.5 ? 1 : -1,
+    far = 0.2 + 0.08 * roll(4);
+  return [
+    tree(of(k), ax, ay),
+    tree(of(k + 1), ax + far * m, ay - 0.18 * m),
+    {
+      ...tree(BESIDE[Math.floor(roll(1) * BESIDE.length)], ax - 0.25 * m, ay + 0.26 * m),
+      scale: 0.6 + 0.35 * roll(4),
+      flip: m < 0,
+    },
+  ];
+}
 /** What each wood grows, by its share: all of it painted by one hand, each tree in several shapes. */
 const GROWS: Record<Wood, readonly [number, readonly string[]][]> = {
   oak: [
@@ -164,7 +210,7 @@ const KIND_TONE: Readonly<Record<string, readonly [number, number, number]>> = {
     summer: [0.3, 0.2],
     // the crowns' own colours tell them apart then, and a blue light would make mud of gold
     autumn: [0.26, 0.04],
-    winter: [0.22, 0],
+    winter: [0.13, 0],
   };
 /**
  * How far back in its wood the tree `p` on tile (x, y) stands, 0 to 1: behind others as the camera sees it,
