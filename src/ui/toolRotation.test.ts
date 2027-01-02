@@ -64,7 +64,15 @@ describe('R in the build tools', () => {
       (def) => toolRotations({ kind: 'building', defId: def.id }) === BUILDING_ROTATIONS,
     ).map((def) => def.id);
     expect(turning.sort()).toEqual(
-      ['electronics_works', 'fuel_works', 'laboratory', 'reactor', 'workshop'].sort(),
+      [
+        'electronics_works',
+        'fuel_works',
+        'laboratory',
+        'luxury_works',
+        'plastics_works',
+        'reactor',
+        'workshop',
+      ].sort(),
     );
     for (const def of BUILDING_DEFS) {
       const tool: Tool = { kind: 'building', defId: def.id };
