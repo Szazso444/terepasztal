@@ -187,7 +187,8 @@ describe('the crags of the hills', () => {
 
   it('give way to what is built where they stand, behind them and right before them', () => {
     const map = maps[0],
-      i = all(map).filter(great)[5],
+      // (one large enough to hide the tile behind it)
+      i = all(map).filter((p) => great(p) && (frames[p.id].w / resolution) * p.scale! > 56)[5],
       x = Math.round(i.x),
       y = Math.round(i.y),
       there = (bx: number, by: number) =>

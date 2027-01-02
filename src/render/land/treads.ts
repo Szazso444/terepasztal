@@ -173,6 +173,19 @@ export class HillForm {
   }
 }
 
+/**
+ * Whether the steps about tile `i` of a land whose levels are `tiles` follow each other closely: two or more
+ * within about four tiles down the slope. Such steps of a green hill go by its form (`onHill`, bank.ts), and
+ * a step by itself by the land's own bank.
+ */
+export function closeSteps(tiles: Uint8Array, w: number, h: number, i: number) {
+  const x = i % w,
+    y = (i - x) / w,
+    at = (a: number, b: number) =>
+      tiles[Math.max(0, Math.min(h - 1, y + b)) * w + Math.max(0, Math.min(w - 1, x + a))];
+  return Math.hypot(at(2, 0) - at(-2, 0), at(0, 2) - at(0, -2)) > 1.7;
+}
+
 /** Levels from brow to brow, and the light of the broad shoulders between them. */
 const SHOULDER = 4,
   BROAD = 0.15;

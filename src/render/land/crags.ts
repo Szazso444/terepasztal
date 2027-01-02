@@ -462,7 +462,11 @@ function pathOf(heart: Step, at: StepAt): (t: number) => Spot | null {
 const same = (p: Step, q: Step) => p.x === q.x && p.y === q.y && p.axis === q.axis;
 
 /** 1 at the heart of a low hill's rock, down to 0 some tiles off: the summit's step nearest the camera. */
-function heartNear(map: GameMap, s: { x: number; y: number }, out?: { level: number }) {
+function heartNear(
+  map: GameMap,
+  s: { x: number; y: number },
+  out?: { level: number; x: number; y: number },
+) {
   let best = -1,
     far = 9;
   for (let y = s.y - 4; y <= s.y + 4; y++)
@@ -475,7 +479,8 @@ function heartNear(map: GameMap, s: { x: number; y: number }, out?: { level: num
         if (rank <= best) continue;
         best = rank;
         far = Math.hypot(x - s.x, y - s.y);
-        if (out) out.level = t.hi - 1;
+        if (out)
+          Object.assign(out, { level: t.hi - 1, x: x + (axis ? 0 : 0.5), y: y + (axis ? 0.5 : 0) });
       }
   return Math.max(0, 1 - far / 4.2);
 }
@@ -692,37 +697,77 @@ function facesAt(map: GameMap, x: number, y: number): IslePiece[] {
     };
   form.read(x, y);
   if (form.gx + form.gy > -0.35) return out;
-  const top = { level: -1 },
+  const top = { level: -1, x: 0, y: 0 },
     // a low hill has its rock in one run, about the heart of its top and in the bank of that level
     low = form.close < 0.9 ? unit((heartNear(map, { x, y }, top) - 0.04) / 0.26) : 0;
   form.read(x, y);
-  if (form.close < 0.6 && low <= 0) return out;
-  const wX = (x + ox - y - oy) * 32;
+  const wX = (x + ox - y - oy) * 32,
+    // the column `c` of the picture as map points, by (x + y) / 2, and where in it the line of `level`
+    // is crossed between two of them
+    column = (c: number, level: number) => {
+      const across =
+        ((c + 0.3 * (hash2(c * 7, level * 13, map.seed + 5471) - 0.5)) * ALONG) / 64 -
+        (ox - oy) / 2;
+      return (s: number): [number, number] => [s + across, s - across];
+    },
+    crossed = (
+      c: number,
+      level: number,
+      from: number,
+      to: number,
+      is?: (p: number[]) => boolean,
+    ) => {
+      const on = column(c, level);
+      let edge = NaN;
+      for (let s = from; s < to; s += 0.05)
+        if (
+          (!is || is(on(s))) &&
+          high(...on(s)) >= level + 0.5 &&
+          high(...on(s + 0.05)) < level + 0.5
+        )
+          edge = s + 0.025;
+      return edge;
+    };
+  // the column of the main crag of a low hill: the one nearest its heart that the line of its top crosses
+  let main = NaN;
+  if (low > 0) {
+    const c = Math.round(((top.x + ox - top.y - oy) * 32) / ALONG),
+      s = (top.x + top.y) / 2;
+    main = [c, c - 1, c + 1, c - 2, c + 2].find((q) => {
+      const edge = crossed(q, top.level, s - 1.5, s + 1.5);
+      if (Number.isNaN(edge)) return false;
+      const [px, py] = column(q, top.level)(edge);
+      // (where its tile looks at the camera, as below)
+      form.read(Math.round(px), Math.round(py));
+      if (form.gx + form.gy > -0.35) return false;
+      form.read(px, py);
+      return -(form.gx + form.gy) > 0.45 * Math.hypot(form.gx, form.gy);
+    })!;
+  }
   for (let c = Math.floor((wX - 34) / ALONG); c <= Math.ceil((wX + 34) / ALONG); c++)
     for (let level = Math.floor(form.h) - 3; level <= Math.floor(form.h) + 3; level++) {
       const roll = (n: number) => hash2(c * 7 + n, level * 13 + n * 5, map.seed + 5471),
-        // the column of the picture it stands in, as map points (x + y) / 2 apart
-        across = ((c + 0.3 * (roll(0) - 0.5)) * ALONG) / 64 - (ox - oy) / 2,
-        on = (s: number): [number, number] => [s + across, s - across];
-      let edge = NaN;
-      for (let s = (x + y) / 2 - 0.75; s < (x + y) / 2 + 0.75; s += 0.05) {
-        const [px, py] = on(s);
-        if (Math.round(px) !== x || Math.round(py) !== y) continue;
-        if (high(px, py) >= level + 0.5 && high(...on(s + 0.05)) < level + 0.5) edge = s + 0.025;
-      }
+        on = column(c, level),
+        edge = crossed(
+          ...([c, level, (x + y) / 2 - 0.75, (x + y) / 2 + 0.75] as const),
+          ([px, py]) => Math.round(px) === x && Math.round(py) === y,
+        );
       if (Number.isNaN(edge)) continue;
       const [ex, ey] = on(edge);
       high(ex, ey);
       const many = form.close >= 0.9,
-        // (on a low hill every second place is enough, and a smaller run lies in the bank below it)
+        // how far from the main crag of a low hill, in columns; 99 for any other rock of it
+        from = !many && low > 0 && level === top.level ? Math.abs(c - main) : 99,
         rock = many
           ? rockAt(level, ex + ox, ey + oy)
-          : c & 1 && Math.abs(form.gx - form.gy) > 0.5 * Math.abs(form.gx + form.gy)
-            ? 0
-            : level === top.level
-              ? low
-              : level === top.level - 1
-                ? 0.9 * unit((low - 0.75) / 0.2)
+          : // beside the three great ones every second place is enough
+            from < 2 || (from < 99 && !(from & 1))
+            ? low
+            : from < 99
+              ? 0
+              : // a smaller run goes on in the bank below it, to both sides of the main crag
+                level === top.level - 1 && low > 0 && (c > main || !(c & 1))
+                ? 0.9 * unit((low - 0.3) / 0.2) * +(Math.abs(c - main) > 1 || c > main)
                 : 0;
       // the line's own fall in the picture, and the world px from it down to the next one
       const lean = form.gx - form.gy,
@@ -737,9 +782,9 @@ function facesAt(map: GameMap, x: number, y: number): IslePiece[] {
         want =
           (many
             ? Math.max(13, Math.min(30, 0.86 * gap + 3)) + raise - 3
-            : level === top.level
-              ? 29 + 15 * low
-              : 24) *
+            : from < 99
+              ? ([58, 42][from] ?? 29 + 8 * low)
+              : 23) *
           (0.9 + 0.3 * rock * roll(1));
       // down the column to where the face ends
       const seenAt = (at: number) => {
@@ -755,7 +800,7 @@ function facesAt(map: GameMap, x: number, y: number): IslePiece[] {
         ty = Math.round(py),
         kind = Math.abs(slant) < 0.1 ? 'flat' : slant > 0 ? 'down' : 'up',
         // no two beside each other are alike, nor two runs
-        pool = RUNS[Math.abs(slant) > 0.36 ? `steep_${kind}` : kind],
+        pool = HEART[from] ?? RUNS[Math.abs(slant) > 0.36 ? `steep_${kind}` : kind],
         start = Math.floor(pool.length * hash2(level * 31, map.seed, 5473)),
         id = pool[(((c * (level & 1 ? 2 : 1) + start) % pool.length) + pool.length) % pool.length],
         scale = (want / (FACE_HIGH[id] ?? HIGH_AS[id])) * (rock < 0.7 ? 0.8 : 1),
@@ -789,6 +834,11 @@ function facesAt(map: GameMap, x: number, y: number): IslePiece[] {
     }
   return out;
 }
+/** The main crag of a low hill with the pine on it, and those at its sides. */
+const HEART: Readonly<Record<number, readonly string[]>> = {
+  0: ['crag_pine'],
+  1: ['crag_cleft', 'crag_right', 'crag_left'],
+};
 /** The pieces of a face, by the way its line falls in the picture. */
 const RUNS: Readonly<Record<string, readonly string[]>> = {
   down: ['face_down_a', 'crag_run_r', 'face_down_c', 'crag_left', 'face_down_b'],

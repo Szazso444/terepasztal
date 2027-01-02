@@ -14,7 +14,8 @@
  *
  * On stony hills the line is that of the hill's own form (`Hill`, treads.ts). There level may follow level
  * within a tile: each slope is as narrow as its room, a brow strong and the steps between quiet, and what
- * nearer ground hides is not drawn.
+ * nearer ground hides is not drawn. Nor is a bank of one weight along its length there (`weigh`): it swells
+ * to a broad face in shade and thins to a lit shoulder alone, and in winter snow lies on most of its face.
  *
  * `begin` lays the slopes of a chunk into its picture: per pixel how far down a slope it is, which
  * `paint` and `snow` light; `strokes` are what grows on them, laid by verdure.ts with its own blades.
@@ -51,6 +52,8 @@ const FACE = [0.24, 0.6],
 export interface Hill {
   /** how much of the ground at a map point is theirs, 0 to 1 */
   of(x: number, y: number): number;
+  /** how much of it is by such a hill, 0 to 1: the banks at its foot are of the same calm kind */
+  near(x: number, y: number): number;
   /** the height there, levels: a level's line is where it passes the half */
   height(x: number, y: number): number;
   /** how strong the line of a level is at a world point, 0 to 1, where many follow each other */
@@ -71,8 +74,16 @@ interface Node {
   /** how strong its light is, 1 as `slopeLight` has it, and how large what grows on it */
   power: number;
   size: number;
+  /** how heavy the bank is, 0 a shoulder and a change of tone alone to 1 a broad face in shade */
+  weight: number;
   /** how stony the hill is, whose slopes have no old leaves */
   stony: number;
+  /** how much its weight and its snow are those of a hill's bank (`weigh`), 0 to 1 */
+  calm: number;
+  /** how much of its shade it has */
+  deep: number;
+  /** how close the next slope is, 0 to 1 */
+  close: number;
   /** how much it is one of many steps that fall away from the camera */
   flank: number;
   /** nearer ground stands before it */
@@ -139,9 +150,14 @@ export const isLitter = (c: readonly number[]) =>
 const broadAt = (wx: number, wy: number) =>
   unit((surfaceNoise(wx / 1.7 - 3, wy / 1.7 + 8, 5263) - 0.25) / 0.5);
 /** How much of it lies bare, 0 to 1: in hollows a tile long, and sooner where it is broad. */
-const bareAt = (wx: number, wy: number) =>
+const bareAt = (wx: number, wy: number, stony: number) =>
   unit(
-    (surfaceNoise(wx / 1.3 + 17, wy / 1.3 - 5, 5261) - 0.5 + 0.14 * broadAt(wx, wy) ** 2) / 0.12,
+    (surfaceNoise(wx / 1.3 + 17, wy / 1.3 - 5, 5261) -
+      0.5 -
+      // (on a hill in short breaks alone)
+      0.12 * stony +
+      0.14 * (1 - stony) * broadAt(wx, wy) ** 2) /
+      0.12,
   );
 
 export class TurfSlopes {
@@ -161,6 +177,10 @@ export class TurfSlopes {
   private lineY = new Float32Array(0);
   private power = new Float32Array(0);
   private stone = new Float32Array(0);
+  private weight = new Float32Array(0);
+  private calm = new Float32Array(0);
+  private deep = new Float32Array(0);
+  private close = new Float32Array(0);
   private flank = new Float32Array(0);
   private hill: Hill | null = null;
   private width = 0;
@@ -237,6 +257,10 @@ export class TurfSlopes {
       this.lineY = new Float32Array(size);
       this.power = new Float32Array(size);
       this.stone = new Float32Array(size);
+      this.weight = new Float32Array(size);
+      this.calm = new Float32Array(size);
+      this.deep = new Float32Array(size);
+      this.close = new Float32Array(size);
       this.flank = new Float32Array(size);
     } else {
       this.front.fill(0, 0, size);
@@ -355,11 +379,16 @@ export class TurfSlopes {
       // many steps seen from the side or behind show their edges and the shade behind, and no face
       flank = unit((0.3 - front) / 0.5),
       near = front - crowd * 0.6 * flank,
+      calm = this.hill ? Math.max(stony, this.hill.near(x, y)) : 0,
+      weight = calm > 0 ? 1 + (this.weigh(i + u, j + v, nx, ny, crowd, strong) - 1) * calm : 1,
       // narrow here and wide there, and no wider than the room to the next
-      full = FACE[0] + (FACE[1] - FACE[0]) * broadAt(wx, wy) + 0.1 * stony,
-      wide = full + (Math.min(full, (0.28 + 0.34 * strong) / steep) - full) * crowd,
+      broad = FACE[0] + (FACE[1] - FACE[0]) * broadAt(wx, wy),
+      full = broad + (0.2 + 0.5 * weight - broad) * calm,
+      wide = full + (Math.min(full, (0.3 + 0.32 * strong) / steep) - full) * crowd,
       rim = SHOULDER + (Math.min(SHOULDER, (0.2 + 0.12 * strong) / steep) - SHOULDER) * crowd,
-      reach = BELOW[0] + (BELOW[1] - BELOW[0]) * surfaceNoise(wx / 1.2 + 5, wy / 1.2 + 2, 5291),
+      reach =
+        (BELOW[0] + (BELOW[1] - BELOW[0]) * surfaceNoise(wx / 1.2 + 5, wy / 1.2 + 2, 5291)) *
+        (1 - 0.5 * calm * (1 - weight)),
       below = reach + (Math.min(reach, (0.12 + 0.36 * strong) / steep) - reach) * crowd,
       z = this.level * this.step,
       at = (d: number, h: number) =>
@@ -376,15 +405,22 @@ export class TurfSlopes {
         wy,
         near,
         side: (nx - ny) / Math.SQRT2,
-        bare: bareAt(wx, wy) * (1 - crowd * (1 - strong)),
+        bare: bareAt(wx, wy, calm) * unit((weight - 0.45) / 0.3),
       },
       power:
         1 +
         stony * 0.14 * (1 - crowd) +
-        crowd * (0.5 - (0.78 + 0.1 * unit(-front * 2)) * (1 - strong)) -
+        crowd * (0.24 - (0.5 + 0.1 * unit(-front * 2)) * (1 - strong)) -
         // (and no furrow runs on along a flank: it is a row of hummocks)
         crowd * flank * 0.75 * (1 - unit((surfaceNoise(wx * 0.9, wy * 0.9, 5307) - 0.34) / 0.26)),
       size: 1 - crowd * (0.3 + 0.35 * (1 - strong)),
+      weight,
+      calm,
+      close: crowd,
+      // (the quiet steps of many are close, and would be lost with less; so would one that falls away)
+      deep:
+        1 -
+        calm * (1 - lerp(Math.max(0.46 + 0.32 * weight, 0.8 * away), 0.66 + 0.34 * weight, crowd)),
       stony,
       flank: crowd * flank,
       hidden: stony > 0.5 && front < 0.3 && this.behindHill(i + u, j + v),
@@ -395,6 +431,29 @@ export class TurfSlopes {
         [seen[0] + (nx - ny) * below * 32, seen[1] + (nx + ny) * below * 16],
       ],
     };
+  }
+
+  /**
+   * How heavy the bank of a hill is at lattice point (i, j) where it falls the way (nx, ny). A bank of one
+   * weight all along is a line drawn round the hill, and two of them a map: so it is a broad face in shade
+   * for a stretch, more where it looks at the camera and away from the light, and then a lit shoulder
+   * alone. Where two run close one leads, and by and by gives over to the other.
+   */
+  private weigh(i: number, j: number, nx: number, ny: number, crowd: number, strong: number) {
+    const wx = (this.i0 + i) / NODES + this.ox,
+      wy = (this.j0 + j) / NODES + this.oy,
+      read = (d: number) =>
+        this.field[
+          clamp(Math.round(j + ny * d * NODES), 0, this.rows - 1) * this.cols +
+            clamp(Math.round(i + nx * d * NODES), 0, this.cols - 1)
+        ],
+      swell = surfaceNoise(wx / 2.6 + this.level * 4.7, wy / 2.6 - this.level * 3.1, 5309),
+      own = unit((swell + 0.11 * (nx + ny) + 0.07 * (nx - ny) - 0.33) / 0.36),
+      pair = unit((read(-1.1) - read(1.1) - 1.3) / 0.4),
+      turn = surfaceNoise(wx * 0.13 - 7, wy * 0.13 + 3, 5311),
+      leads = unit(0.5 + 0.8 * Math.cos(Math.PI * (this.level + 3 * turn))),
+      lone = own * (1 - pair * (1 - leads));
+    return lone + (strong * (0.45 + 0.55 * unit((swell - 0.3) / 0.3)) - lone) * crowd;
   }
 
   /** Whether ground nearer to the camera stands before the edge at lattice point (i, j). */
@@ -463,6 +522,10 @@ export class TurfSlopes {
         this.lineY[k] = a.wy + (b.wy - a.wy) * t;
         this.power[k] = a.power + (b.power - a.power) * t;
         this.stone[k] = (a.stony + b.stony) / 2;
+        this.calm[k] = a.calm + (b.calm - a.calm) * t;
+        this.close[k] = a.close + (b.close - a.close) * t;
+        this.deep[k] = a.deep + (b.deep - a.deep) * t;
+        this.weight[k] = a.weight + (b.weight - a.weight) * t;
         this.flank[k] = a.flank + (b.flank - a.flank) * t;
       }
   }
@@ -489,8 +552,21 @@ export class TurfSlopes {
         0.34 * (surfaceNoise(X * 0.55, Y * 0.3, 5269) - 0.5);
     return clamp(v - lobes * unit(1 + v) * unit((2 - v) / 0.8), -1, 2);
   }
+  /** And as snow smooths it: of close steps, which are narrow, the lobes would be scales. */
+  private drifted(p: number, v: number) {
+    const close = this.close[p],
+      // and the cap of each swells to a drift over its face, and thins
+      swell = surfaceNoise(this.lineX[p] / 1.7 + 13, this.lineY[p] / 1.7 - 9, 5315) - 0.5;
+    return clamp(
+      v +
+        (this.ragged(p, v) - v) * (1 - 0.7 * close) -
+        0.8 * close * swell * unit(1 + v) * unit((2 - v) / 0.8),
+      -1,
+      2,
+    );
+  }
   /** The light at pixel `p`, `v` of the way down (`ragged`), with that of the steps close to it. */
-  private light(p: number, v: number, least = 0) {
+  private light(p: number, v: number) {
     const near = this.facing[p] / 100,
       side = this.sides[p] / 100;
     let own = slopeLight(v, near, side);
@@ -501,25 +577,31 @@ export class TurfSlopes {
           1 + (slopeLight(this.low[p], near, side) - 1) * (1 - unit((this.front[p] - 1) / 0.7));
     } else if (this.low[p] > 0 && this.crest[p] > 0)
       own *= slopeLight(this.ragged(p, this.crest[p] - 1), near, side);
-    return 1 + (own - 1) * Math.max(least, this.power[p]);
+    own = 1 + (own - 1) * this.power[p];
+    // the shade is as deep as the bank is heavy; its lit shoulder runs on
+    return own < 1 ? 1 + (own - 1) * this.deep[p] : own;
   }
 
   /** How much of pixel `p`'s face is bare earth, 0 to 1. */
   private earth(p: number, v: number) {
     if (v < 0.05 || v > 1.1) return 0;
-    const bare = bareAt(this.lineX[p], this.lineY[p]);
+    const bare = bareAt(this.lineX[p], this.lineY[p], this.calm[p]);
     if (bare <= 0) return 0;
     const X = this.left + ((p % this.width) + 0.5) / this.scale,
       Y = this.top + (Math.floor(p / this.width) + 0.5) / this.scale,
+      // torn at every scale, down to single crumbs
       hole =
-        surfaceNoise(X * 0.2, Y * 0.28, 5271) + 0.4 * (surfaceNoise(X * 0.8, Y * 0.8, 5273) - 0.5);
+        surfaceNoise(X * 0.17, Y * 0.24, 5271) +
+        0.5 * (surfaceNoise(X * 0.5, Y * 0.62, 5303) - 0.5) +
+        0.5 * (surfaceNoise(X * 1.5, Y * 1.5, 5273) - 0.5);
     return (
       bare *
-      // (a quiet step among many has next to none)
-      unit((this.power[p] - 0.72) / 0.4) *
-      unit((hole - 0.36) / 0.14) *
-      unit((v - 0.18) / 0.16) *
-      (1 - unit((v - 0.72) / 0.3)) *
+      // (on a hill only where the bank is at its heaviest)
+      (1 - this.calm[p] * (1 - unit((this.weight[p] - 0.45) / 0.3))) *
+      unit((hole - 0.4) / 0.3) *
+      unit((v - 0.2 - 0.3 * (hole - 0.5)) / 0.2) *
+      // below it runs out over the grass in crumbs
+      (1 - unit((v - 0.58 - 0.4 * (hole - 0.5)) / 0.4)) *
       unit((this.facing[p] / 100 + 0.35) / 0.3)
     );
   }
@@ -529,8 +611,7 @@ export class TurfSlopes {
     const at = this.at(p);
     if (at >= 2 || share <= 0) return;
     const v = this.ragged(p, at),
-      // (under snow the quiet steps are told as the strong ones are)
-      light = this.light(p, v, winter > 0 ? 1 : 0),
+      light = this.light(p, v),
       X = this.left + ((p % this.width) + 0.5) / this.scale,
       Y = this.top + (Math.floor(p / this.width) + 0.5) / this.scale,
       deep = Math.max(0, 1 - light),
@@ -573,7 +654,7 @@ export class TurfSlopes {
   snowOn(p: number, fallen: number, winter: number) {
     const at = this.at(p);
     if (at >= 2) return fallen;
-    const v = this.ragged(p, at),
+    const v = this.drifted(p, at),
       x = this.lineX[p],
       y = this.lineY[p],
       X = this.left + ((p % this.width) + 0.5) / this.scale,
@@ -581,11 +662,31 @@ export class TurfSlopes {
       crumb =
         0.6 * surfaceNoise(X * 0.16, Y * 0.3, 5299) + 0.4 * surfaceNoise(X * 0.6, Y * 0.9, 5301),
       front = unit((this.facing[p] / 100 + 0.75) / 0.4),
-      open = unit((v - 0.16) / 0.1) * (1 - unit((v - 0.86) / 0.16)) * front,
+      close = this.close[p],
+      // on a hill it lies on most of a face too, and only breaks in it are bare
+      gaps =
+        unit(
+          // (short and torn where steps are close, or they would lie there in a row, one under the other)
+          (surfaceNoise(x * (0.95 + close) - 3, y * (0.95 + close) + 27, 5313) -
+            0.56 +
+            (0.2 + 0.4 * close) * (crumb - 0.5)) /
+            0.04,
+        ) * Math.max(unit((this.weight[p] - 0.3) / 0.25), close * (1 - this.flank[p])),
+      open =
+        unit((v - 0.16) / 0.1) *
+        (1 - unit((v - 0.86) / 0.16)) *
+        front *
+        (1 - this.calm[p] * (1 - gaps)),
+      face =
+        this.calm[p] *
+        (1 - gaps) *
+        unit((v - 0.1) / 0.1) *
+        (1 - unit((v - 1.2) / 0.2)) *
+        unit((crumb - 0.16) / 0.06),
       // here and there the sun has had it
       // (never on a stony hill, where the cap tells the level)
       long = Math.max(
-        this.stone[p],
+        this.calm[p],
         unit((surfaceNoise(x * 0.8 + 21, y * 0.8 - 2, 5295) - 0.24) / 0.1),
       ),
       cap = unit((v + 0.7) / 0.3) * (1 - unit((v - 0.16) / 0.1)) * long,
@@ -606,18 +707,51 @@ export class TurfSlopes {
     return Math.max(
       torn * (1 - 0.94 * open),
       // a flank of many steps is under snow as a whole: its light tells them (`snow`)
-      Math.min(1, 2.2 * winter) * unit(this.flank[p] / 0.6) * unit((crumb - 0.16) / 0.1),
-      Math.min(1, 1.2 * winter) * Math.max(cap, edge, drift),
+      Math.min(1, 2.2 * winter) * unit(this.flank[p] / 0.6) * unit((crumb - 0.05) / 0.1),
+      Math.min(1, (1.2 + 0.8 * this.calm[p]) * winter) * Math.max(cap, edge, drift, face),
     );
   }
   /** Lights the snow at pixel `p`, `share` of the ground: white on the shoulder, blue below it. */
   snow(p: number, color: number[], share: number) {
     const at = this.at(p);
     if (at >= 2 || share <= 0) return;
-    const light = this.light(p, this.ragged(p, at), 0.9),
+    const v = this.drifted(p, at),
+      light = this.light(p, v),
+      away = unit(-this.facing[p] / 50),
+      close = this.close[p],
+      // here and there one of many is all but lost for a stretch
+      seen =
+        1 -
+        0.5 *
+          close *
+          (1 -
+            unit(
+              (surfaceNoise(this.lineX[p] / 1.4 - 21, this.lineY[p] / 1.4 + 6, 5317) - 0.18) / 0.1,
+            )),
+      // on a hill the blue lies right under the shoulder and is gone half a tile on
+      under =
+        unit(v / 0.25) *
+        // (and sooner where the next one follows, or all of the slope were blue)
+        (1 - unit((v - 0.7 - 0.3 * away + 0.3 * close) / (0.8 - 0.3 * close))) *
+        // (of a flank a few are seen and the others hinted)
+        (0.72 + 0.28 * this.weight[p] - 0.52 * this.flank[p] * (1 - this.weight[p])) *
+        (1 + 0.4 * close - 0.65 * this.flank[p]) *
+        // (none of it on the edge of the next)
+        (1 - close * (this.front[p] > 0 || this.low[p] <= 0 ? 0 : unit(this.crest[p] / 0.6))) *
+        seen,
       // (of a step that falls away the shade is all there is to tell it)
-      deep = Math.max(0, 1 - light) * share * (1 + 0.6 * unit(-this.facing[p] / 50)),
-      lit = Math.max(0, light - 1) * 3 * share;
+      old = Math.max(0, 1 - light) * (1 + 0.6 * away),
+      deep = (old + (HILL_BLUE * under - old) * this.calm[p]) * share,
+      // the shoulder that the foot of the step above reaches as far as is this one's all the same
+      next = this.front[p] > 0 || this.low[p] <= 0 ? v : this.crest[p] - 1,
+      // where steps are close the white of their shoulders tells them more than any blue
+      shoulder =
+        0.55 *
+        close *
+        (1 - 0.6 * this.flank[p]) *
+        unit((1 + next) / 0.7) *
+        (1 - unit((next - 0.05) / 0.3)),
+      lit = Math.max(Math.max(0, light - 1) * 3, shoulder) * seen * share;
     for (let c = 0; c < 3; c++) {
       color[c] *= 1 - deep * SNOW_SHADE[c];
       color[c] += (255 - color[c]) * Math.min(0.6, lit);
@@ -650,7 +784,11 @@ export class TurfSlopes {
     // in tufts: some stretches have little of it
     const lush = unit((surfaceNoise(a.wx * 2.3 - 6, a.wy * 2.3 + 3, 5293) - 0.25) / 0.4);
     const broad = Math.hypot(a.at[2][0] - a.at[1][0], a.at[2][1] - a.at[1][1]) / 14;
-    for (let n = 0; n < (4 + Math.round(8 * lush)) * Math.max(1, Math.min(1.8, broad)); n++) {
+    for (
+      let n = 0;
+      n < (4 + Math.round(8 * lush)) * (0.3 + 0.7 * a.weight) * Math.max(1, Math.min(1.8, broad));
+      n++
+    ) {
       const t = roll(n),
         v = -0.05 + 0.95 * roll(20 + n),
         [X, Y, dx, dy] = on(a, b, t, v),
@@ -659,24 +797,24 @@ export class TurfSlopes {
         // it hangs the way the slope falls, and the lower end more
         ex = (dx / long) * reach * 0.62 + (roll(80 + n) - 0.5) * 3,
         ey = (dy / long) * reach * 0.5 + reach * 0.55;
-      if (bare > 0.5 && v > 0.15 && roll(100 + n) < 0.6) continue;
+      if (bare > 0.5 && v > 0.4 && roll(100 + n) < 0.35) continue;
       const grass = brush.dip(lerp(a.wx, b.wx, t) - this.ox, lerp(a.wy, b.wy, t) - this.oy, COOLED),
         lit = roll(120 + n);
       if (brush.litter) fallen(brush, X, Y, 1 + 0.7 * roll(160 + n), 6.3 * roll(140 + n), lit);
       if (!grass) continue;
       brush.blade(
         hanging(X, Y, ex, ey, 0.8 + 0.7 * roll(140 + n)),
-        v < 0.3 && lit > 0.5 ? 96 : 50 + 36 * lit,
+        v < 0.3 && lit > 0.5 ? 96 : 50 + 36 * lit + 20 * a.calm * (1 - 0.6 * lit),
       );
     }
     if (bare < 0.25) return;
-    if (roll(200) < 0.3 * bare) {
+    if (roll(200) < 0.12 * bare) {
       const [X, Y, dx, dy] = on(a, b, roll(201), 0.16),
         reach = (0.5 + 0.4 * roll(202)) * Math.min(1, 9 / (Math.hypot(dx, dy) || 1));
       brush.ink(ROOT[0], ROOT[1], ROOT[2]);
       const bend = (roll(203) - 0.5) * 7;
-      brush.blade(hanging(X, Y, dx * reach + bend, dy * reach, 1.5), 62);
-      brush.blade(hanging(X - 0.3, Y - 0.3, dx * reach + bend, dy * reach, 0.8), 122);
+      brush.blade(hanging(X, Y, dx * reach + bend, dy * reach, 1.1), 62);
+      brush.blade(hanging(X - 0.2, Y - 0.2, dx * reach + bend, dy * reach, 0.6), 104);
     }
   }
 
@@ -703,7 +841,7 @@ export class TurfSlopes {
         68 + 34 * roll(360 + n),
       );
     }
-    const many = 1 + Math.round(6 * thick);
+    const many = Math.round((1 + 6 * thick) * (0.15 + 0.85 * a.weight));
     for (let n = 0; n < many; n++) {
       const t = roll(400 + n),
         [X, Y] = on(a, b, t, 0.82 + 0.5 * roll(410 + n) ** 1.4);
@@ -712,7 +850,7 @@ export class TurfSlopes {
       const high = a.size * (2 + 5.5 * roll(420 + n) ** 1.8) * (0.6 + 0.6 * thick);
       brush.blade(
         standing(X, Y + 1, high, (roll(430 + n) - 0.5) * 0.9 * high, 0.9 + 0.5 * roll(440 + n)),
-        42 + 40 * roll(450 + n),
+        42 + 40 * roll(450 + n) + 22 * a.calm * (1 - roll(450 + n)),
       );
     }
   }
@@ -741,8 +879,9 @@ export class TurfSlopes {
         [X, Y, dx, dy] = on(a, b, t, v);
       if (!brush.dip(lerp(a.wx, b.wx, t) - this.ox, lerp(a.wy, b.wy, t) - this.oy, 0.3)) continue;
       const long = Math.hypot(dx, dy) || 1,
-        reach = a.size * (1.6 + (2 + 5 * lock) * roll(520 + n) ** 2.2),
-        tone = 84 + 36 * roll(530 + n);
+        reach = a.size * (1.2 + (2 + 5.5 * lock) * roll(520 + n) ** 2.6),
+        // the small ones are near the turf's own tone: alike and dark they were a row of commas
+        tone = 92 + 26 * roll(530 + n) - 14 * Math.min(1, reach / 6) * roll(535 + n);
       if (away)
         // one sees their tips against the shade behind
         brush.blade(
@@ -768,7 +907,7 @@ export class TurfSlopes {
     const thick = unit(
       (surfaceNoise(((a.wx + b.wx) / 2) * 0.9, ((a.wy + b.wy) / 2) * 0.9, 5289) - 0.28) / 0.36,
     );
-    for (let n = 0; n < 2 + Math.round(6 * thick); n++) {
+    for (let n = 0; n < (2 + Math.round(6 * thick)) * (0.3 + 0.7 * a.weight); n++) {
       const t = roll(600 + n),
         [X, Y] = on(a, b, t, 1.02 + 0.3 * roll(610 + n));
       if (!brush.dip(lerp(a.wx, b.wx, t) - this.ox, lerp(a.wy, b.wy, t) - this.oy, COOLED))
@@ -791,7 +930,9 @@ const CORNER = [
   ] as const,
   DRY = [1.16, 0.98, 0.66],
   COOL = [-0.34, 0.03, -0.06],
-  SNOW_SHADE = [0.62, 0.42, 0.18];
+  SNOW_SHADE = [0.62, 0.42, 0.18],
+  /** how deep the blue under a hill's shoulder is */
+  HILL_BLUE = 0.4;
 const stray: [number, number] = [0, 0],
   fall: [number, number] = [0, 0];
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;

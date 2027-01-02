@@ -137,7 +137,7 @@ export class Verdure {
         if (px < 0 || py < 0 || px > w - 1 || py > h - 1) return false;
         const i = tile(px, py);
         // (beside a stream in the hills it runs on to the water)
-        return (TURFED.has(map.terrain[i]) && sloped(map, i)) || onHill(map, i);
+        return (TURFED.has(map.terrain[i]) && sloped(map, i, levels)) || onHill(map, i, levels);
       },
       hill,
     );
@@ -195,7 +195,7 @@ export class Verdure {
       if (!TURFED.has(map.terrain[i]) || climate === Biome.Desert || climate === Biome.Mesa) return;
     }
     // that has a face of its own
-    if (sloped(map, k) && sloped(map, n)) return;
+    if (sloped(map, k, levels) && sloped(map, n, levels)) return;
     this.items.push({
       depth: x + y,
       draw: () =>

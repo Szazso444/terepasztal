@@ -65,6 +65,7 @@ import {
   lightSnow,
   noBank,
   onHill,
+  onStone,
   sloped,
   SOFT_BANKS,
 } from './land/bank';
@@ -275,6 +276,7 @@ self.onmessage = async (event: MessageEvent) => {
       }
     if (hilly && relief.tiles) hill.begin(relief.tiles, map.w, map.h, x - 4, y - 4, w + 8, h + 8);
     verdure.any = false;
+    foot.clear();
     if (hilly && relief.style.crags && relief.style.rockFaces !== false)
       verdure.begin(
         map,
@@ -657,6 +659,9 @@ self.onmessage = async (event: MessageEvent) => {
           if (nearEdge(tileIndex))
             bankAt(map, relief, heightAt, tx, ty, land.breaks(), bank, softAt(tx, ty));
           else bank.on = bank.face = bank.crest = bank.foot = bank.soft = 0;
+          // (stony ground is a little lighter than it was painted: the shade of its banks is told from it)
+          if (stony > 0 && relief.style.crags)
+            for (let c = 0; c < 3; c++) color[c] *= 1 + 0.07 * Math.min(1, stony) * (1 - ice);
           unshaded = lumaOf(color);
           lawn = slopedAt(tx, ty);
           if (stony > 0 && relief.style.crags && nearEdge(tileIndex)) {
@@ -672,9 +677,16 @@ self.onmessage = async (event: MessageEvent) => {
                 // they carry more snow than level ground, as it slides off the banks
                 const lie = open > 0 ? land.form() * open : 0,
                   torn = open > 0 ? land.breaks() * open : 0,
-                  more = winterSnow(wx, wy, Math.min(0.98, winter + 0.5), lie, torn);
+                  // and have none of its bare patches: strips of grass between white banks would turn
+                  // the steps inside out
+                  more = Math.max(
+                    winterSnow(wx, wy, Math.min(0.98, winter + 0.5), lie, torn),
+                    unit((winter - 0.2) / 0.3),
+                  );
                 fallen += (Math.max(fallen, more) * (1 - 0.7 * road) - fallen) * dry;
                 edge *= 1 - crowd;
+                // (nor the shade at the edge of a patch)
+                winterRim *= 1 - dry * unit((winter - 0.2) / 0.3);
               }
             }
           }
@@ -725,12 +737,17 @@ self.onmessage = async (event: MessageEvent) => {
           shade = Math.max(0.83, Math.min(1.12, 1 + dx * 0.012 - dy * 0.015));
         }
         snowed = 0;
-        if (lawn > 0 && winter > 0)
-          fallen +=
+        snowCalm = crowd;
+        if (lawn > 0 && winter > 0) {
+          const more =
             (verdure.slopes.snowOn(py * width + px, fallen, winter) - fallen) *
             lawn *
             (1 - road) *
             (1 - Math.max(waterWeight, ice));
+          // what a bank holds beyond the patch has no edge of a patch in it
+          if (more > 0) winterRim *= fallen / (fallen + more);
+          fallen += more;
+        }
         // The paving is lit by its level like the ground, the solid middle too, so the line from
         // which the ground under it is not painted shows no step; snow goes on painted ground only.
         if (raised && red < 1 && waterWeight < 1) {
@@ -822,8 +839,10 @@ self.onmessage = async (event: MessageEvent) => {
         // Snow and ice stay under the cursor's white, however high they lie.
         if (ice > 0 || snowed > 0) {
           for (let c = 0; c < 3; c++) color[c] = Math.min(color[c], SNOW_CAP[c]);
-          // snow is blue where the ground turns from the light
-          if (form < 0) for (let c = 0; c < 3; c++) color[c] *= 1 + SNOW_SHADE[c] * form * snowed;
+          // snow is blue where the ground turns from the light (and where steps are close, by them alone)
+          if (form < 0)
+            for (let c = 0; c < 3; c++)
+              color[c] *= 1 + SNOW_SHADE[c] * form * snowed * (1 - 0.85 * crowd);
         }
         // (what is left in summer lies level, clean and white)
         if (turned && snowed > 0) {
@@ -1298,10 +1317,29 @@ function shareAt(is: (tile: number) => boolean, x: number, y: number) {
     v = Math.max(0, Math.min(1, y - y0));
   return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
 }
-const slopedAt = (x: number, y: number) => shareAt((i) => sloped(map, i), x, y);
+const slopedAt = (x: number, y: number) =>
+  shareAt((i) => relief.tiles !== undefined && sloped(map, i, relief.tiles), x, y);
+/** Tiles round a stony hill whose banks are as calm as its own. */
+const FOOT = 6;
+/** Whether tile `k` is that near to one; kept for the chunk being painted. */
+function atFoot(k: number) {
+  let is = foot.get(k);
+  if (is === undefined) {
+    is = 0;
+    const x = k % map.w,
+      y = (k - x) / map.w;
+    for (let b = Math.max(0, y - FOOT); b <= Math.min(map.h - 1, y + FOOT) && !is; b++)
+      for (let a = Math.max(0, x - FOOT); a <= Math.min(map.w - 1, x + FOOT) && !is; a++)
+        if (Math.hypot(a - x, b - y) <= FOOT && onStone(map, b * map.w + a)) is = 1;
+    foot.set(k, is);
+  }
+  return is;
+}
+const foot = new Map<number, number>();
 /** The form of stony hills for the slopes of their steps (land/turfSlope.ts). */
 const stonyHill: Hill = {
-  of: (x, y) => shareAt((i) => onHill(map, i), x, y),
+  of: (x, y) => shareAt((i) => onHill(map, i, relief.tiles!), x, y),
+  near: (x, y) => shareAt((i) => atFoot(i) > 0, x, y),
   height(x, y) {
     hill.read(x, y);
     return hill.h + waveAt(hill, x + map.originX, y + map.originY);
@@ -1428,6 +1466,8 @@ const WINTER_GRASS = [1.1, 1.0, 0.72];
  */
 /** How near its edge the snow is that `winterSnow` last looked at, 0 to 1. */
 let winterRim = 0;
+/** How plain the snow being laid is, 0 as it is painted to 1: on close steps their form is enough. */
+let snowCalm = 0;
 /** And how near the snow the ground is there: rime lies on the grass round it. */
 let winterFrost = 0;
 function winterSnow(wx: number, wy: number, cover: number, form = 0, torn = 0) {
@@ -1469,7 +1509,9 @@ function laySnow(
   const wild = hasWildSheet(source);
   if (wild) surfaceColor(source, Material.Snow, wx, wy, snowColor);
   // clean snow is near white; what is lilac in the picture is its shade
-  if (wild) for (let c = 0; c < 3; c++) snowColor[c] += (PLAIN_SNOW[c] - snowColor[c]) * 0.45;
+  if (wild)
+    for (let c = 0; c < 3; c++)
+      snowColor[c] += (PLAIN_SNOW[c] - snowColor[c]) * (0.45 + 0.4 * snowCalm);
   const texture = wild
     ? 1
     : Math.min(1, 0.88 + (0.12 * (color[0] + color[1] + color[2])) / 3 / 140);
@@ -1579,7 +1621,8 @@ function previewLooks(
           const back =
             surfaceNoise((wx - 0.06) * 1.3, (wy - 0.06) * 1.3, 641) * 0.8 +
             surfaceNoise((wx - 0.06) * 6, (wy - 0.06) * 6, 643) * 0.2;
-          factor *= 1 - 0.32 * Math.max(0, unit((cover - back) / 0.06) - lies);
+          // (not where the winter's own snow lies whole over it, on close steps)
+          factor *= 1 - 0.32 * (1 - snowCalm) * Math.max(0, unit((cover - back) / 0.06) - lies);
         }
       }
     }

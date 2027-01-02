@@ -15,6 +15,7 @@ import type { LandscapeMap } from '../landscapeModel';
 import type { TerrainRelief } from '../terrainRelief';
 import { surfaceNoise } from '../terrainMaterials';
 import { Biome, Terrain, climateAtIndex } from '../../world/tiles';
+import { closeSteps } from './treads';
 
 export interface Bank {
   /** how much of the point lies on a bank, 0 to 1 */
@@ -39,8 +40,10 @@ export const noBank = (): Bank => ({
 });
 /** The lands whose banks are soft, and how far (tiles) out of the tiles' own line theirs may lie. */
 export const SOFT_BANKS: ReadonlySet<number> = new Set([Biome.Taiga]);
+/** Those whose steps, where level follows level, go by the form of the hill as those of stony ground do. */
+export const HILL_BANKS: ReadonlySet<number> = new Set([Biome.Plains]);
 /** Those whose steps are slopes with a face (turfSlope.ts). */
-export const LAWN_BANKS: ReadonlySet<number> = new Set([Biome.Forest, Biome.Plains]);
+export const LAWN_BANKS: ReadonlySet<number> = new Set([Biome.Forest]);
 /** Whether tile `i` is stony high ground, whose steps follow the hill's own form (treads.ts). */
 export const onStone = (map: LandscapeMap, i: number) => {
   const t = map.terrain[i],
@@ -51,18 +54,22 @@ export const onStone = (map: LandscapeMap, i: number) => {
     climate !== Biome.Mesa
   );
 };
-/** Whether tile `i` is of a stony hill, or of a stream or ice in one. */
-export function onHill(map: LandscapeMap, i: number): boolean {
+/**
+ * Whether the steps of tile `i` go by the hill's own form: it is of a stony hill, or of a stream or ice in
+ * one, or of a green one whose steps are close (`closeSteps`). `levels` are those of the map's tiles.
+ */
+export function onHill(map: LandscapeMap, i: number, levels: Uint8Array): boolean {
   if (onStone(map, i)) return true;
   const t = map.terrain[i];
+  if (HILL_BANKS.has(climateAtIndex(map, i)) && closeSteps(levels, map.w, map.h, i)) return true;
   if (t !== Terrain.Water && t !== Terrain.Ice) return false;
   return [-1, 1, -map.w, map.w].some(
     (d) => i + d >= 0 && i + d < map.terrain.length && onStone(map, i + d),
   );
 }
 /** Whether the steps of tile `i` are slopes with a face. */
-export const sloped = (map: LandscapeMap, i: number) =>
-  LAWN_BANKS.has(climateAtIndex(map, i)) || onHill(map, i);
+export const sloped = (map: LandscapeMap, i: number, levels: Uint8Array) =>
+  LAWN_BANKS.has(climateAtIndex(map, i)) || onHill(map, i, levels);
 const WAVES = 0.8,
   MOST = 0.32;
 /** Tiles over which the slope and the bend of the surface are read. */

@@ -105,17 +105,21 @@ and three hill/mountain/void variants present in the catalog.
   between the groups, no crag stands on the head of another, and a stream keeps half a tile of bank.
   Beside a crag the step goes on for up to three tiles in low outcrops of the same stone, smaller and
   smaller, and ends in the turf; here and there a fan of stones has run down over a step. The banks
-  between, and those of plains and forest, are slopes with a face (`land/turfSlope.ts`, for the lands in
-  `LAWN_BANKS` and all stony hills): a lit shoulder, hanging dark grass with bare earth here and there, a
-  shaded foot; of a step that falls away one sees the shoulder and the ground behind it in shade. On stony
-  hills their lines go by the smooth hill through the levels (`land/treads.ts`), each within half a tile of
-  its step. Where level follows level within a tile or two the slopes are as narrow as their room and not
-  equal: every third or fourth is the brow of a shoulder, strong, the others quiet and never gone;
-  `land/hillSteps.test.ts` measures that a player can tell them, in summer and in winter. Part of
-  the brows is rock, about a third on a high mountain and less on a low hill: long runs of joined blocks (`facesAt` in `land/crags.ts`) are the face itself, their top
-  the edge of the upper turf, their foot among fallen stones on the tread below. A low hill has its rock in
-  one such run about its top. In winter snow lies on the treads and shoulders and the face is bare; a flank
-  of many steps that falls away is white as a whole and its levels are told by blue shade. The treads are short turf, straw, gravel
+  between, and those of the forest, are slopes with a face (`land/turfSlope.ts`): a lit shoulder, hanging
+  dark grass, a shaded foot; of a step that falls away one sees the shoulder and the ground behind it in
+  shade. Forest has them everywhere (`LAWN_BANKS`), stony hills too, and plains where level follows level
+  (`closeSteps` in `land/treads.ts`); a step by itself on the plains is the meadow's own. On hills their
+  lines go by the smooth hill through the levels (`HillForm`), each within half a tile of its step. Every
+  level can be told at a glance and none is a line drawn round the hill: a bank swells to a broad face in
+  shade and thins to a lit shoulder alone (`weigh`), bare earth is a short break, of two that run close one
+  leads, and where many follow each other every third or fourth is the brow of a shoulder, strong, and the
+  others quiet; `land/hillSteps.test.ts` measures that a player can tell them, in summer and in winter.
+  Part of the brows is rock, about a third on a high mountain and less on a low hill: long runs of joined
+  blocks (`facesAt` in `land/crags.ts`) are the face itself, their top the edge of the upper turf, their
+  foot among fallen stones on the tread below. A low hill has its rock in one run about the front of its
+  top, with one main crag and its pine. In winter snow lies on the treads, the shoulders and most of the
+  faces, which are bare in breaks; the blue is right under a shoulder and soon gone, and on a flank of many
+  steps that falls away a few shoulders are seen and the others hinted. The treads are short turf, straw, gravel
   and bare plates of rock, with less grass and fewer flowers the higher they lie (`land/stone.ts`).
   Small stones are painted into the ground with their chunk (`land/litter.ts`), as they never
   move. On green hills one group stands in a
