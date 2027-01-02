@@ -105,9 +105,13 @@ function swing(wx: number, wy: number) {
   // a long bow, and a shorter one on it
   const bow =
       (surfaceNoise(wx / 4.3 + 4.7, wy / 4.3 - 2.2, 5421) - 0.5) * 1.25 +
-      (surfaceNoise(wx / 1.7 - 3.1, wy / 1.7 + 6.4, 5423) - 0.5) * 0.75,
+      // (a stretch of it runs calm, the next is torn)
+      (surfaceNoise(wx / 1.7 - 3.1, wy / 1.7 + 6.4, 5423) - 0.5) *
+        (0.2 + 1.1 * unit((surfaceNoise(wx / 3.1 + 8, wy / 3.1, 5429) - 0.35) / 0.3)),
     // and no stretch of it is straight
-    fine = (surfaceNoise(wx / 0.7 + 2.3, wy / 0.7 - 5.1, 5427) - 0.5) * 0.3,
+    fine =
+      (surfaceNoise(wx / 0.7 + 2.3, wy / 0.7 - 5.1, 5427) - 0.5) *
+      (0.1 + 0.42 * unit((surfaceNoise(wx / 2.3 - 5, wy / 2.3 + 2, 5431) - 0.45) / 0.2)),
     // where it has slid down the crest stands back
     slump = unit((surfaceNoise(wx / 1.9 + 9, wy / 1.9 + 3, 5425) - 0.62) / 0.36) * 0.26;
   return Math.max(-MOST, Math.min(MOST, bow + fine - slump));
@@ -390,14 +394,14 @@ const crescent: Crescent = {
 function crescentOf(x: number, y: number, small: boolean, out: Crescent) {
   const roll = (n: number) => hash2(x * 3 + n, y * 3 - n, small ? 5449 : 5443),
     // its steep side lies away from the sun, to the right and toward the viewer
-    turn = -0.35 + (roll(1) - 0.5) * 1.3,
-    size = small ? 0.62 : 1;
+    turn = -0.35 + (roll(1) - 0.5) * 1.9,
+    size = small ? 0.62 : 0.8 + 0.3 * roll(7);
   out.cos = Math.cos(turn);
   out.sin = Math.sin(turn);
   out.back = (0.62 + 0.26 * roll(2)) * size;
-  out.half = (0.5 + 0.28 * roll(3)) * size;
+  out.half = (0.36 + 0.56 * roll(3)) * size;
   out.crest = 0.12 + 0.08 * roll(4);
-  out.bend = 0.35 + 0.55 * roll(5);
+  out.bend = -0.1 + 1.2 * roll(5);
   out.lee = (0.24 + 0.1 * roll(6)) * (small ? 0.8 : 1);
 }
 /** Reads crescent `c` at (du, dv) from its middle into `out`; returns how high the point is, 0 to 1. */
@@ -504,7 +508,9 @@ export function faceTone(k: number, away: number, cold: number, out: number[]) {
 }
 /** The fine marks that run down a face from crest point (cx, cy): -1 to 1. */
 const slideAt = (cx: number, cy: number) =>
-  (surfaceNoise(cx * 9, cy * 9, 5431) - 0.5) * 1.3 + (surfaceNoise(cx * 23, cy * 23, 5433) - 0.5);
+  (surfaceNoise(cx * 9, cy * 9, 5431) - 0.5) * 0.9 +
+  (surfaceNoise(cx * 23, cy * 23, 5433) - 0.5) * 0.8 +
+  (surfaceNoise(cx * 51, cy * 51, 5434) - 0.5) * 0.7;
 /** The slides: how much of one comes down under crest point (cx, cy), 0 to 1. They are of many widths. */
 const tongueAt = (cx: number, cy: number) =>
   unit(
@@ -521,6 +527,8 @@ export interface Face {
   down: number;
   wide: number;
   /** the crest above the point, and the way along it, unit length */
+  /** how far along the crest what lies a tile down the face has come from higher up the picture */
+  slant?: number;
   cx: number;
   cy: number;
   tx: number;
@@ -533,30 +541,50 @@ export interface Face {
 export const face: Face = { down: 0, wide: 1, cx: 0, cy: 0, tx: 1, ty: 0, away: 1, share: 1 };
 /**
  * Paints a face of sand over `color`: darkest right under the crest, lighter and warmer downward, with
- * slides of many widths that come down it and run out over the ground below. It has no line at its foot:
- * there it is the ground's own colour again. `soft` is how wide a pixel is, tiles, `matter` the grain of
+ * slides of many widths that come down it, each to a length of its own, and a heap in the light at its foot. `soft` is how wide a pixel is, tiles, `matter` the grain of
  * the ground, `cold` 1 in winter.
  */
 export function paintFace(color: number[], f: Face, soft: number, matter: number, cold: number) {
-  const { down, wide, cx, cy, away } = f;
+  const { down, wide, away } = f;
   if (down < -soft || f.share <= 0) return;
-  const q = down / wide,
+  const q = down / wide;
+  if (q >= 1.75) return;
+  // sand runs down the picture as well as off the crest: where on the crest it came from
+  const run = Math.max(0, down) * (f.slant ?? 0),
+    cx = f.cx - f.tx * run,
+    cy = f.cy - f.ty * run,
     tongue = tongueAt(cx, cy),
-    // a slide carries the face on over the ground
-    reach = 1.05 + 0.3 * tongue;
-  if (q >= reach) return;
-  const g = Math.max(0, q) / reach,
-    slide = slideAt(cx, cy) * Math.min(1, 0.25 + g * 2.4),
-    // one flank of a slide is turned to the light and one away
-    flank = (tongueAt(cx + f.tx * 0.05, cy + f.ty * 0.05) - tongue) * Math.min(1, q * 2.5),
-    // (it keeps its tone to the foot, and ends there)
-    left = 1 - unit((g - 0.79) / 0.21);
-  faceTone(Math.max(0, Math.min(1, g * 1.05 + slide * 0.05 + 0.1 * tongue)), away, cold, tone);
-  const cover = f.share * left * Math.max(0, Math.min(1, down / soft + 0.5)),
-    relief = (-flank * 62 + (tongue - 0.4) * 9 * Math.min(1, q * 2)) * (0.45 + 0.55 * away);
+    fine = slideAt(cx, cy),
+    // each slide has gone as far as it would
+    reach = 1.02 + 0.24 * tongue + 0.03 * fine,
+    g = Math.max(0, q) / reach;
+  if (g >= 1) {
+    // a narrow shade where the heap meets the ground
+    const k = 1 - ((g - 1) * reach * wide) / 0.07;
+    if (k > 0)
+      for (let c = 0; c < 3; c++)
+        color[c] +=
+          (WARM.shade[c] + (COLD.shade[c] - WARM.shade[c]) * cold - color[c]) * 0.42 * k * f.share;
+    return;
+  }
+  // one flank of a slide is turned to the light and one away
+  const flank = (tongueAt(cx + f.tx * 0.07, cy + f.ty * 0.07) - tongue) * Math.min(1, q * 4),
+    heap = unit((g - 0.66 + 0.1 * fine) / 0.2);
+  faceTone(
+    Math.max(0, Math.min(1, 0.04 + g * 0.72 + 0.14 * tongue * Math.min(1, g * 3))),
+    away,
+    cold,
+    tone,
+  );
+  const cover =
+      f.share *
+      Math.min(1, ((1 - g) * reach * wide) / (soft * 1.6)) *
+      Math.max(0, Math.min(1, down / soft + 0.5)),
+    relief = (-flank * 74 * (1 - 0.6 * heap) + fine * 16 * (1 - 0.5 * g)) * (0.45 + 0.55 * away);
   for (let c = 0; c < 3; c++) {
-    color[c] += (tone[c] + matter * 0.4 + slide * (3 + 4 * away) - color[c]) * cover;
-    color[c] += relief * f.share * Math.min(1, (1 - g) * 2.2) * (c === 2 ? 0.8 : 1);
+    // what has come to rest at the foot lies in the light
+    tone[c] += (WARM.fan[c] + (COLD.fan[c] - WARM.fan[c]) * cold + 4 - tone[c]) * 0.7 * heap;
+    color[c] += (tone[c] + matter * 0.95 + relief * (c === 2 ? 0.8 : 1) - color[c]) * cover;
   }
 }
 /** Lays the light on a crest over `color`, `off` tiles from it, as much as `share` says. */
@@ -624,6 +652,7 @@ function lightSide(
   f.tx = -ny;
   f.ty = nx;
   f.away = 0.8;
+  f.slant = 0;
   f.share = share * s.horn * 0.74;
   paintFace(color, f, soft, matter, cold);
   // it catches the light where it is sharp, and here and there the wind has rounded it

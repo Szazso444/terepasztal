@@ -7,7 +7,7 @@ import { hash2 } from '../../engine/rng';
 import { Material } from '../landscapeModel';
 import { sampleSurface, surfaceNoise } from '../terrainMaterials';
 import { bendAt, BED, desertAt, fanAt, newSpot, rillAt } from './desertLand';
-import { alongWind, duneAt, GREAT, leeWide, LOW, newPoint } from './dunes';
+import { alongWind, duneAt, GREAT, leeWide, LOW, newPoint, fromWind } from './dunes';
 import { face, lightCrest, paintFace } from './slipface';
 import type { Forms, LandBook, Spot } from './ground';
 import { defineStroke, type Ramp, type RGB } from './strokes';
@@ -224,7 +224,10 @@ const SILT: RGB = [240, 220, 180],
   COLD_CUT: RGB = [148, 122, 98],
   LIP: RGB = [255, 238, 194],
   CRACK: RGB = [138, 98, 66],
-  FROST: RGB = [222, 224, 220];
+  FROST: RGB = [222, 224, 220],
+  VARNISHED: RGB = [136, 96, 70];
+/** Which way along a crest of the dunes the picture goes down. */
+const DOWNHILL = Math.sign(fromWind(0, 1)[0] + fromWind(0, 1)[1]);
 
 /** What is kept a lattice point. */
 const DUNES = 0,
@@ -265,6 +268,44 @@ function grit(wx: number, wy: number, share: number, color: number[]) {
   } else if ((u - 0.8) ** 2 + (v - 0.5) ** 2 < 1) for (let c = 0; c < 3; c++) color[c] *= 0.84;
 }
 
+/** Dark gravel the wind has left at world point (wx, wy): in drifts, close in the heart of each and a few about it. */
+function gravel(wx: number, wy: number, share: number, color: number[]) {
+  const drift =
+    share *
+    unit(
+      (surfaceNoise(wx * 1.3, wy * 0.8 + wx * 0.3, 4223) * 0.7 +
+        surfaceNoise(wx * 3.9 + 7, wy * 3.9, 4225) * 0.3 -
+        0.4) /
+        0.3,
+    );
+  for (let c = 0; c < 3; c++) color[c] *= 1 - (0.05 * share + 0.07 * drift) * (c === 2 ? 0.8 : 1);
+  for (const [size, much] of [
+    [5.3, 0.16],
+    [10.7, 0.3],
+    [19, 0.34],
+  ] as const) {
+    const x = wx * size + wy * 1.7 + size,
+      y = wy * size - wx * 1.3,
+      i = Math.floor(x),
+      j = Math.floor(y),
+      lot = hash2(i, j, 4215 + Math.round(size));
+    if (lot > much * drift ** 1.5 + 0.012 * share) continue;
+    const dx = x - i - 0.3 - 0.4 * hash2(i, j, 4217),
+      dy = y - j - 0.3 - 0.4 * hash2(i, j, 4219),
+      r = 0.12 + 0.24 * hash2(i, j, 4221) ** 2,
+      u = (dx - dy) / r / 1.35,
+      w = (dx + dy) / r / 1.25;
+    if (u * u + w * w < 1) {
+      const lit = 0.5 - 0.4 * u - 0.5 * w;
+      toward(
+        color,
+        lit > 0.74 ? LIP : VARNISHED,
+        lit > 0.74 ? 0.4 : 0.5 + 0.32 * hash2(i, j, 4227),
+      );
+    } else if ((u - 0.9) ** 2 + (w - 0.55) ** 2 < 1) for (let c = 0; c < 3; c++) color[c] *= 0.83;
+  }
+}
+
 function forms(season: Season): Forms {
   const sand = sandOf(season);
   return {
@@ -300,7 +341,7 @@ function forms(season: Season): Forms {
       out[PAN] = Math.min(d.pan, free * 3 - 1.4);
       out[RIPPLES] =
         // a field of them begins and ends, with smooth sand between
-        step((surfaceNoise(s.wx / 3.8, s.wy / 3.8, 4143) - 0.56) / 0.1) *
+        step((surfaceNoise(s.wx / 4.9, s.wy / 4.9, 4143) - 0.6) / 0.08) *
         (0.6 + 0.9 * surfaceNoise(s.wx / 0.9, s.wy / 0.9, 4153)) *
         // they run thin over the stony ground, and do not stop at its edge
         unit(1.1 - d.stony * 0.45) *
@@ -310,8 +351,8 @@ function forms(season: Season): Forms {
       // how the land climbs away from the sun, over some six tiles and some three
       // they lie closer here and wider there, and bend about whatever rises
       out[WARP] =
-        (surfaceNoise(s.wx / 2.7 + 6.1, s.wy / 2.7 - 1.3, 4187) - 0.5) * 1.5 +
-        (surfaceNoise(s.wx / 1.1 - 2.6, s.wy / 1.1 + 4.4, 4189) - 0.5) * 0.36 +
+        (surfaceNoise(s.wx / 2.7 + 6.1, s.wy / 2.7 - 1.3, 4187) - 0.5) * 1.7 +
+        (surfaceNoise(s.wx / 1.1 - 2.6, s.wy / 1.1 + 4.4, 4189) - 0.5) * 0.55 +
         s.high * 0.9;
       out[LEVEL] = s.high;
       out[SWELL] =
@@ -452,6 +493,7 @@ function forms(season: Season): Forms {
         f.tx = 1;
         f.ty = 0;
         f.away = 1;
+        f.slant = DOWNHILL * 0.34;
         f.share = step((high - 0.15) / 0.45) * field;
         // a low ridge is round on top
         paintFace(color, f, soft + 0.3 * (1 - f.share) * (1 - f.share), matterAt, sand.frost);
@@ -475,20 +517,39 @@ function forms(season: Season): Forms {
           f.tx = 1;
           f.ty = 0;
           f.away = 0.9;
+          f.slant = DOWNHILL * 0.3;
           f.share = 0.38 * step((tall - 0.06) / 0.4);
           paintFace(color, f, soft, matterAt, sand.frost);
         }
       }
       // grain and small stones, as sharp as what stands there, in places; between them the sand is calm
-      const rough = step(
+      let rough = step(
         // (the lower the ground the stonier, as the sand is blown up out of the hollows)
         (surfaceNoise(wx / 1.7 + 3.1, wy / 1.7 - 5.2, 4173) -
-          0.53 +
-          0.15 * Math.max(0, 1 - v[LEVEL]) -
+          0.57 +
+          0.12 * Math.max(0, 1 - v[LEVEL]) -
           0.05 * Math.max(0, v[LEVEL] - 1) +
           fray * 0.12) /
           0.12,
       );
+      // the quiet of a wide flat: here the wind has packed it, pale and smooth, there it has left dark gravel
+      if (!lee && !behind) {
+        const calm = (1 - unit(v[DUNES] * 2)) * (1 - 0.8 * unit(v[RIPPLES] * 2)),
+          hard =
+            calm *
+            unit((surfaceNoise(wx / 5.3 + 11, wy / 4.1 - 7, 4211) - 0.55 + fray * 0.07) / 0.035),
+          dark =
+            calm *
+            (1 - hard) *
+            unit((surfaceNoise(wx / 4.4 - 21, wy / 5.6 + 3, 4213) - 0.6 + fray * 0.16) / 0.12);
+        if (hard > 0) {
+          toward(color, sand.lit, 0.46 * hard);
+          // where it ends the loose sand lies a finger higher
+          toward(color, sand.shade, 0.5 * hard * (1 - hard) * 4 * 0.5);
+        }
+        if (dark > 0) gravel(wx, wy, dark, color);
+        rough *= 1 - hard;
+      }
       if (rough > 0.02 && !lee) grit(wx, wy, rough * (1 - 0.6 * v[RIPPLES]), color);
       // the prints of those who came this way, left and right by turns
       const aside = Math.abs(v[TRAIL]);

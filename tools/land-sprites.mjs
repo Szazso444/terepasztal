@@ -14,7 +14,8 @@
  * shadow: it has a pool of shade, src/render/land/under.ts) or `part` (no
  * shadow, held by its middle: a wheel, a bird in the air). A piece of null leaves a cell out. A fifth
  * value `[x0, y0, x1, y1]` takes only that part of the cell (shares of it); four more numbers
- * leave a part of that out again. Sheets are `cells` x
+ * leave a part of that out again. A sheet's `bent` (`{ <id>: { of, lean, wide, high, drop } }`) makes other
+ * rocks of its pieces. Sheets are `cells` x
  * `cells`, row by row, on a flat backdrop, as tools/isle-sprites.mjs takes them; the loose specks a
  * painted sheet has between its pieces are left out.
  *
@@ -265,6 +266,44 @@ function sunBaked(f) {
 }
 
 /**
+ * The frame `key` as another rock: `wide` and `high` times its size, and its columns lean `lean` to the
+ * right for every texel up. It falls `drop` texels for every one to the right, its columns upright, as the
+ * step does whose face it is. It stands on the same foot.
+ */
+export function bent(f, key, { lean = 0, wide = 1, high = 1, drop = 0 }) {
+  const { width: w, height: h, data } = f.png,
+    fall = Math.abs(drop) * w * wide * 0.5,
+    foot = f.ay * high + fall,
+    H = Math.ceil(h * high + 2 * fall),
+    left = Math.ceil(Math.max(0, -lean * foot, lean * (H - foot))),
+    W = Math.ceil(w * wide + Math.abs(lean) * H) + 2,
+    png = new PNG({ width: W, height: H });
+  png.data.fill(0);
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const u = (x + 0.5 - left - lean * (foot - y)) / wide - 0.5,
+        v = (y + 0.5 - fall - drop * (x - left - f.ax * wide)) / high - 0.5,
+        i = Math.floor(u),
+        j = Math.floor(v),
+        sum = [0, 0, 0, 0];
+      for (let q = 0; q < 4; q++) {
+        const a = i + (q & 1),
+          b = j + (q >> 1);
+        if (a < 0 || b < 0 || a >= w || b >= h) continue;
+        const k = (b * w + a) * 4,
+          much = (q & 1 ? u - i : 1 - u + i) * (q >> 1 ? v - j : 1 - v + j) * data[k + 3];
+        for (let c = 0; c < 3; c++) sum[c] += data[k + c] * much;
+        sum[3] += much;
+      }
+      if (sum[3] < 1) continue;
+      const k = (y * W + x) * 4;
+      for (let c = 0; c < 3; c++) png.data[k + c] = Math.round(sum[c] / sum[3]);
+      png.data[k + 3] = Math.round(sum[3]);
+    }
+  return { ...f, key, png, ax: f.ax * wide + left, ay: foot };
+}
+
+/**
  * `"sunk": { id: world px }` in pieces.json: a stone that stands in the sand by that much. Its lower rim, with
  * the crumbs and the pale dust painted there, goes under a wavy line and thins out over it.
  */
@@ -338,9 +377,20 @@ export function run(
       bare = [],
       apart = [],
     } = JSON.parse(readFileSync(join(dir, 'pieces.json'), 'utf8'));
-  const cut = sheets.flatMap(({ file, cells, rows, pieces }) =>
-      framesOf(join(dir, file), cells, pieces, group, biome, rows),
-    ),
+  const cut = sheets.flatMap(({ file, cells, rows, pieces, bent: turned = {}, drop = [] }) => {
+      const frames = framesOf(join(dir, file), cells, pieces, group, biome, rows);
+      return [
+        // (`drop`: painted for the rocks that are bent from it alone)
+        ...frames.filter((f) => !drop.includes(f.key.split('/')[1])),
+        ...Object.entries(turned).map(([id, { of, ...how }]) =>
+          bent(
+            frames.find((f) => f.key === `${group}/${of}`),
+            `${group}/${id}`,
+            how,
+          ),
+        ),
+      ];
+    }),
     items = (
       shade === 'whole'
         ? cut.map((f) =>

@@ -6,8 +6,9 @@ import type { StoneSheet } from './laid';
 import { SandWalls } from './sandWalls';
 
 const IDS = [
-  ...['crag_left', 'crag_run_l', 'crag_run_r', 'crag_leaning', 'crag_cleft', 'crag_boulders'],
-  ...['ledge_mound', 'dark_boulders', 'dark_stones', 'rubble'],
+  ...['up', 'down'].flatMap((way) => ['a', 'b', 'c'].map((n) => `face_${way}_${n}`)),
+  ...['face_flat_a', 'face_flat_b', 'face_steep_up', 'face_steep_down'],
+  ...['blocks', 'fall_l', 'fall_r', 'scree', 'stones'],
 ];
 /** Every piece is one solid block, so that whatever is missing of it has been cut. */
 const sheet: StoneSheet = {
@@ -76,10 +77,10 @@ describe('the rock in the steps of the sand', () => {
         for (let u = 0.04; u < 0.97; u += 0.04)
           for (let v = 0.45; v < 0.8; v += 0.08) {
             const X = p.X + (u - 0.5) * wide,
-              Y = p.Y - high * (1 - p.sunk) * (1 - v) + p.lean * (X - p.X),
+              Y = p.Y - high * (1 - p.sunk) * (1 - v) + (p.lean + p.fall) * (X - p.X),
               // the sand lies over its back and up its foot
               back = p.back?.[Math.floor(X - p.from)] ?? -Infinity,
-              foot = p.Y + p.lean * (X - p.X) - 6;
+              foot = p.Y + (p.lean + p.fall) * (X - p.X) - 6;
             if (Y < back + 2 || Y > foot) continue;
             const own = whole.at(X, Y);
             if (!own) continue;

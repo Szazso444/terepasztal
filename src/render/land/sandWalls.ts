@@ -21,41 +21,43 @@ type RGB = readonly [number, number, number];
 const COLD: RGB = [0.76, 0.86, 1.06],
   SHADE: RGB = [112, 72, 44];
 
-/** What the body of a wall is made of, by the way it looks: to the left, to the front, to the right. */
-const PIECES = {
-    lit: ['crag_run_l', 'crag_left', 'crag_leaning', 'crag_cleft'],
-    front: ['crag_left', 'crag_cleft', 'crag_run_r', 'crag_leaning'],
-    shaded: ['crag_run_r', 'crag_cleft', 'crag_leaning', 'crag_left'],
-  },
-  SMALL = ['ledge_mound', 'crag_boulders', 'dark_boulders'],
-  RUBBLE = ['dark_stones', 'dark_boulders', 'rubble', 'dark_stones'];
 /**
- * The parts of a body of rock, which overlap into one cliff: world px from its middle along the rim, and how
- * large each is.
+ * The faces of a wall, by the way its crest runs over the picture: for each how much it falls for every px to
+ * the right, the world px its top stands over its foot, and how wide it is painted, world px.
  */
-const PARTS = [
-  [0, 1],
-  [25, 0.9],
-  [-26, 0.84],
-  [48, 0.72],
-  [-46, 0.6],
-  [66, 0.44],
-] as const;
-/** World px the largest is wide. */
-const LARGE = 42;
+const FACES = {
+    face_steep_up: [-0.44, 22, 80],
+    face_up_a: [-0.22, 23, 108],
+    face_up_b: [-0.1, 17, 104],
+    face_up_c: [-0.24, 21, 98],
+    face_flat_a: [0, 23, 106],
+    face_flat_b: [0, 21, 104],
+    face_down_a: [0.2, 23, 108],
+    face_down_b: [0.1, 17, 104],
+    face_down_c: [0.24, 23, 98],
+    face_steep_down: [0.44, 24, 86],
+  } as const,
+  RUN = {
+    up2: ['face_steep_up', 'face_up_c', 'face_steep_up'],
+    up1: ['face_up_a', 'face_up_c', 'face_up_b'],
+    flat: ['face_flat_a', 'face_flat_b'],
+    down1: ['face_down_a', 'face_down_c', 'face_down_b'],
+    down2: ['face_steep_down', 'face_down_c', 'face_steep_down'],
+  } as const;
+/** World px along the picture from one face of a run to the next, which it overlaps. */
+const ALONG = 31;
+/** World px a wall's top stands over its foot where it is firm. */
+const FIRM = 21;
+/** World px from the end of a stretch of rock in, over which it breaks down: to blocks, and then to stones. */
+const BLOCKS = 24,
+  STONES = 9,
+  WHOLE = 62;
 
 /** Points a tile the crest's line is worked out by, and columns of it to a world px. */
 const GRID = 6,
   FINE = 2;
 /** Columns a crest's line may be missing and still go on. */
 const GAP = 26;
-/** What says which stretches of a crest have no rock. */
-const BARE = 5497;
-/** What says where the middles of the rocks lie. */
-const PLACES = 5560;
-/** World px from one body of rock to the next, on the average: sand has run down between them. */
-const PITCH = 138;
-
 /** What the line of a crest is in one column of the picture. */
 interface Column {
   /** its place down the picture, the depth (map x + y), the way it faces the camera and the light */
@@ -81,6 +83,8 @@ interface Piece {
   flip: boolean;
   sunk: number;
   lean: number;
+  /** the slope of its own foot, px down for each to the right */
+  fall: number;
   d: number;
   lo: number;
   hi: number;
@@ -391,58 +395,102 @@ export class SandWalls {
     return open;
   }
 
-  /** The rocks along the run `list`: they are set out by the world's columns, so they stay whatever part is painted. */
+  /**
+   * The rocks along the run `list`, one wall of joined faces as long as there is rock, which breaks down to blocks
+   * and stones at both its ends. They are set out by the world's columns, so they stay whatever part is painted.
+   */
   private wall(first: number, list: readonly Column[], out: Piece[]) {
     const from = first / FINE + this.shift,
       to = (first + list.length) / FINE + this.shift,
-      at = (X: number): Column | undefined => list[Math.floor(X * FINE - first)];
-    for (let n = Math.floor(from / PITCH) - 1; n * PITCH < to + PITCH; n++) {
+      at = (X: number): Column | undefined => list[Math.floor(X * FINE - first)],
+      // world px to the nearest column that is sand, seen from the side, or built on
+      deep = new Float32Array(list.length);
+    for (const way of [1, -1])
+      for (let n = way > 0 ? 0 : list.length - 1, far = 0; n >= 0 && n < list.length; n += way) {
+        const c = list[n];
+        far = c.free && c.stone > 0.4 && c.front > 0.2 && c.weak < 0.75 ? far + 1 / FINE : 0;
+        deep[n] = way > 0 ? far : Math.min(deep[n], far);
+      }
+    for (let n = Math.floor(from / ALONG) - 1; n * ALONG < to + ALONG; n++) {
       const roll = (q: number) => this.roll(n, q, list[0]),
-        middle =
-          PITCH * (n + 0.9 * hash2(n, Math.round(list[0].hi), this.map.seed + PLACES)) - this.shift,
-        way = roll(1) < 0.5 ? 1 : -1,
-        whole = 0.86 + 0.3 * roll(3);
-      // here and there the crest is bare for a long way
-      if (hash2(n, Math.round(list[0].hi), this.map.seed + BARE) < 0.3) continue;
-      PARTS.forEach(([off, part], q) => {
-        const X = middle + way * off * whole,
-          c = at(X);
-        if (!c || c.stone < 0.25 || (q > 3 && roll(4 + q) < 0.3)) return;
-        const names = PIECES[c.side > 0.4 ? 'lit' : c.side < -0.4 ? 'shaded' : 'front'],
-          from = part < 0.5 ? SMALL : names,
-          id = from[Math.floor(roll(8 + q) * from.length)];
+        X = ALONG * (n + 0.5 + 0.5 * (roll(1) - 0.5)) - this.shift,
+        c = at(X);
+      if (!c) continue;
+      const far = deep[Math.floor(X * FINE - first)],
+        left = at(X - 13),
+        right = at(X + 13);
+      // a few stones sit in the edge that turns away too
+      if (c.front < -0.25 && c.free && c.stone > 0.3 && roll(7) < 0.5)
+        this.rimStone(X, c, roll(8), roll(9), out);
+      if (far <= 0 || !left || !right) continue;
+      const slope = (right.Y - left.Y) / 26;
+      if (far > BLOCKS) {
+        const firm = unit((far - BLOCKS) / (WHOLE - BLOCKS)),
+          set =
+            RUN[
+              slope < -0.34
+                ? 'up2'
+                : slope < -0.07
+                  ? 'up1'
+                  : slope < 0.07
+                    ? 'flat'
+                    : slope < 0.34
+                      ? 'down1'
+                      : 'down2'
+            ],
+          id = set[Math.floor(roll(2) * set.length)],
+          [fall, high, wide] = FACES[id],
+          // now and then one stands out a head taller or lower
+          want = FIRM * (0.64 + 0.28 * firm + 0.24 * roll(3)),
+          size = want / high;
         this.stand(
-          ...([id, X, LARGE * part * whole, roll(14 + q) < 0.5 && !id.includes('run_')] as const),
-          ...([0.1 + 0.1 * roll(20 + q), at, out] as const),
+          id,
+          X,
+          wide * size,
+          want,
+          fall,
+          Math.max(-0.2, Math.min(0.2, slope - fall)),
+          at,
+          out,
         );
-      });
-      for (let q = 0; q < 7; q++) this.rubble(n, q, middle + (roll(27 + q) - 0.5) * 122, at, out);
+      } else if (far > STONES) {
+        const high = 9 + (far - STONES) * 0.2 + 3 * roll(4),
+          id =
+            slope > 0.1 ? 'fall_r' : slope < -0.1 ? 'fall_l' : roll(5) < 0.5 ? 'blocks' : 'fall_r';
+        this.stand(id, X, high * 1.7, high, 0, slope * 0.7, at, out);
+      }
+      // what has come off it lies before its foot, the more the further it has broken down
+      for (let q = 0; q < 3; q++)
+        if (roll(10 + q * 7) < (far > BLOCKS ? 0.34 : 0.62))
+          this.rubble(n, q, X + (roll(11 + q * 7) - 0.5) * ALONG * 1.3, far, at, out);
     }
   }
   private roll(n: number, q: number, { hi }: Column) {
     return hash2(n * 71 + q, Math.round(hi) + q * 3, this.map.seed + 5601 + q);
   }
   /**
-   * Stands piece `id`, `wide` world px across, in the crest at `X`, or as near and as large as all of it finds
-   * room: the crest runs on over its whole width, and no ground stands before it.
+   * Stands piece `id`, `wide` world px across and `high` above its foot, in the crest at `X`, or as near and as large
+   * as all of it finds room: the crest runs on over its whole width, and no ground stands before it.
    */
   private stand(
     id: string,
     X: number,
     wide: number,
-    flip: boolean,
-    sunk: number,
+    high: number,
+    fall: number,
+    lean: number,
     at: (X: number) => Column | undefined,
     out: Piece[],
   ) {
     const f = this.sheet!.frames[id];
     if (!f) return;
-    for (const size of [1, 0.78, 0.6])
-      for (const step of [0, 0.2, -0.2, 0.4, -0.4, 0.7, -0.7]) {
+    for (const size of [1, 0.84, 0.7, 0.56])
+      for (const step of [0, 0.15, -0.15, 0.3, -0.3]) {
         const w = wide * size,
+          tall = high * (0.45 + 0.55 * size),
           x = X + step * w,
           c = at(x);
-        if (!c || !c.free || c.front < 0.1 || c.stone < 0.15 || c.weak > 0.75) continue;
+        if (!c || !c.free || c.front < 0.15 || c.stone < 0.15 || c.weak > 0.75) continue;
         const from = Math.floor(x - w / 2) - 1,
           back: number[] = [];
         let whole = true;
@@ -452,46 +500,54 @@ export class SandWalls {
           if (own) back.push(own.Y);
         }
         if (!whole) continue;
-        const high = (f.h * w) / f.w;
-        // a sliver over the sand is no rock
-        if (high < 15) continue;
-        const l = at(x - w * 0.32)!,
-          m = at(x + w * 0.32)!,
-          lean = Math.max(-0.5, Math.min(0.5, ((m.Y - l.Y) / (w * 0.64)) * 0.8)),
+        const scale = (w * this.sheet!.resolution) / f.w,
+          full = (f.h * w) / f.w,
           p: Piece = {
-            ...{
-              id,
-              X: x,
-              Y: c.Y - 2 + high * (1 - sunk),
-              size: (w * this.sheet!.resolution) / f.w,
-            },
-            ...{ flip, sunk, lean, d: c.d + 0.3, lo: c.lo, hi: c.hi },
-            ...{ back, from },
+            // its foot where its frame has it, its top level with the crest
+            ...{ id, X: x, Y: c.Y - 1 + tall, size: scale },
+            ...{ flip: false, sunk: 1 - (f.ay * w) / f.w / full, lean, fall },
+            ...{ d: c.d + 0.3, lo: c.lo, hi: c.hi, back, from },
           };
-        if (!this.seen(p, w, high)) continue;
+        if (!this.seen(p, w * 0.9, tall)) continue;
         out.push(p);
         return;
       }
+  }
+  private rimStone(X: number, c: Column, a: number, b: number, out: Piece[]) {
+    const id = a < 0.3 ? 'blocks' : 'stones',
+      f = this.sheet!.frames[id];
+    if (!f) return;
+    const size = 0.34 + 0.3 * b,
+      w = (f.w / this.sheet!.resolution) * size,
+      p: Piece = {
+        ...{ id, X, Y: c.Y + 5 + 5 * a, size, flip: b < 0.5, sunk: 0.16, lean: 0, fall: 0 },
+        ...{ d: c.d + 0.4, lo: c.hi, hi: c.hi, back: null, from: 0 },
+      };
+    if (this.seen(p, w, 3)) out.push(p);
   }
   private rubble(
     n: number,
     q: number,
     X: number,
+    far: number,
     at: (X: number) => Column | undefined,
     out: Piece[],
   ) {
     const c = at(X);
-    if (!c || !c.free || c.front < 0.2 || c.stone < 0.3) return;
+    if (!c || !c.free || c.front < 0.2) return;
     const roll = (k: number) => this.roll(n, 36 + q * 5 + k, c),
-      id = RUBBLE[Math.floor(roll(1) * RUBBLE.length)],
+      near = far < BLOCKS,
+      id = (
+        near ? ['stones', 'scree', 'blocks', 'stones'] : ['stones', 'stones', 'blocks', 'scree']
+      )[Math.floor(roll(1) * 4)],
       f = this.sheet!.frames[id];
-    if (!f || roll(0) < 0.3) return;
-    const down = 7 + 9 * roll(2),
-      size = 0.36 + 0.34 * roll(3),
+    if (!f) return;
+    const down = (near ? 1 : 5) + 9 * roll(2),
+      size = (id === 'stones' ? 0.42 : 0.3) + 0.3 * roll(3),
       w = (f.w / this.sheet!.resolution) * size,
       p: Piece = {
-        ...{ id, X, Y: c.Y + c.hi - c.lo + 5 + down, size, flip: roll(4) < 0.5, sunk: 0.12 },
-        ...{ lean: 0, d: c.d + down / 16 + 0.3, lo: c.lo, hi: c.lo, back: null, from: 0 },
+        ...{ id, X, Y: c.Y + c.hi - c.lo + 6 + down, size, flip: roll(4) < 0.5, sunk: 0.16 },
+        ...{ lean: 0, fall: 0, d: c.d + down / 16 + 0.3, lo: c.lo, hi: c.lo, back: null, from: 0 },
       };
     if (this.seen(p, w, (f.h * w) / f.w)) out.push(p);
   }
@@ -504,13 +560,19 @@ export class SandWalls {
     const { map, relief } = this;
     for (let q = 0; q < 15 && known; q++) {
       const X = p.X + ((q % 5) / 4 - 0.5) * w,
-        Y = p.Y - h * p.sunk * 0.5 - (Math.floor(q / 5) / 2) * h * (1 - p.sunk),
+        Y =
+          p.Y +
+          (p.fall + p.lean) * (X - p.X) -
+          (p.back ? 0.5 : h * p.sunk * 0.5) -
+          (Math.floor(q / 5) / 2) * (p.back ? h : h * (1 - p.sunk)),
         bx = X / 64 + Y / 32,
         by = Y / 32 - X / 64,
         z = surfaceAlongRay(map, relief!, bx, by, 4),
         depth = bx + by + z / 16;
       // its foot is on the lower ground, and what is seen about it lies behind it
-      if (z > p.lo + 1.5 && depth > p.d + 0.45) known = false;
+      // (along a slanting crest the one end is further off than the other)
+      const own = p.d + ((p.fall + p.lean) * (X - p.X)) / 16;
+      if (z > p.lo + 1.5 && depth > own + 0.5) known = false;
       if (q < 5 && Math.abs(z - p.lo) > 3 && p.back === null && p.hi === p.lo) known = false;
       if (z < p.lo - 2) known = false;
     }
@@ -529,7 +591,11 @@ export class SandWalls {
       r = (0.5 * s) / pic.scale,
       // the line the sand lies up to at its foot
       foot = (at: number) =>
-        Y + lean * (at - X) - 4.4 * surfaceNoise((at + this.shift) / 7, p.lo + size, 5607) - 0.5;
+        Y +
+        (back ? 2.5 : 0) +
+        (lean + p.fall) * (at - X) -
+        (back ? 3 : 4.4) * surfaceNoise((at + this.shift) / 7, p.lo + size, 5607) -
+        0.5;
     // one shade: it begins under the foot and thins out to the lee
     const a = wide * 0.56,
       b = Math.max(1.6, high * 0.15);
@@ -554,7 +620,7 @@ export class SandWalls {
           this.put(j * pic.width + i, SHADE, 0.42 * unit((1 - far) / 0.75), p.d + 0.5, p.lo, p.hi);
       }
     }
-    const reach = Math.abs(lean) * wide * 0.5;
+    const reach = (Math.abs(lean) + Math.abs(p.fall)) * wide * 0.5 + 3;
     for (
       let j = Math.max(0, Math.floor((y0 - reach - pic.top) * pic.scale));
       j < Math.min(pic.height, (Y + 2 + reach - pic.top) * pic.scale);

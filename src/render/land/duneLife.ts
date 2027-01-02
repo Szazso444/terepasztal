@@ -109,10 +109,10 @@ function veilCanvas(variant: number) {
       for (let q = 0; q < 9; q++) {
         const from = 10 + 20 * lot(q, variant, 701),
           mid = from - u * (3 + 9 * lot(q, variant, 702)) + 1.6 * Math.sin(u * 9 + q * 2.1),
-          wide = 1.7 + u * 6 * (0.5 + lot(q, variant, 703)),
+          wide = 3 + u * 9 * (0.5 + lot(q, variant, 703)),
           far = 0.45 + 0.55 * lot(q, variant, 704),
           d = (y - mid) / wide;
-        if (u < far) a += Math.exp(-d * d) * (1 - u / far) ** 1.2 * 0.34;
+        if (u < far) a += Math.exp(-d * d) * (1 - u / far) ** 1.2 * 0.2;
       }
       const k = (y * w + x) * 4;
       image.data.set(
@@ -252,7 +252,7 @@ export class DuneLife {
           size = (0.26 + 0.3 * strength) * long * (0.8 + 0.4 * lot(q, run + j, 729));
         veil.position.set(p.x, p.y - 1.5);
         veil.rotation = turn;
-        veil.scale.set(size, size * 0.62 * (dir.x < 0 ? -1 : 1));
+        veil.scale.set(size, size * 0.8 * (dir.x < 0 ? -1 : 1));
         veil.alpha = cover * Math.min(1, 0.5 + 0.7 * strength) * Math.min(1, from.height * 1.6);
         veil.zIndex = depthKey(from.x, from.y, 14);
       }

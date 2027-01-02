@@ -22,7 +22,7 @@
         null,
         ["sheep_graze", 8.5, 0.1, "small", [0.151, 0.281, 0.389, 0.51]],
         null,
-        ["horse_graze", 16, 0.1, "small", [0.117, 0.418, 0.557, 0.846, 0.5, 0.4, 0.57, 0.48]],
+        ["horse_graze", 21, 0.1, "small", [0.117, 0.418, 0.557, 0.846, 0.5, 0.4, 0.57, 0.48]],
         ["cow_lie", 14, 0.16, "small", [0.096, 0.497, 0.477, 0.705]],
         null,
         null,
@@ -37,7 +37,7 @@
         null,
         ["sheep_up", 8.5, 0.1, "small", [0.553, 0.229, 0.811, 0.457]],
         null,
-        ["horse_up", 16, 0.1, "small", [0.419, 0.225, 0.87, 0.67, 0.419, 0.424, 0.56, 0.67]],
+        ["horse_up", 21, 0.1, "small", [0.419, 0.225, 0.87, 0.67, 0.419, 0.424, 0.56, 0.67]],
         ["cow_up", 14.5, 0.1, "small", [0.31, 0.195, 0.729, 0.506]],
         null,
         null,
@@ -112,6 +112,24 @@
         ["worn_yard", 56, 0, "part"],
         ["worn_spot", 24, 0, "part"],
         ["worn_yard_b", 56, 0, "part"]
+      ]
+    },
+    {
+      "file": "birds-a1.png",
+      "cells": 4,
+      "pieces": [
+        null,
+        null,
+        null,
+        null,
+        ["fly_raven", 12, 0, "part"],
+        ["fly_raven_beat", 9.25, 0, "part"],
+        ["fly_heron", 19, 0, "part"],
+        ["fly_stork", 19, 0, "part"],
+        null,
+        ["fly_hawk", 17, 0, "part"],
+        ["fly_goose", 17, 0, "part"],
+        null
       ]
     }
   ]
