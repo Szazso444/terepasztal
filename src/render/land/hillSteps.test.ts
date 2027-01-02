@@ -4,6 +4,7 @@ import { levelAt } from '../../world/elevation';
 import { emptyMap, generateMap } from '../../world/mapgen';
 import { Biome, Terrain, type GameMap } from '../../world/tiles';
 import { DEFAULT_RELIEF, buildRelief, reliefHeight } from '../terrainRelief';
+import { cragsFor } from './crags';
 import { HillForm, waveAt } from './treads';
 
 /** Side of a cell of the stand-in surface sheet: ten cells stacked, one per material. */
@@ -72,11 +73,11 @@ afterAll(() => vi.unstubAllGlobals());
  * Paints the chunks of `map` from tile (x0, y0) to (x1, y1) and gives what a player sees round a map
  * point at the zoom of play: the mean light over a third of a tile.
  */
-async function painted(map: GameMap, x0: number, y0: number, x1: number, y1: number) {
+async function painted(map: GameMap, x0: number, y0: number, x1: number, y1: number, snow = 0) {
   const relief = buildRelief(map, new Set()),
     at = new Map<number, number>();
   await send({
-    ...{ map: { ...map }, relief, version: 1, tint: 0xffffff, city: [] },
+    ...{ map: { ...map }, relief, version: 1, tint: 0xffffff, city: [], snow },
     snowLevels: BIOME_DEFS.map((def) => def.snowLevel),
   });
   replies = [];
@@ -134,59 +135,89 @@ async function painted(map: GameMap, x0: number, y0: number, x1: number, y1: num
 }
 
 describe('the steps of a mountain', () => {
-  it('stand out from what grows on its level ground, for most of their length', async () => {
-    const flat = emptyMap(5, 32, 32, Terrain.Mountain, 40, 60);
-    flat.biome.fill(Biome.Mountain);
-    flat.climate = flat.biome.map(() => Biome.Plains);
-    flat.generatedLevel = new Uint8Array(32 * 32).fill(8);
-    const { patch: seen } = await painted(flat, 8, 8, 24, 24),
-      level: number[] = [];
-    for (let y = 10; y <= 21; y += 0.4) for (let x = 10; x <= 21; x += 0.4) level.push(seen(x, y));
-    const mean = level.reduce((a, b) => a + b, 0) / level.length,
-      spread = Math.sqrt(level.reduce((a, b) => a + (b - mean) ** 2, 0) / level.length);
+  it.each([
+    ['in summer', 0],
+    ['in winter, under snow', 0.62],
+  ])(
+    'stand out from its level ground for most of their length %s',
+    async (_name, snow) => {
+      const flat = emptyMap(5, 32, 32, Terrain.Mountain, 40, 60);
+      flat.biome.fill(Biome.Mountain);
+      flat.climate = flat.biome.map(() => Biome.Plains);
+      flat.generatedLevel = new Uint8Array(32 * 32).fill(8);
+      const { patch: seen } = await painted(flat, 8, 8, 24, 24),
+        level: number[] = [];
+      for (let y = 10; y <= 21; y += 0.4)
+        for (let x = 10; x <= 21; x += 0.4) level.push(seen(x, y));
+      const mean = level.reduce((a, b) => a + b, 0) / level.length,
+        spread = Math.sqrt(level.reduce((a, b) => a + (b - mean) ** 2, 0) / level.length);
 
-    // a mountain of map 777 with a stream down its side, level after level
-    const map = generateMap(777, { w: 160, h: 160 }),
-      { strip } = await painted(map, 120, 128, 144, 152),
-      { step } = DEFAULT_RELIEF,
-      tiles = new Uint8Array(160 * 160).map((_, k) => levelAt(map, k % 160, Math.floor(k / 160))),
-      stony = (x: number, y: number) =>
-        [Terrain.Rock, Terrain.Mountain].includes(
-          map.terrain[Math.round(y) * map.w + Math.round(x)],
-        ),
-      hill = new HillForm(),
-      stand: number[] = [];
-    hill.begin(tiles, 160, 160, 120, 128, 24, 24);
-    // along the line of every level, as it is drawn: the light over it against the shade under it
-    for (let y = 131; y < 149; y += 0.2)
-      for (let x = 123; x < 141; x += 0.06) {
+      // a mountain of map 777 with a stream down its side, level after level
+      const map = generateMap(777, { w: 160, h: 160 }),
+        { strip } = await painted(map, 120, 128, 144, 152, snow),
+        { step } = DEFAULT_RELIEF,
+        tiles = new Uint8Array(160 * 160).map((_, k) => levelAt(map, k % 160, Math.floor(k / 160))),
+        stony = (x: number, y: number) =>
+          [Terrain.Rock, Terrain.Mountain].includes(
+            map.terrain[Math.round(y) * map.w + Math.round(x)],
+          ),
+        hill = new HillForm(),
+        stand: number[] = [];
+      hill.begin(tiles, 160, 160, 120, 128, 24, 24);
+      const drawn = (x: number, y: number) => {
         hill.read(x, y);
-        const { h, gx, gy, close } = hill,
-          level = Math.floor(h);
-        hill.read(x + 0.06, y);
-        const passes = (h - level - 0.5) * (hill.h - level - 0.5) <= 0 && h !== hill.h;
-        if (!passes || close < 1 || gx + gy > -0.6 || !stony(x, y)) continue;
-        const steep = Math.hypot(gx, gy),
-          on = (up: number) => {
-            const px = x + (gx / steep ** 2) * up,
-              py = y + (gy / steep ** 2) * up;
-            return strip((px - py) * 32, (px + py) * 16 - (h + up) * step, 5);
-          },
-          upper = [0.12, 0.2, 0.3].map(on).filter((v) => !Number.isNaN(v)),
-          lower = [-0.08, -0.16, -0.26].map(on).filter((v) => !Number.isNaN(v));
-        if (upper.length && lower.length) stand.push(Math.max(...upper) - Math.min(...lower));
-      }
-    const told = stand.filter((v) => v > 2 * spread).length / stand.length;
-    expect(stand.length).toBeGreaterThan(200);
-    expect(
-      told,
-      `spread ${spread.toFixed(1)}, ${stand.map((v) => v.toFixed(0)).join()}`,
-    ).toBeGreaterThan(0.8);
-    // a quiet line is quiet and not gone
-    expect(stand.filter((v) => v > spread).length / stand.length, 'told at all').toBeGreaterThan(
-      0.95,
-    );
-  }, 240_000);
+        return hill.h + waveAt(hill, x + map.originX, y + map.originY);
+      };
+      // where the face is rock its pictures stand before the ground (crags.test.ts holds them to the line)
+      const open = { occupied: () => false, paved: () => false, deck: () => false },
+        rocks: [number, number, number][] = [];
+      for (let y = 124; y < 156; y++)
+        for (let x = 118; x < 148; x++)
+          for (const p of cragsFor(map, x, y, open))
+            if (/\/(face|crag)_/.test(p.id))
+              rocks.push([
+                (p.x - p.y) * 32,
+                (p.x + p.y) * 16 - (p.z ?? levelAt(map, x, y) * step),
+                40 * (p.scale ?? 1),
+              ]);
+      const behind = (X: number, Y: number) =>
+        rocks.some(([rx, ry, wide]) => Math.abs(X - rx) < wide && Y < ry && Y > ry - 0.9 * wide);
+      // along the line of every level, as it is drawn: the light over it against the shade under it
+      for (let y = 131; y < 149; y += 0.12)
+        for (let x = 123; x < 141; x += 0.06) {
+          const h = drawn(x, y),
+            { gx, gy, close } = hill,
+            level = Math.floor(h),
+            next = drawn(x + 0.06, y),
+            passes = (h - level - 0.5) * (next - level - 0.5) <= 0 && h !== next;
+          if (behind((x - y) * 32, (x + y) * 16 - h * step)) continue;
+          if (!passes || close < 1 || gx + gy > -0.6 || !stony(x, y)) continue;
+          const steep = Math.hypot(gx, gy),
+            on = (up: number) => {
+              const px = x + (gx / steep ** 2) * up,
+                py = y + (gy / steep ** 2) * up;
+              // where the painter shows that point: at the height of the hill there
+              hill.read(px, py);
+              return strip((px - py) * 32, (px + py) * 16 - hill.h * step, 5);
+            },
+            upper = [0.12, 0.2, 0.3].map(on).filter((v) => !Number.isNaN(v)),
+            // (the turf of the edge hangs down over the face, here little and there far)
+            lower = [-0.08, -0.16, -0.26, -0.36].map(on).filter((v) => !Number.isNaN(v));
+          if (upper.length && lower.length) stand.push(Math.max(...upper) - Math.min(...lower));
+        }
+      const told = stand.filter((v) => v > 2 * spread).length / stand.length;
+      expect(stand.length).toBeGreaterThan(200);
+      expect(
+        told,
+        `spread ${spread.toFixed(1)}, ${stand.map((v) => v.toFixed(0)).join()}`,
+      ).toBeGreaterThan(0.8);
+      // a quiet line is quiet and not gone
+      expect(stand.filter((v) => v > spread).length / stand.length, 'told at all').toBeGreaterThan(
+        0.95,
+      );
+    },
+    240_000,
+  );
 
   it('stand out by themselves too, and where they fall away from the camera', async () => {
     const flat = emptyMap(5, 32, 32, Terrain.Mountain, 40, 60);
@@ -261,7 +292,7 @@ describe('the steps of a mountain', () => {
       hill = new HillForm(),
       drawn = (x: number, y: number) => {
         hill.read(x, y);
-        return hill.h + waveAt(x + map.originX, y + map.originY);
+        return hill.h + waveAt(hill, x + map.originX, y + map.originY);
       };
     hill.begin(tiles, 160, 160, 0, 0, 160, 160);
     const off: number[] = [];

@@ -10,6 +10,7 @@
  * equal, or they would be a comb: every third or fourth is the brow of a shoulder, strong and with a broad
  * shade, and gives its strength over to the next one along the slope; the others show little but their edge.
  */
+import { hash2 } from '../../engine/rng';
 import { surfaceNoise } from '../terrainMaterials';
 
 const unit = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
@@ -36,6 +37,17 @@ export function edgeAt(
   }
   return most;
 }
+/** Whether the tread at map point (x, y) is a spur a tile wide, `here` levels high: 1, or 0. */
+export const spurAt = (
+  height: (x: number, y: number) => number,
+  x: number,
+  y: number,
+  here: number,
+) =>
+  Math.max(
+    unit((here - Math.max(height(x - 0.95, y), height(x + 0.95, y))) / 0.6),
+    unit((here - Math.max(height(x, y - 0.95), height(x, y + 0.95))) / 0.6),
+  );
 /**
  * The light of a step at world point (wx, wy), what its grass is multiplied by: `up` of the way up the
  * face (`withinStep`) to level `top`, or at the `edge` of the tread there (`edgeAt`).
@@ -110,7 +122,7 @@ const ofX = new Float64Array(4),
   inY = new Float64Array(4);
 
 /** How far (levels) the hill may lie off a tile's own level at the tile's middle: under a half, so the line of a level passes between the two tiles it parts. */
-const OFF = 0.4;
+const OFF = 0.34;
 /** How often the hill is drawn back to its tiles, and how many tiles about a chunk that needs. */
 const PULLS = 8,
   ABOUT = PULLS + 5;
@@ -121,7 +133,10 @@ export class HillForm {
   h = 0;
   gx = 0;
   gy = 0;
+  /** how far (levels) a line may still be moved there before it leaves its step */
+  room = 0;
   private plane = new Float32Array(0);
+  private slack = new Float32Array(0);
   private off = new Float32Array(0);
   private x0 = 0;
   private y0 = 0;
@@ -137,6 +152,7 @@ export class HillForm {
     if (this.plane.length < cols * rows) {
       this.plane = new Float32Array(cols * rows);
       this.off = new Float32Array(cols * rows);
+      this.slack = new Float32Array(cols * rows);
     }
     const { plane, off } = this,
       at = (i: number, j: number) =>
@@ -157,20 +173,32 @@ export class HillForm {
       for (let j = 1; j < rows - 1; j++)
         for (let i = 1; i < cols - 1; i++) {
           const k = j * cols + i,
-            here =
-              (16 * plane[k] +
-                4 * (plane[k - 1] + plane[k + 1] + plane[k - cols] + plane[k + cols]) +
-                plane[k - cols - 1] +
-                plane[k - cols + 1] +
-                plane[k + cols - 1] +
-                plane[k + cols + 1]) /
-              36,
+            here = this.mean(k),
             far = at(i, j) - here;
           off[k] = Math.sign(far) * Math.max(0, Math.abs(far) - OFF);
         }
       for (let j = 1; j < rows - 1; j++)
         for (let i = 1; i < cols - 1; i++) plane[j * cols + i] += 1.5 * off[j * cols + i];
     }
+    for (let j = 1; j < rows - 1; j++)
+      for (let i = 1; i < cols - 1; i++) {
+        const k = j * cols + i;
+        this.slack[k] = Math.max(0, 0.47 - Math.abs(at(i, j) - this.mean(k)));
+      }
+  }
+
+  /** The height of the hill at the middle of the tile whose place in the plane is `k`. */
+  private mean(k: number) {
+    const { plane, cols } = this;
+    return (
+      (16 * plane[k] +
+        4 * (plane[k - 1] + plane[k + 1] + plane[k - cols] + plane[k + cols]) +
+        plane[k - cols - 1] +
+        plane[k - cols + 1] +
+        plane[k + cols - 1] +
+        plane[k + cols + 1]) /
+      36
+    );
   }
 
   /** Reads the hill at map point (x, y). */
@@ -182,6 +210,11 @@ export class HillForm {
     spline(u - i, ofX, inX);
     spline(v - j, ofY, inY);
     this.h = this.gx = this.gy = 0;
+    const k = j * this.cols + i,
+      { slack } = this;
+    this.room =
+      (slack[k] * (i + 1 - u) + slack[k + 1] * (u - i)) * (j + 1 - v) +
+      (slack[k + this.cols] * (i + 1 - u) + slack[k + this.cols + 1] * (u - i)) * (v - j);
     for (let q = 0; q < 4; q++)
       for (let p = 0; p < 4; p++) {
         const t = this.plane[(j - 1 + q) * this.cols + i - 1 + p];
@@ -218,16 +251,28 @@ export interface SlopeLight {
   bare: number;
   /** the ground of the tread, in large slow patches: 1 dry and pale, -1 fresh and dark */
   patch: number;
+  /** in winter: how much of the face the snow leaves bare, how thick it lies on the edge, how blue it is */
+  open: number;
+  rim: number;
+  blue: number;
 }
 /** What the edge of a quiet line and of a brow add, and what the shade under them takes. */
-const LIP = [0.33, 0.4],
-  DEEP = [0.3, 0.46],
+const LIP = [0.36, 0.42],
+  DEEP = [0.34, 0.48],
   /** levels from brow to brow, and the light of the broad shoulders between them */
   SHOULDER = 4,
   BROAD = 0.15;
-/** How far (levels) the line of a level at world point (wx, wy) wanders off the hill. */
-export const waveAt = (wx: number, wy: number) =>
-  (surfaceNoise(wx * 0.7, wy * 0.7, 655) - 0.5) * 0.12;
+/**
+ * How far (levels) the line of a level wanders off the hill at the point `form` has read, (wx, wy) in the
+ * world. On a steep slope the lines bunch: two come close and the next swings away, as far as the tiles allow.
+ */
+export function waveAt(form: HillForm, wx: number, wy: number) {
+  const much = 0.05 + 0.32 * unit((Math.hypot(form.gx, form.gy) - 1.1) / 0.9),
+    wave =
+      (surfaceNoise(wx * 0.7, wy * 0.7, 655) - 0.5) * 0.12 +
+      much * Math.sin(6.2832 * (form.h / 3.3 + 2.4 * surfaceNoise(wx * 0.11, wy * 0.11, 703)));
+  return Math.max(-form.room, Math.min(form.room, wave));
+}
 /** Where from brow (0) to brow (1) height `h` lies at a point: it drifts, so a brow moves on to the next line. */
 const shoulderAt = (h: number, wx: number, wy: number) =>
   h / SHOULDER +
@@ -241,6 +286,23 @@ export function browAt(level: number, wx: number, wy: number) {
     );
   return unit((on - 0.52) / 0.36) * (0.25 + 0.75 * swell);
 }
+/** How much the line of `level` is a face of rock at a world point, 0 to 1: long runs of the strong lines. */
+export function rockAt(level: number, wx: number, wy: number) {
+  const run = surfaceNoise(wx * 0.17 + level * 3.3, wy * 0.17 - level * 2.1, 701);
+  return run < 0.42 ? 0 : unit((run - 0.42) / 0.07) * unit((browAt(level, wx, wy) - 0.1) / 0.18);
+}
+/** World px the blades of turf that hang over an edge reach down at `X` along it: most little, a few far, in tufts. */
+function hangAt(X: number, level: number) {
+  const along = X + level * 53,
+    tuft = unit((surfaceNoise(along * 0.045, level * 1.7, 669) - 0.36) / 0.28);
+  let most = 0;
+  for (let n = Math.floor(along / 2.1) - 1, k = 0; k < 3; k++, n++) {
+    const own = 0.4 + 0.9 * hash2(n, level, 705) + 5 * tuft * hash2(n, level, 707) ** 4,
+      far = Math.abs(along - (n + 0.2 + 0.6 * hash2(n, level, 709)) * 2.1) / (1.1 + 0.12 * own);
+    if (far < 1) most = Math.max(most, own * (1 - far));
+  }
+  return most;
+}
 /**
  * The light of the hill at the point `form` has read, (wx, wy) in the world and (X, Y) world px in its
  * picture. The line of a level is where the hill passes the middle between two: above it the grass is
@@ -253,31 +315,103 @@ export function slopeLight(
   X: number,
   Y: number,
   out: SlopeLight,
+  /** how much of the grass over the edge is seen: little of it under snow */
+  blades = 1,
 ) {
   const steep = Math.hypot(form.gx, form.gy),
-    // the edge is a little uneven, and tufts of lit grass hang down over it: never dark points up
-    uneven = (surfaceNoise(X * 0.15, Y * 0.17, 653) - 0.5) * 0.07,
-    hangs = Math.max(0, surfaceNoise(X * 0.8, Y * 0.34, 651) - 0.5) * 0.13,
-    tufts =
-      uneven + hangs * (0.4 + 1.2 * unit((surfaceNoise(X * 0.07, Y * 0.07, 669) - 0.35) / 0.3)),
-    h = form.h + waveAt(wx, wy) + tufts * Math.min(2.4, steep),
-    level = Math.floor(h),
+    // the edge is a little uneven, and single blades of lit grass hang over it
+    uneven = (surfaceNoise(X * 0.15, Y * 0.17, 653) - 0.5) * 0.07 * Math.min(2.4, steep),
+    bed = form.h + waveAt(form, wx, wy) + uneven,
+    falls = Math.max(0.01, -(form.gx + form.gy)),
+    level = Math.floor(bed),
+    h = bed - level < 0.5 ? bed + (blades * hangAt(X, level) * falls) / (32 + 9.8 * falls) : bed,
     t = h - level,
     brow = browAt(level, wx, wy),
     // the side that falls away shows its edge alone
     front = unit(0.7 - ((form.gx + form.gy) / Math.max(0.01, steep)) * 0.9),
     of = ([quiet, strong]: readonly number[]) => quiet + (strong - quiet) * brow,
     lit =
-      unit((t - 0.48) / 0.05) * (1 - unit((t - 0.58) / (0.13 + 0.27 * brow))) * (0.3 + 0.7 * front),
-    under = 1 - unit((t - 0.45) / 0.05),
+      unit((t - 0.48) / 0.03) *
+      (1 - unit((bed - level - 0.58) / (0.13 + 0.27 * brow))) *
+      (0.3 + 0.7 * front),
+    under = 1 - unit((t - 0.465) / 0.03),
     // a quiet line has a hairline of shade, a brow a broad one that runs out over the tread
     shade = under * unit((t - 0.33 + 0.37 * brow) / (0.13 + 0.25 * brow)) * front,
     // a shoulder is light on its top and dark below its brow
     broad = Math.sin(6.2832 * (shoulderAt(h - 0.5, wx, wy) + 0.02));
   out.shade = shade * (0.35 + 0.65 * brow);
   out.patch = Math.max(-1, Math.min(1, (surfaceNoise(wx * 0.2 + 5, wy * 0.2 - 9, 685) - 0.5) * 5));
-  out.bare = brow > 0.25 && t < 0.47 ? front * earthAt(level, t / 0.45, wx, wy) : 0;
-  out.light = (1 + of(LIP) * lit - of(DEEP) * shade) * (1 - BROAD * broad * front);
+  // the face has a grain of its own: roots and dry stalks that hang down it, hollows between them
+  const grain =
+      0.22 * (surfaceNoise(X * 0.75, Y * 0.3, 711) - 0.5) +
+      0.3 * (surfaceNoise(X * 0.33, Y * 0.5, 713) - 0.5),
+    rock = t < 0.5 ? rockAt(level, wx, wy) : 0;
+  out.bare =
+    t < 0.47
+      ? front *
+        Math.max(
+          brow > 0.25 ? earthAt(level, t / 0.45, wx, wy) : 0,
+          0.8 *
+            rock *
+            unit((t - 0.02) / 0.2) *
+            unit((surfaceNoise(wx * 2.3, wy * 2.3, 715) - 0.42) / 0.12),
+        )
+      : 0;
+  out.light =
+    (1 + of(LIP) * lit - of(DEEP) * shade * (1 - 0.45 * rock) + grain * shade) *
+    (1 - BROAD * broad * front);
+  // the snow of the tread hangs over the edge in lobes, now far and now little; under it the face is
+  // steep and bare, most on a brow, and at its foot a thin drift runs out
+  const lobes =
+      0.1 * unit((surfaceNoise(wx * 2.6, wy * 2.6, 687) - 0.4) / 0.3) +
+      0.05 * (surfaceNoise(X * 0.3, Y * 0.3, 689) - 0.5),
+    below = 1 - unit((t - 0.47 + lobes) / 0.035),
+    foot = unit((t - 0.34 + 0.3 * brow + 0.08 * (surfaceNoise(wx * 5, wy * 5, 691) - 0.5)) / 0.06),
+    holds = surfaceNoise(wx * 3.1 + level, wy * 3.1, 693);
+  out.open = below * foot * front * (0.55 + 0.4 * brow) * (1 - 0.55 * unit((holds - 0.62) / 0.1));
+  out.rim = (1 - below) * (1 - unit((t - 0.58) / (0.14 + 0.2 * brow))) * (0.3 + 0.7 * front);
+  out.blue = Math.max(
+    below * unit((t - 0.02 + 0.1 * brow) / 0.3) * front * (0.75 + 0.25 * brow),
+    0.22 * unit(broad) * front,
+  );
+}
+
+/** How much a lone step's face is bare in winter, 0 to 1: in stretches, `up` of the way up it. */
+export function openAt(up: number, top: number, wx: number, wy: number) {
+  const along = unit((surfaceNoise(wx * 0.6 + top * 3.1, wy * 0.6 - top * 5.7, 695) - 0.34) / 0.2),
+    lobes = 0.3 * surfaceNoise(wx * 3.4, wy * 3.4, 687);
+  return along * unit((up - 0.12) / 0.14) * (1 - unit((up - 0.72 + lobes) / 0.1));
+}
+
+/** Tiles from a step that falls away from the camera to where its light is looked for. */
+const BEHIND = [0.06, 0.18, 0.3, 0.42, 0.54];
+/**
+ * The light of a step that falls away from the camera, whose face is not seen: at map point (x, y), `here`
+ * levels high, the grass along its edge is lit, here a hand wide and there half a tile, and the ground
+ * behind it lies in shade as unevenly. So the straight edge of a row of tiles becomes a line that wanders.
+ */
+export function farLight(
+  height: (x: number, y: number) => number,
+  x: number,
+  y: number,
+  here: number,
+  wx: number,
+  wy: number,
+) {
+  const wide = 0.1 + 0.5 * unit((surfaceNoise(wx * 0.9, wy * 0.9, 697) - 0.3) / 0.4),
+    back = 0.34 + 0.34 * unit((surfaceNoise(wx * 0.8 + 9, wy * 0.8, 699) - 0.3) / 0.4);
+  let lit = 0,
+    dark = 0,
+    fall = 0;
+  for (const d of BEHIND) {
+    const drop = here - Math.min(height(x - d, y), height(x, y - d)),
+      rise = Math.max(height(x + d, y), height(x, y + d)) - here;
+    lit = Math.max(lit, unit(drop / 0.5) * (1 - unit((d - 0.3 * wide) / (0.7 * wide))));
+    fall = Math.max(fall, rise);
+    dark = Math.max(dark, unit(rise / 0.5) * (1 - unit((d - 0.5 * back) / (0.5 * back))));
+  }
+  // many steps one behind the other would add up to a hole
+  return 1 + 0.2 * lit - (0.2 * dark * (1 - lit)) / Math.max(1, fall);
 }
 
 /**

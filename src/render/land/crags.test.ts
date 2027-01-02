@@ -7,6 +7,7 @@ import { Biome, Terrain, climateAtIndex, type GameMap } from '../../world/tiles'
 import type { IslePiece } from '../isle';
 import type { BankContext } from '../riverBank';
 import { cragsAt, cragsFor, cragsNear } from './crags';
+import { HillForm, waveAt } from './treads';
 
 const open: BankContext = { occupied: () => false, paved: () => false, deck: () => false };
 /** A stony hill of terraces `deep` tiles wide that go down toward the camera, `rise` levels each. */
@@ -296,6 +297,47 @@ describe('the crags of the hills', () => {
     ]);
     const built = { ...open, occupied: (x: number, y: number) => x === 30 && y === 12 };
     expect(all(map, built).filter((p) => /sunk_crag_/.test(p.id))).toHaveLength(1);
+  });
+
+  it('are the face itself on long runs of a steep slope: their top is the edge, their foot the tread', () => {
+    const map = generateMap(777, { w: 160, h: 160 }),
+      faces = all(map).filter((p) => p.z !== undefined && /face_/.test(p.id)),
+      hill = new HillForm();
+    hill.begin(
+      new Uint8Array(160 * 160).map((_, k) => levelAt(map, k % 160, Math.floor(k / 160))),
+      ...([160, 160, 0, 0, 160, 160] as const),
+    );
+    expect(faces.length).toBeGreaterThan(20);
+    for (const p of faces) {
+      // the height of the picture's top over the map point it is seen at is that of a level's line
+      // (over its foot, where the rock of the picture begins)
+      const f = frames[p.id];
+      let row = 0;
+      while (sheet.data[((f.y + row) * sheet.width + Math.round(f.x + f.ax)) * 4 + 3] < 128) row++;
+      const top = ((f.ay - row) / resolution) * (p.scale ?? 1),
+        Y = (p.x + p.y) * 16 - p.z! - top;
+      let near = 99;
+      for (let s = (p.x + p.y) / 2 - 2; s < (p.x + p.y) / 2 + 0.3; s += 0.01) {
+        const x = s + (p.x - p.y) / 2,
+          y = s - (p.x - p.y) / 2;
+        hill.read(x, y);
+        const own = hill.h,
+          h = own + waveAt(hill, x + map.originX, y + map.originY);
+        if (Math.abs(h - Math.floor(h) - 0.5) < 0.04)
+          near = Math.min(near, Math.abs(s * 32 - own * 9.8 - Y));
+      }
+      expect(near, p.id).toBeLessThan(8);
+    }
+    // most of them have the next one right beside them
+    const joined = faces.filter((p) =>
+      faces.some(
+        (q) =>
+          q !== p &&
+          Math.abs(Math.abs(q.x - q.y - p.x + p.y) * 32 - 38) < 16 &&
+          Math.hypot(q.x - p.x, q.y - p.y) < 1.6,
+      ),
+    );
+    expect(joined.length / faces.length).toBeGreaterThan(0.6);
   });
 
   it('leave a stream half a tile of bank on stony land', () => {

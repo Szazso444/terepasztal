@@ -112,8 +112,12 @@ and three hill/mountain/void variants present in the catalog.
   Where level follows level within a tile or two the light goes by the smooth hill through them, so that
   every level is one long line across the slope, within half a tile of its step. The lines are not equal:
   every third or fourth is the brow of a shoulder with a broad shade, the others are quiet and never gone.
-  Short hollows of bare earth hang under the lip of a brow. A crag holds the
-  bank up in its own length: it stands close to the step, in earth and grit that run out past its ends. The treads are short turf, straw, gravel
+  Short hollows of bare earth hang under the lip of a brow. Two lines may come close and the next swing
+  away, within that half tile. About a third of the brows is rock: long runs of joined blocks
+  (`land_stone/face_*`, `facesAt` in `land/crags.ts`) are the face itself, their top the edge of the upper
+  turf, which hangs over it, their foot among fallen stones on the tread below. A spur one tile wide has
+  such a mass in its side to the camera. In winter snow lies on the treads and along every edge in lobes,
+  and the face under it shows blue shade, dry grass and earth; the same test holds then. The treads are short turf, straw, gravel
   and bare plates of rock, with less grass and fewer flowers the higher they lie (`land/stone.ts`).
   Small stones are painted into the ground with their chunk (`land/litter.ts`), as they never
   move. On green hills one group stands in a

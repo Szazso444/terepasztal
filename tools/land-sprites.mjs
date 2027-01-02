@@ -17,7 +17,7 @@
  * leave a part of that out again. A sheet's `ease` (0 to 1) takes that much of the dark contour off its pieces;
  * its `root` cuts their feet to blades that many texels high; its
  * `sunk` (`{ of, below, tone }`) names those that are there a second time as `sunk_<id>`, half under the turf;
- * its `bent` (`{ <id>: { of, lean, wide, high } }`) makes other rocks of its pieces. Sheets are `cells` x
+ * its `bent` (`{ <id>: { of, lean, wide, high, drop, turf } }`) makes other rocks of its pieces. Sheets are `cells` x
  * `cells`, row by row, on a flat backdrop, as tools/isle-sprites.mjs takes them; the loose specks a
  * painted sheet has between its pieces are left out.
  *
@@ -188,14 +188,85 @@ export function sunk(f, key, below, tone) {
   return { key, png, ax: f.ax, ay: Math.min(f.ay, line - 4) };
 }
 
+/** The grass that hangs over a rock's top edge: in shade, its own and lit. */
+const TURF = [
+  [104, 114, 50],
+  [134, 142, 62],
+  [156, 160, 74],
+  [178, 178, 90],
+];
+/**
+ * Turf over the top edge of a picture, about `depth` texels: a sod, and over it single blades that hang
+ * down in tufts of unequal length, each narrowing to its point, and their shade on the rock.
+ */
+function overhung({ width: w, height: h, data }, depth) {
+  const roll = (n) => {
+      const v = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+      return v - Math.floor(v);
+    },
+    top = Array.from({ length: w }, (_, x) => {
+      let y = 0;
+      while (y < h && data[(y * w + x) * 4 + 3] < 128) y++;
+      return y;
+    }),
+    over = new Float32Array(w * h),
+    tuft = (x) =>
+      Math.max(0, Math.sin(x * 0.043) + 0.7 * Math.sin(x * 0.107 + 2) + 0.4 * Math.sin(x * 0.23)),
+    lay = (x, y, tone, light) => {
+      if (x < 0 || y < 0 || x >= w || y >= h) return;
+      const k = (y * w + x) * 4;
+      if (data[k + 3] < 40) return;
+      over[y * w + x] = 1;
+      for (let c = 0; c < 3; c++) data[k + c] = Math.min(255, Math.round(TURF[tone][c] * light));
+    },
+    from = Buffer.from(data);
+  for (let x = 0; x < w; x++) {
+    if (top[x] > h * 0.72) continue;
+    const sod = depth * (0.3 + 0.16 * tuft(x));
+    for (let d = 0; d < sod; d++)
+      lay(x, top[x] + d, 1, 1.05 - 0.25 * (d / sod) + 0.1 * (roll(x * 3 + d) - 0.5));
+  }
+  for (let n = 0; n < w / 2.2; n++) {
+    const x0 = Math.floor(roll(n) * w),
+      much = tuft(x0);
+    if (top[x0] > h * 0.72) continue;
+    const long = depth * (0.35 + 0.45 * roll(n + 500) + 0.5 * much * roll(n + 900)),
+      wide = 2.6 + 2.2 * roll(n + 1300),
+      lean = (roll(n + 1500) - 0.5) * 0.7,
+      tone = Math.floor(3.99 * roll(n + 1700) ** 1.3),
+      y0 = top[x0] - 1;
+    for (let d = 0; d < long; d++) {
+      const t = d / long,
+        half = wide * (1 - t) ** 0.8;
+      for (let x = Math.ceil(x0 + lean * d - half); x <= x0 + lean * d + half; x++)
+        lay(x, y0 + d, tone, 1.08 - 0.22 * t);
+    }
+  }
+  // the shade under it
+  for (let x = 0; x < w; x++)
+    for (let y = h - 1; y > 0; y--) {
+      const k = y * w + x;
+      if (over[k] || from[k * 4 + 3] < 40) continue;
+      let near = 0;
+      for (let d = 1; d <= 6 && y - d >= 0; d++)
+        if (over[k - d * w]) near = Math.max(near, 1 - d / 7);
+      if (near)
+        for (let c = 0; c < 3; c++)
+          data[k * 4 + c] = Math.round(data[k * 4 + c] * (1 - 0.42 * near));
+    }
+}
+
 /**
  * The frame `key` as another rock: `wide` and `high` times its size, and its columns lean `lean` to the
- * right for every texel up. It stands on the same foot.
+ * right for every texel up. It falls `drop` texels for every one to the right, its columns upright, as the
+ * step does whose face it is. It stands on the same foot. With `turf` the ground above hangs over its
+ * top edge in blades, about that many texels.
  */
-export function bent(f, key, { lean = 0, wide = 1, high = 1 }) {
+export function bent(f, key, { lean = 0, wide = 1, high = 1, drop = 0, turf = 0 }) {
   const { width: w, height: h, data } = f.png,
-    foot = f.ay * high,
-    H = Math.ceil(h * high),
+    fall = Math.abs(drop) * w * wide * 0.5,
+    foot = f.ay * high + fall,
+    H = Math.ceil(h * high + 2 * fall),
     left = Math.ceil(Math.max(0, -lean * foot, lean * (H - foot))),
     W = Math.ceil(w * wide + Math.abs(lean) * H) + 2,
     png = new PNG({ width: W, height: H });
@@ -203,7 +274,7 @@ export function bent(f, key, { lean = 0, wide = 1, high = 1 }) {
   for (let y = 0; y < H; y++)
     for (let x = 0; x < W; x++) {
       const u = (x + 0.5 - left - lean * (foot - y)) / wide - 0.5,
-        v = (y + 0.5) / high - 0.5,
+        v = (y + 0.5 - fall - drop * (x - left - f.ax * wide)) / high - 0.5,
         i = Math.floor(u),
         j = Math.floor(v),
         sum = [0, 0, 0, 0];
@@ -221,6 +292,7 @@ export function bent(f, key, { lean = 0, wide = 1, high = 1 }) {
       for (let c = 0; c < 3; c++) png.data[k + c] = Math.round(sum[c] / sum[3]);
       png.data[k + 3] = Math.round(sum[3]);
     }
+  if (turf) overhung(png, turf);
   return { ...f, key, png, ax: f.ax * wide + left, ay: foot };
 }
 

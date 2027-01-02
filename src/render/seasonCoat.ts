@@ -85,7 +85,7 @@ const PLANTS: readonly [Coat, RegExp][] = [
   ],
   [
     'stone',
-    /^(boulder|rock|coal|log|stump|deadtree|dead_pine|crag|sunk_|blocks|scree|mossy|adit|spring|fold|stone_hut|summit_cross|trail_mark|cairn|ledge|outcrop|slab|split|trio|pair|stones)/,
+    /^(boulder|rock|coal|log|stump|deadtree|dead_pine|crag|face_|sunk_|blocks|scree|mossy|adit|spring|fold|stone_hut|summit_cross|trail_mark|cairn|ledge|outcrop|slab|split|trio|pair|stones)/,
   ],
 ];
 /** The wood's own things (tools/land-sprites.mjs forest) that no name above fits. */

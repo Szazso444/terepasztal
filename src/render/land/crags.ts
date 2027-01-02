@@ -17,6 +17,7 @@ import type { IslePiece } from '../isle';
 import { surfaceNoise } from '../terrainMaterials';
 import { DEFAULT_RELIEF } from '../terrainRelief';
 import type { BankContext } from '../riverBank';
+import { HillForm, rockAt, waveAt } from './treads';
 import { neighbour, stepsOf, type Step, type StepAt } from './contour';
 
 /** The width of each as painted, world px. */
@@ -34,6 +35,16 @@ const WIDE: Readonly<Record<string, number>> = {
   crag_low: 98,
   crag_long: 106,
   crag_steep: 70,
+  face_down_a: 108,
+  face_down_b: 104,
+  face_down_c: 98,
+  face_up_a: 108,
+  face_up_b: 104,
+  face_up_c: 98,
+  face_steep_down: 86,
+  face_steep_up: 80,
+  face_flat_a: 106,
+  face_flat_b: 104,
   sunk_crag_run_l: 72,
   sunk_crag_run_r: 68,
   sunk_crag_table: 74,
@@ -602,7 +613,7 @@ function stepRock(map: GameMap, x: number, y: number): readonly IslePiece[] {
   let list = known.get(i);
   if (!list) {
     const stands = standing(map, x, y);
-    known.set(i, (list = [...stands, ...jointsOf(map, x, y, stands)]));
+    known.set(i, (list = [...stands, ...jointsOf(map, x, y, stands), ...facesAt(map, x, y)]));
   }
   return list;
 }
@@ -617,7 +628,7 @@ function standing(map: GameMap, x: number, y: number) {
     known.set(
       i,
       (list = rawRock(map, x, y).filter(
-        (p) => (lowHill(map, x, y) || !stacked(map, p)) && !doubled(map, x, y, p),
+        (p) => !stacked(map, p, lowHill(map, x, y) ? 0 : 12) && !doubled(map, x, y, p),
       )),
     );
   return list;
@@ -635,6 +646,138 @@ function doubled(map: GameMap, x: number, y: number, p: IslePiece) {
     }
   return false;
 }
+/** Tiles to a side of the pieces the hill's form is laid out in here. */
+const FORM = 16;
+const forms = new WeakMap<Uint8Array, { levels: Uint8Array; of: Map<number, HillForm> }>();
+/** The hill through the levels about tile (x, y), the one the painter draws (treads.ts). */
+function formAt(map: GameMap, x: number, y: number) {
+  let all = forms.get(map.terrain);
+  if (!all) {
+    const levels = new Uint8Array(map.w * map.h);
+    for (let k = 0; k < levels.length; k++)
+      levels[k] = levelAt(map, k % map.w, Math.floor(k / map.w));
+    forms.set(map.terrain, (all = { levels, of: new Map() }));
+  }
+  const i = Math.floor(x / FORM),
+    j = Math.floor(y / FORM),
+    key = j * 4096 + i;
+  let form = all.of.get(key);
+  if (!form) {
+    form = new HillForm();
+    form.begin(all.levels, map.w, map.h, i * FORM, j * FORM, FORM, FORM);
+    all.of.set(key, form);
+  }
+  return form;
+}
+/** World px along the picture from rock to rock in a face. */
+const ALONG = 38;
+/**
+ * The faces of rock whose edge lies on tile (x, y): where a strong line of a steep slope is rock
+ * (`rockAt`) its face is one long row of joined blocks. Its top is the edge of the upper turf, which
+ * hangs over it, and its foot stands on the tread below among what has come off it.
+ */
+function facesAt(map: GameMap, x: number, y: number): IslePiece[] {
+  const out: IslePiece[] = [],
+    k = y * map.w + x;
+  if (![Terrain.Rock, Terrain.Mountain].includes(map.terrain[k])) return out;
+  if (x < 2 || y < 2 || x > map.w - 4 || y > map.h - 4) return out;
+  const form = formAt(map, x, y),
+    ox = map.originX,
+    oy = map.originY,
+    high = (px: number, py: number) => {
+      form.read(px, py);
+      return form.h + waveAt(form, px + ox, py + oy);
+    };
+  form.read(x, y);
+  if (form.close < 0.6 || form.gx + form.gy > -0.7) return out;
+  const wX = (x + ox - y - oy) * 32;
+  for (let c = Math.floor((wX - 34) / ALONG); c <= Math.ceil((wX + 34) / ALONG); c++)
+    for (let level = Math.floor(form.h) - 3; level <= Math.floor(form.h) + 3; level++) {
+      const roll = (n: number) => hash2(c * 7 + n, level * 13 + n * 5, map.seed + 5471),
+        // the column of the picture it stands in, as map points (x + y) / 2 apart
+        across = ((c + 0.3 * (roll(0) - 0.5)) * ALONG) / 64 - (ox - oy) / 2,
+        on = (s: number): [number, number] => [s + across, s - across];
+      let edge = NaN;
+      for (let s = (x + y) / 2 - 0.75; s < (x + y) / 2 + 0.75; s += 0.05) {
+        const [px, py] = on(s);
+        if (Math.round(px) !== x || Math.round(py) !== y) continue;
+        if (high(px, py) >= level + 0.5 && high(...on(s + 0.05)) < level + 0.5) edge = s + 0.025;
+      }
+      if (Number.isNaN(edge)) continue;
+      const [ex, ey] = on(edge),
+        rock = rockAt(level, ex + ox, ey + oy);
+      if (rock < 0.3) continue;
+      high(ex, ey);
+      if (form.close < 0.9 || form.gx + form.gy > -0.8) continue;
+      // the line's own fall in the picture, and the world px from it down to the next one
+      const lean = form.gx - form.gy,
+        down = -(form.gx + form.gy),
+        slant = lean / (2 * down),
+        gap = (32 + 9.8 * down) / down,
+        want = Math.max(13, Math.min(30, 0.86 * gap + 3)) * (0.9 + 0.3 * rock * roll(1));
+      // down the column to where the face ends
+      const seenAt = (at: number) => {
+        form.read(...on(at));
+        return at * 32 - form.h * STEP_PX;
+      };
+      let foot = edge;
+      high(ex, ey);
+      const top = edge * 32 - form.h * STEP_PX;
+      while (foot < edge + 1.2 && seenAt(foot) < top + want) foot += 0.03;
+      const [px, py] = on(foot),
+        tx = Math.round(px),
+        ty = Math.round(py),
+        kind = Math.abs(slant) < 0.1 ? 'flat' : slant > 0 ? 'down' : 'up',
+        turn = (n: number) => 'abc'[(((c * 2 + level) % n) + n) % n],
+        id =
+          Math.abs(slant) > 0.36
+            ? `face_steep_${kind}`
+            : `face_${kind}_${turn(kind === 'flat' ? 2 : 3)}`,
+        scale = (want / FACE_HIGH[id]) * (rock < 0.7 ? 0.8 : 1),
+        z = foot * 32 - (top + want);
+      if (!inside(map, tx, ty) || !DRY.has(map.terrain[ty * map.w + tx])) continue;
+      if (!offStream(map, px, py, 40 * scale)) continue;
+      // a crag that stands here already is the face
+      const taken = [-1, 0, 1].some((dy) =>
+        [-1, 0, 1].some((dx) =>
+          standing(map, tx + dx, ty + dy).some(
+            (q) =>
+              HIGH_AS[nameOf(q)] &&
+              Math.abs(q.x - q.y - px + py) * 32 < 0.2 * WIDE[nameOf(q)] * (q.scale ?? 1) &&
+              Math.abs(q.x + q.y - px - py) < 1,
+          ),
+        ),
+      );
+      if (taken) continue;
+      const lie = (name: string, a: number, b: number, size: number) =>
+        out.push({
+          ...{ id: `land_stone/${name}`, x: px + a + b, y: py - a + b, foam: false },
+          ...{ scale: size, z },
+        });
+      lie('apron', 0, 0, 0.3);
+      out.push({ id: `land_stone/${id}`, x: px, y: py, foam: false, scale, z });
+      if (roll(2) < 0.7)
+        lie(roll(3) < 0.5 ? 'blocks' : 'stones', 0.5 * (roll(4) - 0.5), 0.09, 0.4 + 0.3 * roll(5));
+      if (roll(6) < 0.5) lie('stones', 0.5 * (roll(7) - 0.5), 0.16, 0.35 + 0.25 * roll(8));
+    }
+  return out;
+}
+/** World px the middle of a face's top stands over its foot, as it is drawn. */
+const FACE_HIGH: Readonly<Record<string, number>> = {
+  face_down_a: 23,
+  face_down_b: 17,
+  face_down_c: 23,
+  face_up_a: 23,
+  face_up_b: 17,
+  face_up_c: 21,
+  face_steep_down: 24,
+  face_steep_up: 22,
+  face_flat_a: 23,
+  face_flat_b: 21,
+};
+/** World px a level is high in the picture. */
+const STEP_PX = DEFAULT_RELIEF.step;
+
 /**
  * What joins the crags of tile (x, y) to those that stand a step on, across the slope to the right and
  * up it: a lower rock between the two, so that they are one outcrop and no row of blocks.
@@ -696,8 +839,9 @@ const LINE = 0.12;
 /**
  * Whether crag `p` would stand on the head of one before it, or have one on its own, with no tread
  * between: three of them one on another are a tower and no hillside. The smaller of two goes.
+ * `strip` is how much of the tread (world px) has to show; the one group of a low hill stands closer.
  */
-function stacked(map: GameMap, p: IslePiece) {
+function stacked(map: GameMap, p: IslePiece, strip: number) {
   const high = HIGH_AS[nameOf(p)];
   if (!high) return false;
   const at = (q: IslePiece) => ({
@@ -720,7 +864,7 @@ function stacked(map: GameMap, p: IslePiece) {
         if (Math.abs(other.X - own.X) > LINE * (own.wide + other.wide)) continue;
         const [back, front] = other.Y < own.Y ? [other, own] : [own, other];
         // the front one's top against the back one's foot, with a strip of the tread to be seen
-        if (front.Y - front.high > back.Y + 12) continue;
+        if (front.Y - front.high > back.Y + strip) continue;
         if (own.wide < other.wide || (own.wide === other.wide && own.X < other.X)) return true;
       }
     }
@@ -771,6 +915,18 @@ const rockAbove = (map: GameMap, s: Step) =>
       q = inside(map, x, y) ? stepAtOf(map)(x, y, s.axis) : null;
     return !!q && landOf(map, q) !== 'green' && holds(map, q) && standsAt(map, q) > 0;
   });
+/** Whether tile (x, y) is of a spur of `axis`'s own side one tile wide: lower on both sides of it, for two tiles and more. */
+function onRib(map: GameMap, x: number, y: number, axis: 0 | 1) {
+  if (x < 2 || y < 2 || x > map.w - 3 || y > map.h - 3) return false;
+  const level = levelAt(map, x, y),
+    a = 1 - axis,
+    b = axis,
+    thin = (p: number, q: number) =>
+      levelAt(map, p, q) === level &&
+      levelAt(map, p + a, q + b) < level &&
+      levelAt(map, p - a, q - b) < level;
+  return thin(x, y) && (thin(x + b, y + a) || thin(x - b, y - a));
+}
 const rocks = new WeakMap<Uint8Array, Map<number, readonly IslePiece[]>>();
 function layRock(map: GameMap, x: number, y: number): readonly IslePiece[] {
   const out: IslePiece[] = [];
@@ -780,7 +936,8 @@ function layRock(map: GameMap, x: number, y: number): readonly IslePiece[] {
     const over = stoniness(map, s) - STONE_FROM;
     const stands = standsAt(map, s),
       [far, way] = stands ? [0, 1] : beside(map, s);
-    if (over < -0.2 && !far) continue;
+    const rib = !stands && onRib(map, x, y, axis);
+    if (over < -0.2 && !far && !rib) continue;
     const wx = x + map.originX,
       wy = y + map.originY,
       roll = (n: number) => hash2(wx * 2 + axis + n * 13, wy * 2 - n * 9, map.seed + 5457 + n),
@@ -799,12 +956,39 @@ function layRock(map: GameMap, x: number, y: number): readonly IslePiece[] {
       // the size at which a picture's top is level with the upper tread, a little back from its edge
       fits = (id: string, o: number) => (rise * STEP + 16 * o + 7) / HIGH_AS[id],
       along = (roll(1) - 0.5) * 0.55;
+    // a spur one tile wide has rock in its side to the camera, so that it stands up and is no pale stripe:
+    // a mass here and a mass there, no kerb, with low growth and fallen stones on the turf between
+    if (rib) {
+      const run = axis ? wx : wy,
+        mass = ((run % 4) + 4) % 4,
+        big = mass === Math.floor(4 * hash2(Math.floor(run / 4), axis ? wy : wx, map.seed + 5477));
+      if (big) {
+        const id = axis
+            ? ['face_down_a', 'face_down_c', 'face_flat_a'][Math.floor(3 * roll(120))]
+            : ['face_up_a', 'face_up_c', 'face_flat_b'][Math.floor(3 * roll(120))],
+          tall = FACE_HIGH[id];
+        put('apron', 0, 0.3, 0.34);
+        put(
+          id,
+          0.3 * (roll(121) - 0.5),
+          0.34,
+          ((rise * STEP + 13) / tall) * (0.95 + 0.25 * roll(122)),
+        );
+      } else if (roll(123) < 0.6)
+        put(
+          roll(124) < 0.5 ? 'dwarf_pine' : roll(125) < 0.5 ? 'blocks' : 'sunk_crag',
+          0.6 * (roll(126) - 0.5),
+          0.12 + 0.3 * roll(127),
+          0.55 + 0.3 * roll(128),
+        );
+      continue;
+    }
     // on a low hill the great ones keep to its one group
     const low = landOf(map, s) === 'stony';
     if (stands) {
       const great = stands > 1;
       {
-        const id = FACES[(((wx * 5 + wy * 7 + axis * 3 + Math.floor(roll(3) * 2)) % 12) + 12) % 12],
+        const id = FACES[(((wx * 2 + wy * 3 + axis * 6) % 12) + 12) % 12],
           // close to the step, which it holds up: its top is the edge of the upper turf
           o = great ? (low ? 0.4 : 0.32) + 0.16 * roll(4) : 0.24 + 0.14 * roll(4),
           swell = great

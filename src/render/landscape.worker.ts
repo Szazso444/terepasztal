@@ -64,8 +64,11 @@ import {
   between,
   earthAt,
   edgeAt,
+  farLight,
   HillForm,
+  openAt,
   slopeLight,
+  spurAt,
   stepLight,
   withinStep,
   type SlopeLight,
@@ -105,7 +108,7 @@ const pooled = new ShadePainter();
 const litter = new LitterPainter();
 /** The hill through the steps of stony ground, and its light at the point being painted (land/treads.ts). */
 const hill = new HillForm(),
-  onSlope: SlopeLight = { light: 1, shade: 0, bare: 0, patch: 0 };
+  onSlope: SlopeLight = { light: 1, shade: 0, bare: 0, patch: 0, open: 0, rim: 0, blue: 0 };
 /** The mesa's cliffs (mesaRock.ts). */
 let cliffs: MesaRock;
 /** Its dry washes (mesaWash.ts). */
@@ -123,6 +126,8 @@ const CALM = [128, 134, 72],
   EARTH_STONE = [176, 168, 146];
 /** What a dry patch of the treads has more than a fresh one of red, green and blue. */
 const TREAD_PATCH = [0.13, 0.07, 0.06];
+/** How dark the turf of a bank may be before any shade. */
+const TURF_LEAST = 112;
 /** What short grass by a summit is against the turf below it: straw. */
 const PALE_GRASS = [0.3, 0.17, 0.42];
 /** The level from which no turf grows on the banks of stony ground. */
@@ -497,6 +502,10 @@ self.onmessage = async (event: MessageEvent) => {
           (relief.tiles?.[tileIndex] ?? 0) < TURF_TILL
         ) {
           land.turf(source, wx, wy, part);
+          // (a steep flank would stretch a dark tuft of it into a hole)
+          const plain = lumaOf(part);
+          if (plain < TURF_LEAST)
+            for (let c = 0; c < 3; c++) part[c] *= 1 + 0.75 * (TURF_LEAST / Math.max(1, plain) - 1);
           // toward the top the treads are short pale grass
           const crown =
             unit((z / relief.style.step - 1.1) / 1.3) * (1 - unit((slope - 0.35) / 0.4));
@@ -639,7 +648,9 @@ self.onmessage = async (event: MessageEvent) => {
           // how much its levels follow each other closely (land/treads.ts)
           crowd = 0,
           // how much of the blades of its banks (land/verdure.ts) stands
-          bladed = 1;
+          bladed = 1,
+          // how much of a bank's face the winter's snow leaves bare
+          faceOpen = 0;
         if (raised && !solid) takes = groundShade(color, terrain === Terrain.Forest, steep ?? 0);
         // a grassy bank has a light of its own (land/bank.ts), and little of the broad one
         const turned = raised && !solid && red < 1 && relief.tiles !== undefined;
@@ -650,13 +661,13 @@ self.onmessage = async (event: MessageEvent) => {
           unshaded = lumaOf(color);
           // a side that runs up the picture is seen edge on, and all its shade lies on one spot
           const edgeOn = (1 - Math.min(1, Math.abs(bank.near) * 1.5)) * (1 - Math.min(1, sand));
-          bank.foot *= 1 - 0.5 * edgeOn;
-          bank.on *= 1 - 0.45 * edgeOn;
+          bank.foot *= 1 - (stony > 0 ? 0.85 : 0.5) * edgeOn;
+          bank.on *= 1 - (stony > 0 ? 0.8 : 0.45) * edgeOn;
           if (stony > 0 && relief.style.crags) {
             const much = Math.min(1, stony);
             // the next step begins where the shade of this one would still lie
             bank.foot *= 1 - 0.55 * much;
-            if (winter === 0 && nearEdge(tileIndex)) {
+            if (nearEdge(tileIndex)) {
               const { step } = relief.style,
                 here = z / step,
                 dry = much * (1 - Math.max(waterWeight, ice, rubble)),
@@ -670,23 +681,47 @@ self.onmessage = async (event: MessageEvent) => {
                 bare = 0;
               if (close < 1) {
                 face = withinStep(relief.tiles!, map.w, map.h, tx, ty, here);
-                const edge =
-                    face > 0 ? 0 : edgeAt((px, py) => heightAt(px, py) / step, tx, ty, here),
+                const at = (px: number, py: number) => heightAt(px, py) / step,
+                  spur = face > 0 ? 0 : spurAt(at, tx, ty, here),
+                  // on a spur the light of both its sides would meet: the edge to the camera alone has it
+                  edge = face > 0 ? 0 : edgeAt(at, tx, ty, here) ** (1 + 2 * spur),
                   top = Math.ceil(here - 0.01);
                 k = stepLight(face, edge, top, wx, wy, between.rise);
+                if (k < 1) k += (1 - k) * 0.75 * edgeOn;
+                bladed *= 1 - 0.8 * edgeOn * much;
+                if (bank.near < 0) {
+                  k *= 1 + (farLight(at, tx, ty, here, wx, wy) - 1) * (1 - spur);
+                  // (behind a flank of several levels nothing but their edges shows)
+                  bank.foot *= 1 - 0.7 * much;
+                }
+                bladed *= 1 - 0.7 * spur;
+                if (winter > 0 && face > 0 && bank.near > 0)
+                  faceOpen = openAt(face, top, wx, wy) * unit(bank.near * 2) * dry * (1 - close);
                 if (face > 0 && bank.near > 0)
                   bare = face < 0.7 ? earthAt(top, face / 0.68, wx, wy) : 0;
               }
               if (close > 0) {
-                slopeLight(hill, wx, wy, X, Y, onSlope);
+                slopeLight(hill, wx, wy, X, Y, onSlope, winter > 0 ? 0.4 : 1);
                 k += (onSlope.light - k) * close;
                 bare += (onSlope.bare - bare) * close;
                 // the treads are of drier and of fresher ground, in patches larger than a step
                 for (let c = 0; c < 3; c++)
                   color[c] *= 1 + TREAD_PATCH[c] * onSlope.patch * close * dry;
                 // no pale tuft stands in the shade of a bank, and none of the tiles' own light is left
-                const calm = 0.62 * onSlope.shade * close * dry;
+                const calm = 0.3 * onSlope.shade * close * dry;
                 for (let c = 0; c < 3; c++) color[c] += (CALM[c] - color[c]) * calm;
+                if (winter > 0) {
+                  // the treads carry more of it than level ground, as it slides off the banks
+                  const lie = open > 0 ? land.form() * open : 0,
+                    torn = open > 0 ? land.breaks() * open : 0,
+                    more = winterSnow(wx, wy, Math.min(0.98, winter + 0.5), lie, torn);
+                  fallen +=
+                    (Math.max(fallen, more, onSlope.rim) * (1 - ice) * (1 - 0.7 * road) - fallen) *
+                    close *
+                    dry;
+                  faceOpen += (onSlope.open - faceOpen) * close * dry;
+                  edge *= 1 - close;
+                }
                 bank.on *= 1 - close;
                 bank.foot *= 1 - close;
                 bank.crest *= 1 - close;
@@ -800,7 +835,7 @@ self.onmessage = async (event: MessageEvent) => {
             Math.max(waterWeight, 0.35 * ice, 0.25 * rubble),
             source,
             fallen,
-            -1,
+            faceOpen > 0.01 ? 1 - faceOpen : -1,
           );
           // the shade of a soft bank is broad: the slope's own, a narrow dark line, is little of it
           if (turned && bank.soft > 0 && shade < 1)
@@ -861,6 +896,15 @@ self.onmessage = async (event: MessageEvent) => {
         // (what is left in summer lies level, clean and white)
         if (turned && snowed > 0) {
           lightSnow(color, bank, snowed * (1 - (steep ?? 0)) * (winter > 0 ? 1 : 0.3));
+          if (winter > 0 && crowd > 0) {
+            // on a slope of many steps: white along each edge, blue in the face and down to its foot
+            const much = snowed * crowd,
+              white = 0.6 * onSlope.rim * much;
+            for (let c = 0; c < 3; c++) {
+              color[c] *= 1 - SNOW_FACE[c] * onSlope.blue * much;
+              color[c] += (255 - color[c]) * white;
+            }
+          }
         }
         if (edge > 0 && sand < 0.5)
           for (let c = 0; c < 3; c++) color[c] *= 1 - EDGE_SHADE[c] * edge * (1 - waterWeight);
@@ -1423,6 +1467,8 @@ const ICE_TONE = [0.76, 0.82, 0.78];
 /** The moraine's rubble: grey, under the same light. */
 const STREAM_STONE = [1.1, 1, 0.83];
 const RUBBLE_TONE = [0.72, 0.76, 0.74];
+/** What the face of a step takes of the light on snow. */
+const SNOW_FACE = [0.34, 0.22, 0.08];
 /** Rime on grass. */
 const RIME = [206, 212, 208];
 /** What the grass between patches of snow keeps of its light in red, green and blue: straw. */

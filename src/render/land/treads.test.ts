@@ -74,7 +74,8 @@ describe('the light of a slope where level follows level', () => {
   });
 
   it('draws each level as one long line that runs straight on, whatever the tiles do', () => {
-    const out = { light: 1, shade: 0, bare: 0, patch: 0 };
+    const out = { light: 1, shade: 0, bare: 0, patch: 0, open: 0, rim: 0, blue: 0 };
+    // (the line of the ground itself: the blades that hang over it are of unequal length on purpose)
     // along one level of the plane (2 down along x is 1 up along -y) the edge stays in one place
     for (const at of [58.8, 61.8, 64.8]) {
       const places: number[] = [];
@@ -84,7 +85,7 @@ describe('the light of a slope where level follows level', () => {
         for (let d = -0.6; d <= 0.6; d += 0.02) {
           const x = (118 - at - y) / 2 + d / 2;
           form.read(x, y);
-          slopeLight(form, x, y, (x - y) * 32, (x + y) * 16 - form.h * 10, out);
+          slopeLight(form, x, y, (x - y) * 32, (x + y) * 16 - form.h * 10, out, 0);
           if (out.light > best) {
             best = out.light;
             where = d;

@@ -424,6 +424,7 @@ async function picture(args: string[]) {
               s: p.scale ?? 1,
               flip: p.flip,
               flat: p.flat,
+              dy: p.z === undefined ? 0 : Math.round(up(p.x, p.y) - p.z),
             });
       }
     const draw = (key: string, q: Thing, a = 1) => {
@@ -479,7 +480,7 @@ async function picture(args: string[]) {
       .map((q) => [
         (litter as Any).litterOf(q.key, q.s),
         Math.round((q.x - q.y) * 32),
-        Math.round((q.x + q.y) * 16 - up(q.x, q.y)),
+        Math.round((q.x + q.y) * 16 - up(q.x, q.y)) + (q.dy ?? 0),
         q.s,
       ])
       .sort((p, q) => p[2] - q[2]);
@@ -546,7 +547,7 @@ async function picture(args: string[]) {
         if (!f) return;
         const k = q.s / f.res,
           l = (q.x - q.y) * 32 - x0 - (q.flip ? f.w - f.ax : f.ax) * k,
-          t = (q.x + q.y) * 16 - up(q.x, q.y) - y0 - f.ay * k,
+          t = (q.x + q.y) * 16 - up(q.x, q.y) + (q.dy ?? 0) - y0 - f.ay * k,
           area =
             Math.max(0, Math.min(vw, l + f.w * k) - Math.max(0, l)) *
             Math.max(0, Math.min(vh, t + f.h * k) - Math.max(0, t));

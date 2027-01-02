@@ -24,6 +24,8 @@ export interface IslePiece extends BankPiece {
   flat?: boolean;
   /** drawn the other way round; only for a piece whose light does not show it */
   flip?: boolean;
+  /** how high (world px) it stands, where that is not the height of the ground at its foot */
+  z?: number;
   /** the shadow alone, of a palm the map itself has here */
   shadow?: boolean;
 }

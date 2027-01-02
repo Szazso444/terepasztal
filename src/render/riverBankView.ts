@@ -384,7 +384,8 @@ export class RiverBanks {
 
   private place(piece: BankPiece & Partial<IslePiece>): Placed {
     const { host } = this,
-      at = host.surface(piece.x, piece.y);
+      own = host.surface(piece.x, piece.y),
+      at = piece.z === undefined ? own : { x: own.x, y: (piece.x + piece.y) * 16 - piece.z };
     const { atlas, ground } = host,
       { scale = 1, sheet = 'banks', id } = piece,
       sunken = SUNKEN.has(id),
