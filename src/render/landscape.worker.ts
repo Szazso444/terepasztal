@@ -583,14 +583,20 @@ self.onmessage = async (event: MessageEvent) => {
           unshaded = 0,
           banked = 1;
         if (raised && !solid) takes = groundShade(color, terrain === Terrain.Forest, steep ?? 0);
+        // every level of the sand has a tone of its own, paler and yellower the higher it lies
+        if (dry > 0 && red < 1 && !solid) {
+          const up = Math.min(3, z / relief.style.step) - 1,
+            k = Math.min(1, dry) * (1 - red) * (up < 0 ? up * 1.15 : up * 0.75);
+          color[0] *= 1 + 0.045 * k;
+          color[1] *= 1 + 0.056 * k;
+          color[2] *= 1 + 0.07 * k;
+        }
         // a grassy bank has a light of its own (land/bank.ts), and little of the broad one
         const turned = raised && !solid && red < 1 && relief.tiles !== undefined;
         if (turned) {
           const near = nearEdge(tileIndex);
           if (near && dry < 1) bankAt(map, relief, heightAt, tx, ty, land.breaks(), bank);
           else bank.on = bank.face = bank.crest = bank.foot = 0;
-          if (dry > 0 && sandWalls.any && !near)
-            sandWalls.slideOver(py * width + px, tx + ty, z, color, Math.min(1, dry) * (1 - red));
           if (dry > 0 && near) {
             const slip = slipOf(relief, map.w, map.h, tx, ty);
             sandy = true;
@@ -610,8 +616,11 @@ self.onmessage = async (event: MessageEvent) => {
                 ] as const),
               );
             }
-            if (sandWalls.any) sandWalls.slideOver(py * width + px, tx + ty, z, color, slipped);
           }
+          if (dry > 0 && sandWalls.any)
+            sandWalls.edge.paint(
+              ...([px, py, tx + ty, z, wx, wy, color, Math.min(1, dry) * (1 - red)] as const),
+            );
           unshaded = lumaOf(color);
           lightBank(
             color,

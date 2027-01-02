@@ -163,8 +163,8 @@ function ballCanvas(variant: number) {
   const g = c.getContext('2d')!,
     h = (q: number, k: number) => lot(variant * 97 + q, k, 490),
     middle = g.createRadialGradient(o, o, 0, o, o, BALL_R * 0.82);
-  middle.addColorStop(0, 'rgba(104,80,52,0.62)');
-  middle.addColorStop(0.65, 'rgba(120,94,62,0.36)');
+  middle.addColorStop(0, 'rgba(104,80,52,0.4)');
+  middle.addColorStop(0.65, 'rgba(120,94,62,0.2)');
   middle.addColorStop(1, 'rgba(120,94,62,0)');
   g.fillStyle = middle;
   g.beginPath();

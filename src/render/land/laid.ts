@@ -329,9 +329,9 @@ export class LaidPictures {
           q = (v - Math.max(0, u) * 0.12) / deep,
           far =
             Math.hypot(p < 0 ? p / 1.1 : p / 1.45, q) +
-            (surfaceNoise(u / 6 + own, v / 3 - own, 4633) - 0.5) * 0.34;
+            (surfaceNoise(u / 6 + own, v / 3 - own, 4633) - 0.5) * 0.5;
         if (far >= 1) continue;
-        const thick = unit((1 - far) / 0.55),
+        const thick = unit((1 - far) / 0.9),
           cover = thick * thick * (3 - 2 * thick) * 0.88,
           // it climbs from the left into the light, and what looks away lies in a soft shade
           light = unit(0.62 - p * 0.42 - q * 0.3),

@@ -495,8 +495,12 @@ const evenBeside = (map: GameMap, x: number, y: number) =>
 export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[] {
   return setOn(map, x, y, ctx)
     .filter((p) => p.id !== 'land_desert/acacia' || evenBeside(map, x, y))
-    .map((p) => offRim(map, x, y, twinned(p)));
+    .map((p) => offRim(map, x, y, twinned(p)))
+    .filter((p) => !/land_desert\/(date|young)_palm/.test(p.id) || footDry(map, p.x, p.y, ctx));
 }
+/** Whether a palm at (x, y) has ground all round its foot: none stands in the water. */
+const footDry = (map: GameMap, x: number, y: number, ctx: BankContext) =>
+  [-0.24, 0.24].every((a) => [-0.24, 0.24].every((b) => !wetAt(map, x + a, y + b, ctx)));
 function setOn(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[] {
   if (ctx.occupied(x, y) || ctx.paved(x, y) || ctx.deck(x, y)) return [];
   const book = bookAt(map, x, y),

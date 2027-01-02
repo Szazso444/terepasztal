@@ -30,8 +30,13 @@ function desert(seed: number) {
     }
   return { map, relief: buildRelief(map, new Set()) };
 }
-function painted(seed: number, area: { x: number; y: number; w: number; h: number }, cold = false) {
-  const { map, relief } = desert(seed),
+function painted(
+  seed: number,
+  area: { x: number; y: number; w: number; h: number },
+  cold = false,
+  land = () => desert(seed),
+) {
+  const { map, relief } = land(),
     { x, y, w, h } = area,
     pic = {
       ...{ left: (x - y - h) * 32 - 4, top: (x + y - 1) * 16 - 101, scale: 1 },
@@ -51,7 +56,7 @@ function painted(seed: number, area: { x: number; y: number; w: number; h: numbe
       rock = [0, 0, 0],
       sand = [255, 255, 255];
     walls.over(j * pic.width + i, bx + by + z / 16, z, rock, 1);
-    walls.slideOver(j * pic.width + i, bx + by + z / 16, z, sand, 1);
+    walls.edge.paint(i, j, bx + by + z / 16, z, bx + z / 32, by + z / 32, sand, 1);
     return { tx: bx + z / 32, ty: by + z / 32, rock: rock[0], sand: sand[0] };
   };
   return { walls, at };
@@ -92,31 +97,46 @@ describe('the rock in the steps of the sand', () => {
   });
 });
 
-describe('the slide under a crest', () => {
-  it.each([false, true])(
-    'tells the step along all of it, no two stretches alike (winter: %s)',
-    (cold) => {
-      const { at } = painted(8, { x: 12, y: 12, w: 24, h: 24 }, cold),
-        reach: number[] = [];
-      let columns = 0,
-        told = 0;
-      for (let X = -300; X < 300; X += 3) {
-        let dark = 255,
-          run = 0;
-        for (let Y = 420; Y < 900; Y++) {
-          const own = at(X, Y);
-          if (!own || own.tx < 14 || own.ty < 14 || own.tx > 34 || own.ty > 34) continue;
-          dark = Math.min(dark, own.sand);
-          if (own.sand < 246) run++;
+/** A round hill, or a round hollow, in the middle of a desert of level 1. */
+function round(seed: number, up: boolean) {
+  const { map } = desert(seed);
+  for (let y = 0; y < 48; y++)
+    for (let x = 0; x < 48; x++)
+      map.generatedLevel![y * 48 + x] = Math.hypot(x - 24, y - 24) < 6 ? (up ? 2 : 0) : 1;
+  return { map, relief: buildRelief(map, new Set()) };
+}
+
+describe('the step of the sand', () => {
+  const cases = [true, false].flatMap((up) => [false, true].map((cold) => [up, cold] as const));
+  it.each(cases)(
+    'is told on every side of a hill and of a hollow (hill %s, winter %s)',
+    (up, cold) => {
+      let told = 0,
+        all = 0;
+      const tones = { front: [] as number[], back: [] as number[] };
+      for (const seed of [3, 8, 21]) {
+        const { at } = painted(seed, { x: 12, y: 12, w: 24, h: 24 }, cold, () => round(seed, up));
+        for (let turn = 0; turn < 72; turn++) {
+          const a = (turn / 72) * 2 * Math.PI,
+            // out from the middle on the map, as the picture shows it
+            dx = Math.cos(a),
+            dy = Math.sin(a);
+          let dark = 255;
+          for (let r = 3.5; r < 9; r += 0.02) {
+            const own = at((dx - dy) * 32 * r, (48 + (dx + dy) * r) * 16 - 10);
+            if (own) dark = Math.min(dark, own.sand);
+          }
+          all++;
+          if (dark < 222) told++;
+          const faces = (dx + dy) * (up ? 1 : -1);
+          if (faces > 0.7) tones.front.push(dark);
+          else if (faces < -0.9) tones.back.push(dark);
         }
-        if (!run) continue;
-        columns++;
-        if (dark < 235) told++;
-        reach.push(run);
       }
-      expect(columns).toBeGreaterThan(60);
-      expect(told / columns).toBeGreaterThan(0.95);
-      expect(Math.max(...reach)).toBeGreaterThan(2 * Math.min(...reach));
+      expect(told / all).toBeGreaterThan(0.9);
+      // and which side is the higher is told by it: a face is deeper than the shade behind a step
+      const mean = (l: number[]) => l.reduce((s, v) => s + v, 0) / l.length;
+      expect(mean(tones.front)).toBeLessThan(mean(tones.back) - 15);
     },
   );
 });

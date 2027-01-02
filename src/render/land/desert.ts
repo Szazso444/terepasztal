@@ -240,7 +240,8 @@ const DUNES = 0,
   LOWS = 10,
   TRAIL = 11,
   RILL = 12,
-  WARP = 13;
+  WARP = 13,
+  LEVEL = 14;
 
 /** Grains and pebbles on the sand at world point (wx, wy): each pebble lit from the left and with its shade at its right. */
 function grit(wx: number, wy: number, share: number, color: number[]) {
@@ -267,7 +268,7 @@ function grit(wx: number, wy: number, share: number, color: number[]) {
 function forms(season: Season): Forms {
   const sand = sandOf(season);
   return {
-    planes: 14,
+    planes: 15,
     under: 3,
     survey(s, out) {
       const d = at(s),
@@ -312,6 +313,7 @@ function forms(season: Season): Forms {
         (surfaceNoise(s.wx / 2.7 + 6.1, s.wy / 2.7 - 1.3, 4187) - 0.5) * 1.5 +
         (surfaceNoise(s.wx / 1.1 - 2.6, s.wy / 1.1 + 4.4, 4189) - 0.5) * 0.36 +
         s.high * 0.9;
+      out[LEVEL] = s.high;
       out[SWELL] =
         ((surfaceNoise(s.wx / 6.3 + 0.13, s.wy / 6.3 - 0.13, 4147) -
           surfaceNoise(s.wx / 6.3 - 0.13, s.wy / 6.3 + 0.13, 4147)) *
@@ -479,7 +481,13 @@ function forms(season: Season): Forms {
       }
       // grain and small stones, as sharp as what stands there, in places; between them the sand is calm
       const rough = step(
-        (surfaceNoise(wx / 1.7 + 3.1, wy / 1.7 - 5.2, 4173) - 0.55 + fray * 0.12) / 0.12,
+        // (the lower the ground the stonier, as the sand is blown up out of the hollows)
+        (surfaceNoise(wx / 1.7 + 3.1, wy / 1.7 - 5.2, 4173) -
+          0.53 +
+          0.15 * Math.max(0, 1 - v[LEVEL]) -
+          0.05 * Math.max(0, v[LEVEL] - 1) +
+          fray * 0.12) /
+          0.12,
       );
       if (rough > 0.02 && !lee) grit(wx, wy, rough * (1 - 0.6 * v[RIPPLES]), color);
       // the prints of those who came this way, left and right by turns

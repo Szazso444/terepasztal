@@ -106,9 +106,11 @@ function swing(wx: number, wy: number) {
   const bow =
       (surfaceNoise(wx / 4.3 + 4.7, wy / 4.3 - 2.2, 5421) - 0.5) * 1.25 +
       (surfaceNoise(wx / 1.7 - 3.1, wy / 1.7 + 6.4, 5423) - 0.5) * 0.75,
+    // and no stretch of it is straight
+    fine = (surfaceNoise(wx / 0.7 + 2.3, wy / 0.7 - 5.1, 5427) - 0.5) * 0.3,
     // where it has slid down the crest stands back
     slump = unit((surfaceNoise(wx / 1.9 + 9, wy / 1.9 + 3, 5425) - 0.62) / 0.36) * 0.26;
-  return Math.max(-MOST, Math.min(MOST, bow - slump));
+  return Math.max(-MOST, Math.min(MOST, bow + fine - slump));
 }
 
 /** Tiles a face of stone is wide. */
@@ -541,13 +543,14 @@ export function paintFace(color: number[], f: Face, soft: number, matter: number
   const q = down / wide,
     tongue = tongueAt(cx, cy),
     // a slide carries the face on over the ground
-    reach = 1.2 + 0.85 * tongue;
+    reach = 1.05 + 0.3 * tongue;
   if (q >= reach) return;
   const g = Math.max(0, q) / reach,
     slide = slideAt(cx, cy) * Math.min(1, 0.25 + g * 2.4),
     // one flank of a slide is turned to the light and one away
     flank = (tongueAt(cx + f.tx * 0.05, cy + f.ty * 0.05) - tongue) * Math.min(1, q * 2.5),
-    left = 1 - unit((g - 0.3) / 0.7);
+    // (it keeps its tone to the foot, and ends there)
+    left = 1 - unit((g - 0.79) / 0.21);
   faceTone(Math.max(0, Math.min(1, g * 1.05 + slide * 0.05 + 0.1 * tongue)), away, cold, tone);
   const cover = f.share * left * Math.max(0, Math.min(1, down / soft + 0.5)),
     relief = (-flank * 62 + (tongue - 0.4) * 9 * Math.min(1, q * 2)) * (0.45 + 0.55 * away);
@@ -600,79 +603,35 @@ function lightSide(
   matter: number,
   cold: number,
 ) {
+  // a step's own face, lip and shade are in sandEdge.ts, which knows how much of it the camera sees
+  if (!s.mound) return;
   const { t, wide, nx, ny } = s,
     // tiles above the crest; below 0 down the face and on over the ground before its foot
-    over = (t - 1) * wide,
-    // the sun stands to the left and a little back: 1 on the side away from it
-    toSun = (nx - ny) / Math.SQRT2;
-  if (s.mound) {
-    // its back climbs into the light, and what of it is turned from the sun lies a shade deeper
-    if (s.body > 0)
-      for (let c = 0; c < 3; c++)
-        color[c] +=
-          (WARM.fan[c] + (COLD.fan[c] - WARM.fan[c]) * cold + 6 - color[c]) * s.body * 0.42 * share;
-    if (s.horn <= 0) return;
+    over = (t - 1) * wide;
+  // its back climbs into the light, the more the nearer to the crest
+  if (s.body > 0) {
+    const k = s.body * (0.3 + 0.35 * unit(1 - over / 0.5)) * share;
+    for (let c = 0; c < 3; c++)
+      color[c] += (WARM.fan[c] + (COLD.fan[c] - WARM.fan[c]) * cold + 12 - color[c]) * k;
   }
-  share *= s.left * (1 - 0.6 * s.weak);
-  if (share <= 0) return;
+  if (s.horn <= 0 || share <= 0) return;
   const crest = Math.min(0, over),
     f = face;
   f.down = -over;
   f.cx = wx - nx * crest;
   f.cy = wy - ny * crest;
-  // no two stretches of a crest have a face of one length or one depth of shade
-  const long = s.mound ? 0.7 : surfaceNoise(f.cx / 1.9 - 4, f.cy / 1.9 + 9, 5451),
-    deep = s.mound
-      ? 0.72
-      : 0.34 + 0.84 * unit((surfaceNoise(f.cx / 1.5 + 5, f.cy / 1.5, 5453) - 0.3) / 0.4);
-  // (the slope itself is short, as every tile's middle lies level; the sand that has slid runs on)
-  f.wide = s.mound ? wide * 1.6 : wide * 0.7 + 0.12 + 0.8 * long;
+  f.wide = wide * 1.15;
   f.tx = -ny;
   f.ty = nx;
-  f.away = s.mound ? 1 : 0.3 + 0.7 * unit(0.5 - toSun * 0.62);
-  // of a face behind a hill only the ground beyond it is seen, in a little shade
-  const behind = unit((nx + ny - 0.35) / 0.5);
-  // (what looks to the camera has its slide from sandWalls.ts, which knows how far the sand has run)
-  f.share =
-    share *
-    (s.mound ? 1 : 0.72 * (1 - unit((-nx - ny + 0.25) / 0.65))) *
-    (s.mound ? s.horn : 1) *
-    (1 - behind) *
-    (1 - 0.34 * s.ramp) *
-    deep *
-    (1 - 0.3 * s.stone);
+  f.away = 0.8;
+  f.share = share * s.horn * 0.74;
   paintFace(color, f, soft, matter, cold);
-  if (behind > 0 && over < 0 && t > -0.4) {
-    // the rear of a hill has no edge: it goes over into a soft shade and out of it again
-    const q = 1 - t,
-      dim =
-        share *
-        behind *
-        0.56 *
-        unit(q / 0.55) *
-        unit((1.4 - q) / 0.8) *
-        (1 - 0.45 * unit(0.5 + toSun));
-    for (let c = 0; c < 3; c++)
-      color[c] += (WARM.shade[c] + (COLD.shade[c] - WARM.shade[c]) * cold - color[c]) * dim;
-  }
-  if (over >= 0 && !s.mound) {
-    // the swept ground behind the crest climbs into the light; at a hill's rear there is none to climb to
-    const glow = share * 0.24 * (1 - behind) * unit(1 - over / 0.42);
-    for (let c = 0; c < 3; c++)
-      color[c] += (WARM.crest[c] + (COLD.crest[c] - WARM.crest[c]) * cold - 14 - color[c]) * glow;
-  }
   // it catches the light where it is sharp, and here and there the wind has rounded it
-  const sharp = unit((surfaceNoise(wx * 0.9 + 3, wy * 0.9 + 8, 5437) - 0.34) / 0.3),
-    sunny = s.mound ? 0.75 * s.horn : unit(0.3 + toSun * 0.6);
+  const sharp = unit((surfaceNoise(wx * 0.9 + 3, wy * 0.9 + 8, 5437) - 0.34) / 0.3);
   lightCrest(
     color,
     over,
-    share *
-      (s.mound ? 0.12 + 0.72 * sharp : 0.2 + 0.12 * sharp) *
-      sunny *
-      (1 - behind) *
-      (1 - 0.85 * s.ramp) *
-      (1 - unit(s.held * 2.5)),
+    share * (0.3 + 0.5 * sharp) * 0.8 * s.horn,
     soft * (0.7 + 0.7 * sharp),
     cold,
   );

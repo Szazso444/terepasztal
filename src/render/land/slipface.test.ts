@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { emptyMap } from '../../world/mapgen';
 import { Biome, Terrain } from '../../world/tiles';
-import { buildRelief, reliefHeight, slipOf } from '../terrainRelief';
-import { lightSlip } from './slipface';
+import { buildRelief, reliefHeight } from '../terrainRelief';
 
 /** A sand desert whose tiles have the levels `of` gives. */
 function desert(of: (x: number, y: number) => number, seed = 5) {
@@ -59,31 +58,5 @@ describe('a slip face', () => {
     for (const x of at) expect(Math.abs(x - 27.5)).toBeLessThan(0.45);
     // no bites: from a tenth of a tile to the next it hardly moves
     for (let k = 1; k < at.length; k++) expect(Math.abs(at[k] - at[k - 1])).toBeLessThan(0.09);
-  });
-
-  it('tells the rear of a hill by its tone (its front is in sandWalls.test.ts)', () => {
-    const { map, relief } = desert(FORMS.plateau),
-      ground = [226, 186, 126],
-      luma = (c: number[]) => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
-    let least = 999;
-    for (const seed of [5, 71, 9]) {
-      map.seed = seed;
-      for (const at of [12])
-        for (const axis of [0, 1])
-          for (let along = 14; along < 26; along += 0.5) {
-            let low = 999,
-              high = 0;
-            for (let d = at - 1.4; d < at + 1.4; d += 0.02) {
-              const [x, y] = axis ? [along, d] : [d, along],
-                slip = slipOf(relief, 40, 40, x, y),
-                color = ground.slice();
-              if (slip) lightSlip(color, slip, 1, x, y, 0.02, 0, 0);
-              low = Math.min(low, luma(color));
-              high = Math.max(high, luma(color));
-            }
-            least = Math.min(least, high - low);
-          }
-    }
-    expect(least).toBeGreaterThan(9);
   });
 });

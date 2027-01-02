@@ -101,7 +101,7 @@ describe('the places and drifts of open land', () => {
         originY: map.originY - wide,
         props: new Map(),
       };
-    const planes = ['terrain', 'biome', 'climate', 'generatedLevel'] as const;
+    const planes = ['terrain', 'biome', 'climate', 'generatedLevel', 'flowDir'] as const;
     for (const plane of planes) {
       const from = map[plane];
       if (!from) continue;
