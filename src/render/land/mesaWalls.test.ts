@@ -259,7 +259,7 @@ describe('the painted cliffs of the red country', () => {
     expect(seen).toBeGreaterThan(5000);
   });
 
-  it('part no rim into pieces shorter than a third of a tile', () => {
+  it('part no rim into pieces shorter than half a tile', () => {
     const map = land(),
       walls = new MesaWalls();
     walls.sheet = sheet;
@@ -272,19 +272,21 @@ describe('the painted cliffs of the red country', () => {
     const map = land(),
       relief = buildRelief(map, new Set()),
       out: { id: number; edge: number; y: number }[] = [];
-    // along the straight front under row 15
-    for (let x = 9; x < 13; x += 0.02) {
-      let y = 15;
-      while (reliefHeight(map, relief, x, y) > 15) y += 0.005;
-      const { id, edge } = buttressAt(x, 15.5);
-      out.push({ id, edge, y });
-    }
+    // along the two straight fronts, under row 15 and beside column 15
+    for (const turned of [false, true])
+      for (let x = 8; x < 14; x += 0.02) {
+        let y = 15;
+        while ((turned ? reliefHeight(map, relief, y, x) : reliefHeight(map, relief, x, y)) > 15)
+          y += 0.005;
+        const { id, edge } = turned ? buttressAt(15.5, x) : buttressAt(x, 15.5);
+        out.push({ id: id + (turned ? 1e6 : 0), edge, y });
+      }
     expect(new Set(out.map((o) => o.id)).size).toBeGreaterThan(4);
     // each end of a buttress against the ground of the wall a little to either side of it
     let clefts = 0,
       back = 0;
     for (let n = 8; n < out.length - 8; n++) {
-      if (out[n].id === out[n - 1].id) continue;
+      if (out[n].id === out[n - 1].id || out[n].id > 1e6 !== out[n - 1].id > 1e6) continue;
       clefts++;
       if (out[n].y < (out[n - 8].y + out[n + 8].y) / 2 - 0.004) back++;
     }

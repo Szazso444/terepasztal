@@ -533,12 +533,15 @@ export function buttressAt(x: number, y: number, round = 0.5) {
 }
 /** How much of the land about is rock where the nose of a corner ends; half of it is on a straight wall. */
 const CORNER = 0.37;
+/** How many buttresses there are along the 16 tiles after which they come again: the great ones and the rest. */
+const GREAT = 5,
+  SMALL = 8;
 function partAt(x: number, y: number) {
-  ribs ??= { great: scatter(8, 4421, 0.9), small: scatter(28, 4423, 0.96) };
-  const broad = (id: number) => hash2(id, 5, 4425) < 0.62,
+  ribs ??= { great: scatter(GREAT, 4421, 0.85), small: scatter(SMALL, 4423, 0.8) };
+  const broad = (id: number) => hash2(id, 5, 4425) < 0.45,
     g = cells(x, y, ribs.great),
     { id, next } = g,
-    side = ((g.d2 - g.d1) * TILES) / 8 / 2;
+    side = ((g.d2 - g.d1) * TILES) / GREAT / 2;
   if (broad(id)) {
     rib.id = 1000 + id;
     rib.edge = side;
@@ -547,7 +550,7 @@ function partAt(x: number, y: number) {
     return rib;
   }
   const n = cells(x, y, ribs.small),
-    own = ((n.d2 - n.d1) * TILES) / 28 / 2;
+    own = ((n.d2 - n.d1) * TILES) / SMALL / 2;
   rib.id = n.id;
   rib.broad = false;
   // a great one beside it ends it as well
@@ -563,20 +566,17 @@ function partAt(x: number, y: number) {
 /** How far the edge of a wall stands out for its buttress, or back in a cleft, tiles. */
 function ribOf(x: number, y: number) {
   const b = partAt(x, y);
-  // a great one runs out to a ridge between two planes, a narrow one is a fold
-  const out = b.broad ? nose(b.edge / 0.75) : nose(b.edge / 0.15),
-    // two or three on a side stand far before the rest
+  // each is round from cleft to cleft; two or three on a side stand far before the rest
+  const out = nose(b.edge / (b.broad ? 0.9 : 0.7)),
     stand = b.broad
-      ? hash2(b.id, 7, 4433) < 0.34
+      ? hash2(b.id, 7, 4433) < 0.4
         ? 0.4
-        : 0.18 + 0.08 * hash2(b.id, 8, 4433)
-      : 0.07 * hash2(b.id, 6, 4431) - 0.02,
-    // a deep cleft bites a notch, a shallow one only a crease
-    // and one gully here and there is as wide as a buttress
-    notch = 1 - nose(b.edge / (b.pair > 0.86 ? 0.3 : b.pair > 0.4 ? 0.2 : 0.12));
-  return (
-    out * stand - notch * (b.pair > 0.86 ? 0.5 : b.pair > 0.4 ? 0.2 + 0.28 * b.pair : 0.03) || 1e-6
-  );
+        : 0.24 + 0.08 * hash2(b.id, 8, 4433)
+      : 0.13 + 0.1 * hash2(b.id, 6, 4431),
+    // three kinds of cleft: a crease, a deep cleft, and here and there a gully
+    [wide, deep] = b.pair > 0.8 ? [0.3, 0.46] : b.pair > 0.34 ? [0.17, 0.3] : [0.1, 0.06],
+    notch = 1 - nose(b.edge / wide);
+  return out * stand - notch * deep || 1e-6;
 }
 const RIB_FINE = 32,
   RIB_SIDE = TILES * RIB_FINE;

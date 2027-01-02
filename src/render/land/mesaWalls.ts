@@ -57,7 +57,7 @@ const GRID = 20,
   /** steps of it to a block that is passed over if no rim can run through */
   COARSE = 4;
 /** No buttress is narrower than this along its rim, tiles. */
-export const LEAST = 1 / 3;
+export const LEAST = 0.55;
 /** Bands a stretch of wall is drawn in from its rim to its foot. */
 const BANDS = 6,
   /** and how far under the top's edge it begins, world px */
@@ -125,6 +125,8 @@ export interface Buttress {
   deep: number;
   /** and at its beginning */
   before: number;
+  begins: boolean;
+  ends: boolean;
 }
 /** A block on the ground. */
 interface Block {
@@ -168,6 +170,8 @@ interface Hung {
   tall: number;
   across: number;
   shift: number;
+  /** texels its bands hang lower in the middle than at its clefts, world px */
+  bow: number;
   /** how far it stands before its like, tiles */
   before: number;
   /** how far its bands are lost in one tone, 0 to 1 */
@@ -568,7 +572,8 @@ export class MesaWalls {
     const runs: { from: number; to: number; long: number }[] = [];
     for (let i = 0; i < n; i++) {
       const last = runs[runs.length - 1];
-      if (last && chain[last.from].id === chain[i].id) {
+      // (where another step joins it below, the wall has another height)
+      if (last && chain[last.from].id === chain[i].id && chain[last.from].lo === chain[i].lo) {
         last.to = i + 1;
         last.long += size(chain[i]);
       } else runs.push({ from: i, to: i + 1, long: size(chain[i]) });
@@ -611,7 +616,7 @@ export class MesaWalls {
       const a = chain[(r.from + n - 1) % n],
         b = chain[r.from];
       // as deep as the notch it bites into the top (mesaCliff.ts)
-      return a.id === b.id ? 0 : 0.35 + 0.65 * b.pair;
+      return a.id === b.id ? 0 : b.pair > 0.8 ? 1 : b.pair > 0.34 ? 0.68 : 0.3;
     };
     runs.forEach((r, q) => {
       const points: RimPoint[] = [];
@@ -633,6 +638,9 @@ export class MesaWalls {
       const middle = chain[(r.from + r.to) >> 1];
       out.push({
         ...{ points, long: s, broad: s > 0.95, id: middle.id },
+        // where the line itself begins or ends, and no other buttress goes on
+        begins: !closed && q === 0,
+        ends: !closed && q === runs.length - 1,
         before: depthOf(r),
         deep: depthOf(runs[q + 1] ?? (closed ? runs[0] : undefined)),
       });
@@ -797,41 +805,25 @@ export class MesaWalls {
     sure: boolean,
     pic: Picture,
   ) {
-    const { hi, lo } = b.points[0],
+    const { hi, lo } = b.points[b.points.length >> 1],
       { resolution } = this.sheet!,
       rise = hi - lo,
       tall = (rise + 7.5 * Math.min(1, rise / 24)) / TALL,
       kind = side > 0.42 ? 'lit' : side < -0.42 ? 'shaded' : roll(1) < 0.5 ? 'lit' : 'shaded',
       wide = list.length / FINE,
-      all = [...BUTTRESSES[kind], ...BUTTRESSES[kind === 'lit' ? 'wideLit' : 'wideShaded']],
-      // no piece is made wider than 1.15 times itself: a very great buttress takes several
-      most = 56 * tall,
+      // one column to a buttress, hung over its whole width; only a very great one is two
+      all = BUTTRESSES[kind],
+      most = 84 * tall,
       cuts = [0];
-    // about one in six of all is a great one that fills most of its place, with a slender one beside it
-    const great = turn < 0.4 && wide > 32 * tall && roll(8) < 0.7;
-    if (great) {
-      const own = Math.min(wide, most * (1 + 0.3 * roll(10))),
-        rest = wide - own,
-        // what is left beside it is a slender one, or it is spread to both sides if there is much
-        before =
-          rest < 9 ? 0 : rest > 34 ? rest * (0.35 + 0.3 * roll(9)) : roll(9) < 0.5 ? rest : 0;
-      if (before) cuts.push(Math.round(before * FINE));
-      if (rest >= 9 && rest - before > 1) cuts.push(Math.round((before + own) * FINE));
-    } else {
-      // of several none is as wide as the next
-      const parts = Math.ceil(wide / (most * 0.8)),
-        share = Array.from({ length: parts }, (_, n) => 0.45 + 1.1 * roll(14 + n)),
-        all = share.reduce((a, b) => a + b, 0);
-      for (let n = 0, at = 0; n + 1 < parts; n++)
-        cuts.push(Math.round(((at += share[n]) / all) * list.length));
-    }
+    for (let n = 1, parts = Math.ceil(wide / most); n < parts; n++)
+      cuts.push(Math.round(((n + 0.24 * (roll(14 + n) - 0.5)) / parts) * list.length));
     cuts.push(list.length);
     const parts = cuts.length - 1;
     for (let n = 0; n < parts; n++) {
       const from = cuts[n],
         to = cuts[n + 1],
         own = (to - from) / FINE,
-        chief = great && own > 34 * tall;
+        chief = b.broad && turn < 0.4;
       let id = all[0],
         least = Infinity;
       all.forEach((name, q) => {
@@ -851,12 +843,14 @@ export class MesaWalls {
           ...{ id, hi, lo, sure, b, first, list, from, to },
           // a great one comes forward: its foot stands lower on the picture and further out
           tall: chief ? tall * 1.18 : tall,
-          across:
-            tall * Math.max(0.85 - 0.3 * turn, Math.min(chief ? 1.4 : 1.15, (own + 1.2) / natural)),
+          across: tall * Math.max(0.85 - 0.3 * turn, Math.min(2.1, (own + 1.2) / natural)),
           plain: 0.3 * turn,
           before: (chief ? 0.14 : 0) + 0.05 * roll(60 + n),
           // its bands lie a little higher or lower than the next one's
-          shift: (roll(5 + n) - 0.5) * 4,
+          // and those of one that stands forward clearly so
+          shift: (roll(5 + n) - 0.5) * 4 + (chief ? 4.5 : 0),
+          // and they bow round it, as one sees them from above
+          bow: Math.min(5, own * 0.085) * (1 - turn),
           light: (0.94 + 0.12 * roll(12 + n)) * (1 - 0.14 * turn),
           left: cut(n),
           right: cut(n + 1),
@@ -896,8 +890,23 @@ export class MesaWalls {
       if (!at || !p) continue;
       const cap = this.capAt(b, p) * (out ? 0 : 1),
         drop = out ? 0 : this.dropAt(b, p),
-        show = (p.wall + (1 - p.wall) * unit((p.nx + p.ny - 0.1) / 0.45)) * unit(p.strong / 0.6),
-        u0 = (X - X0) * (resolution / across) + middle - step / 2,
+        show =
+          (p.wall + (1 - p.wall) * unit((p.nx + p.ny - 0.1) / 0.45)) *
+          unit(p.strong / 0.6) *
+          // a wall rises out of the ground where its line begins
+          (b.begins ? unit(p.s / 0.5) : 1) *
+          (b.ends ? unit((b.long - p.s) / 0.5) : 1),
+        // from its left cleft to its right one, -1 to 1
+        round = Math.max(-1, Math.min(1, (2 * (c - from)) / (to - from) - 1)),
+        bow = h.bow * resolution * (1 - round * round),
+        // past the rim's end the whole of its foot is drawn in to where it may lie, or it would end cut off
+        side = c < 0 ? -1 : 1,
+        kept = (X - X0) * side - beyond,
+        rest = (((side < 0 ? middle : f.w - middle) * across) / resolution - kept) / (SPREAD - 0.5),
+        u0 =
+          (kept + beyond * (beyond ? Math.max(1, rest) : 1)) * side * (resolution / across) +
+          middle -
+          step / 2,
         u1 = u0 + step;
       if (show < 0.02 || u1 <= 0 || u0 >= f.w || beyond > SPREAD) continue;
       const y0 = (at.Y - UNDER - pic.top) * scale,
@@ -911,7 +920,9 @@ export class MesaWalls {
         if (beyond > 0 && beyond > SPREAD * p.left * unit((t - 0.33) / 0.67)) continue;
         // rows: its bands moved a little, its rim and its foot not
         const row =
-            (v / tall) * resolution + f.ay + h.shift * unit(t / 0.35) * unit((0.95 - t) / 0.35),
+            (v / tall) * resolution +
+            f.ay +
+            (h.shift - bow) * unit(t / 0.3) * unit((0.95 - t) / 0.35),
           v0 = Math.max(0, row - down / 2),
           v1 = Math.min(f.h, row + down / 2);
         if (v1 <= v0) {
@@ -968,12 +979,17 @@ export class MesaWalls {
     right += lean;
     if (left < 0 || right < 0) return 1;
     const wide = left + right,
-      open = (0.5 + 1.3 * t) * (1 - unit((t - 0.4) / 0.34)),
+      open = (0.5 + 1.3 * t) * (1 - unit((t - 0.5) / 0.34)),
+      // a crease is a thread, a gully a wide dark
+      gape = (k: number) => 0.7 + (1.6 * k + 3.4 * k ** 3) * open * Math.min(1.3, wide / 26),
       dark = Math.max(
-        h.left * (1 - unit(left / (0.7 + 2.6 * h.left * open))),
-        h.right * (1 - unit(right / (0.7 + 2.2 * h.right * open))),
+        h.left * (1 - unit(left / gape(h.left))),
+        h.right * (1 - unit(right / gape(h.right))),
       ),
-      round = 0.05 - 0.2 * unit((left / wide - 0.55) / 0.45) * Math.min(1, wide / 12);
+      // it is a column: bright a third of the way from its left, its right flank in the shade
+      q = left / wide,
+      much = Math.min(1, wide / 18),
+      round = much * (0.12 * unit(q / 0.18) - 0.06 - 0.36 * unit((q - 0.42) / 0.5));
     // where the wall turns away the clefts close up, and a dark one is but a thread
     return (1 + round) * (1 - 0.76 * dark * beyond * (1 - 2.8 * h.plain));
   }
@@ -1014,7 +1030,11 @@ export class MesaWalls {
       column = (p: RimPoint): Knot[] => {
         const u = Math.max(0, Math.min(1, (p.s - from) / (to - from))),
           face = p.nx + p.ny,
-          cover = (p.wall + (1 - p.wall) * unit((face - 0.1) / 0.45)) * unit(p.strong / 0.6),
+          cover =
+            (p.wall + (1 - p.wall) * unit((face - 0.1) / 0.45)) *
+            unit(p.strong / 0.6) *
+            (b.begins ? unit(p.s / 0.5) : 1) *
+            (b.ends ? unit((b.long - p.s) / 0.5) : 1),
           cap = this.capAt(b, p),
           drop = this.dropAt(b, p),
           // it leans out toward the eye alone, so that nothing stands beyond the rim's last point
@@ -1604,16 +1624,16 @@ export class MesaWalls {
       const away = unit((0.34 - (p.nx + p.ny) * 0.707) / 0.4),
         wx = p.x + this.map.originX,
         wy = p.y + this.map.originY,
-        group = unit((surfaceNoise(wx * 0.8 + 7, wy * 0.8, 5643) - 0.34) / 0.2);
-      if (roll(3) > away * (0.1 + 0.8 * group)) continue;
+        group = unit((surfaceNoise(wx * 0.55 + 7, wy * 0.55, 5643) - 0.5) / 0.12);
+      if (roll(3) > away * (0.03 + 0.66 * group)) continue;
       const tall = Math.min(1, (p.hi - p.lo) / 28),
         broad = roll(1) ** 2.4,
         // flat slabs, lumps, and a head that stands up now and then
         wide = (0.38 + 1.15 * broad) * (0.55 + 0.45 * tall),
         high = wide * (0.5 + 0.42 * roll(2)) * (roll(4) < 0.14 ? 1.5 : 1),
         sunk = 0.14 + 0.34 * roll(5),
-        // a little past the edge, or a little on the top
-        inn = -0.05 + 0.13 * roll(6),
+        // on the edge, or a good way in on the top
+        inn = roll(9) < 0.3 ? 0.25 + 0.75 * roll(6) : -0.05 + 0.13 * roll(6),
         x = p.x - p.nx * inn,
         y = p.y - p.ny * inn;
       if (!this.free(Math.round(y) * this.map.w + Math.round(x))) continue;
