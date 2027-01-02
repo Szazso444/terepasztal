@@ -4,6 +4,7 @@ import { workerUnpacker, type Unpacker } from './groundCopy';
 import { putTopLevel } from './groundGl';
 import {
   BUDGET,
+  isBig,
   levelBytes,
   limitFor,
   overlaps,
@@ -169,7 +170,7 @@ export class GroundDetail {
    * A painted base picture at (left, top), whole on the card or about to be. It is cut at once to
    * what the view and the budget allow.
    */
-  track(id: string, texture: Texture, left: number, top: number, copy: Blob | null) {
+  track(id: string, texture: Texture, left: number, top: number, copy: Blob | null, relief = 0) {
     if (this.off) return;
     this.sweep();
     const { pixelWidth: width, pixelHeight: height } = texture.source;
@@ -180,6 +181,7 @@ export class GroundDetail {
       top,
       width,
       height,
+      relief,
       level: 0,
       copy,
       wish: { level: 0, rank: Infinity, now: 0 },
@@ -294,7 +296,8 @@ export class GroundDetail {
       wished += levelBytes(e.width, e.height, e.wish.level);
     });
     // a view that does not fit the budget is held whole all the same
-    this.limit = Math.max(limitFor(this.gaze, this.budget), wished);
+    const hilly = list.some((e) => e.relief) && isBig(list, this.budget);
+    this.limit = Math.max(limitFor(this.gaze, this.budget, hilly), wished);
   }
 
   private cut(e: Entry, level: number) {
