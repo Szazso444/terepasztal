@@ -80,8 +80,11 @@ const PLANTS: readonly [Coat, RegExp][] = [
   ['built', /^(fold|stile|plough|rail_|gate_|post|log_trough)/],
   ['stone', /^fieldstones/],
   ['bloom', /^apple/],
-  ['leaf', /^(tree|beech|birch|maple|oak|poplar|willow|larch|bush|shrub|thornbush|raspberry)/],
-  ['evergreen', /^(pine|spruce|juniper|dwarf_pine|stone_pine|mangrove|bilberry)/],
+  [
+    'leaf',
+    /^(tree|beech|birch|maple|oak|poplar|willow|larch|bush|shrub|thornbush|raspberry|bilberry)/,
+  ],
+  ['evergreen', /^(pine|spruce|juniper|dwarf_pine|stone_pine|mangrove)/],
   ['gone', /^(lilies|mushrooms|toadstools)/],
   ['grass', /^(fern|pale_grass|reeds?|grass|wheat|cotton)/],
   [
@@ -165,7 +168,9 @@ const TURN = 6,
 /** The hue of a crown that is still half green in autumn (`hueOf`). */
 const LATE = 4,
   /** and that of dead bracken: brown copper, duller than any leaf */
-  BRACKEN = 5;
+  BRACKEN = 5,
+  /** and that of a bush whose pale flowers are dark berries by then */
+  ELDER = 6;
 
 const VERTEX = `#version 300 es
 in vec2 aPosition;
@@ -270,6 +275,13 @@ void main() {
   float most = max(c.r, max(c.g, c.b)), least = min(c.r, min(c.g, c.b));
   float green = smoothstep(0.0, 0.06, min(c.g - c.r * 0.82, c.g - c.b * 1.04))
     * smoothstep(0.14, 0.26, (most - least) / max(most, 0.05));
+  if (int(vCoat.y + 0.5) == ${ELDER} && autumn + winter > 0.0) {
+    // what is pale on it is its blossom
+    float petal = smoothstep(0.42, 0.6, light) * smoothstep(0.34, 0.5, least / max(most, 0.05)) * (autumn + winter);
+    c = mix(c, toned(vec3(0.30, 0.34, 0.18), 0.13 + 0.16 * light), petal);
+    light = dot(c, LUMA);
+    green = max(green, petal);
+  }
   float leafy = green;
   vec2 q = (vUV - vBox.xy) * vec2(textureSize(uTexture, 0));
   if (autumn > 0.0 && ${is('leaf', 'bloom', 'grass', 'flower')}) {
@@ -277,7 +289,7 @@ void main() {
     if (${is('leaf', 'bloom')}) {
       int hue = int(vCoat.y + 0.5);
       paint = hue == 0 ? vec3(0.98, 0.72, 0.22) : hue == 1 ? vec3(0.93, 0.52, 0.16)
-        : hue == 2 ? vec3(0.78, 0.36, 0.18) : hue == 3 ? vec3(0.80, 0.66, 0.20)
+        : hue == 2 ? vec3(0.78, 0.36, 0.18) : hue == 3 || hue == ${ELDER} ? vec3(0.80, 0.66, 0.20)
         : hue == ${BRACKEN} ? vec3(0.62, 0.42, 0.25) : vec3(0.54, 0.52, 0.22);
       // the crown turns in patches
       float patchy = 0.5 + 0.5 * sin(q.x * 0.045 + 2.0 * sin(q.y * 0.031 + vCoat.y))
@@ -286,7 +298,7 @@ void main() {
       // the shaded side is a deep tone of the same leaves and no black: copper under gold, russet under
       // copper, wine under rust, umber under olive; between them lies a middle one
       vec3 deep = hue == 0 ? vec3(0.66, 0.42, 0.18) : hue == 1 ? vec3(0.58, 0.31, 0.17)
-        : hue == 2 ? vec3(0.52, 0.24, 0.20) : hue == 3 ? vec3(0.54, 0.43, 0.20)
+        : hue == 2 ? vec3(0.52, 0.24, 0.20) : hue == 3 || hue == ${ELDER} ? vec3(0.54, 0.43, 0.20)
         : hue == ${BRACKEN} ? vec3(0.44, 0.29, 0.20) : vec3(0.36, 0.38, 0.20);
       float sunlit = smoothstep(0.16, 0.5, light), shaded = 1.0 - sunlit;
       paint = mix(deep, paint, sunlit);
@@ -344,7 +356,7 @@ export interface CoatFrame {
   w: number;
   h: number;
   coat: Coat;
-  /** which of the autumn colours it takes, 0..5 */
+  /** which of the autumn colours it takes, 0..6 */
   hue: number;
   /**
    * its box in the mask, 0..1 of the mask's size; null without one. A piece of track: its box in
@@ -362,7 +374,7 @@ const WOOD_HUES: Readonly<Record<string, number>> = {
   ...{ beech_h: 3, beech_l: LATE, beech_m: 0, beech_n: 1, beech_o: 2, beech_p: 1, beech_k: 2 },
   ...{ birch_group: 0, birch_b: 0, birch_c: 0, birch_d: 0, maple_young: 2, maple_b: 1 },
   ...{ oak_old: 3, oak_b: 3, oak_c: 2, oak_g: 0, oak_h: 0, oak_l: 1, oak_m: 3, oak_n: 2 },
-  ...{ oak_d: 1, oak_k: LATE, oak_king: 3, beech_king: 2 },
+  ...{ oak_d: 1, oak_k: LATE, oak_king: 0, beech_king: 2 },
   ...{
     bracken: BRACKEN,
     bracken_b: BRACKEN,
@@ -371,12 +383,14 @@ const WOOD_HUES: Readonly<Record<string, number>> = {
     shrub_hazel_b: 0,
     shrub_haw_b: 1,
   },
-  ...{ shrub_bramble: LATE, shrub_bramble_b: 3, shrub_elder: 3, shrub_haw: 2 },
+  ...{ shrub_bramble: LATE, shrub_bramble_b: 3, shrub_elder: ELDER, shrub_haw: 2 },
 };
 /** An autumn colour of its own for each picture, the same every time. */
 export function hueOf(key: string) {
   const own = WOOD_HUES[key.slice('land_forest/'.length)];
   if (own !== undefined && key.startsWith('land_forest/')) return own;
+  // it goes red, low among the yellow grass
+  if (key === 'banks/bilberry') return 2;
   let n = 7;
   for (let i = 0; i < key.length; i++) n = (n * 31 + key.charCodeAt(i)) >>> 0;
   return (n >>> 3) % 4;

@@ -132,9 +132,9 @@ def leaves_of(cell, small=70):
 # a crown's colours from its deep shade to its lit cap
 RAMPS = {
     'beech': [(22, 38, 28), (48, 74, 36), (100, 128, 50), (158, 170, 72), (204, 204, 106)],
-    'beech_cool': [(18, 36, 28), (38, 66, 38), (78, 112, 50), (130, 154, 68), (182, 190, 98)],
-    'oak': [(16, 32, 26), (32, 58, 34), (68, 98, 42), (118, 138, 56), (168, 176, 84)],
-    'oak_warm': [(20, 34, 25), (42, 64, 32), (86, 108, 42), (138, 152, 58), (188, 190, 92)],
+    'beech_cool': [(18, 36, 28), (38, 66, 38), (74, 110, 50), (130, 156, 68), (192, 202, 102)],
+    'oak': [(16, 32, 26), (32, 58, 34), (68, 98, 42), (122, 144, 56), (188, 194, 92)],
+    'oak_warm': [(20, 34, 25), (42, 64, 32), (86, 108, 42), (142, 156, 58), (204, 204, 98)],
     'birch': [(32, 50, 30), (68, 94, 42), (116, 138, 56), (168, 178, 76), (208, 208, 112)],
     'maple': [(24, 42, 28), (56, 86, 38), (108, 136, 52), (162, 174, 72), (206, 206, 106)],
 }
@@ -196,13 +196,14 @@ def relit(cell, ramp, cap=1.0, marks=0.55, deep=1.0):
     return np.clip(out, 0, 250).round().astype(np.uint8)
 
 
-def clad(cell, ramp, bright=1.0, up=1.0, stand=False):
+def clad(cell, ramp, bright=1.0, up=1.0, stand=False, grain=None):
     """
     An oak or a beech in its painted leaves, lit from the upper left. The painting's own light says what is
     a tier of leaves and what is a leaf; the crown says how much light there is. The two together fall into
     a deep shade, three tones and a lit cap, whose edges are those of the leaves. A dark line runs round it
     all, broad on the side away from the light: that is the gap to the crown behind. With `stand` its boughs
-    lie in the shade of its leaves and its trunk in that of the wood.
+    lie in the shade of its leaves and its trunk in that of the wood. A tree drawn larger than it was painted
+    has the marks of `grain`, a tree of the painted size, on it: its leaves are no larger than the others'.
     """
     leaf = leaves_of(cell, 1 << 30 if stand else 70)
     solid = cell[..., 3] > 0
@@ -225,15 +226,24 @@ def clad(cell, ramp, bright=1.0, up=1.0, stand=False):
     u = (x - (xs.min() + xs.max()) / 2) / ((xs.max() - xs.min()) / 2)
     v = (y - (ys.min() + ys.max()) / 2) / ((ys.max() - ys.min()) / 2)
     ball = np.tanh(-(0.62 * u + 0.72 * v) * 1.5)
-    light = 0.45 + 0.27 * ball + 0.2 * tier + 0.13 * each * (1 + 0.5 * ball)
+    # crown to crown it is the crown's own light that tells one from the next
+    whole, parts = (0.36, 0.17) if stand else (0.27, 0.2)
+    light = (0.42 if stand else 0.45) + whole * ball + parts * tier + 0.13 * each * (1 + 0.5 * ball)
+    if grain is not None:
+        light += 0.17 * grain[:n, :n] * (0.7 + 0.5 * ball)
     light = np.where(bough, np.minimum(light, 0.3 + 0.12 * ball), light)
     light = ndimage.gaussian_filter(light, 0.55)
     tones = np.array([0.1, 0.28, 0.5, 0.75, 0.98])
     step = np.clip(np.searchsorted([0, 0.23, 0.4, 0.57, 0.72], light) - 1, 0, 4)
     t = 0.7 * tones[step] + 0.3 * np.clip(light * 1.12, 0, 1)
+    # nor is the lit cap one flat light
+    t = np.where(light > 0.68, 0.9 + 0.09 * np.where(each < 0, 1.6 * each, each), t)
     rim = ndimage.distance_transform_edt(np.pad(solid, 1))[1:-1, 1:-1] < 1.5
-    away = solid & ~ndimage.shift(solid, (-round(3 * up),) * 2, order=0)
-    t = np.clip(t * np.where(rim, 0.62, 1) * np.where(away, 0.62, 1) * bright, 0.03, 0.98)
+    away = lambda d: solid & ~ndimage.shift(solid, (-round(d * up),) * 2, order=0)
+    dark = np.where(away(3), 0.6, 1) * (np.where(away(7) & (ball < 0.3), 0.72, 1) if stand else 1)
+    # its lit side has no dark line: there it stands bright before the crown behind
+    line = np.where(rim & ~((ball > 0.35) & (light > 0.5)), 0.62, 1) if stand else np.where(rim, 0.62, 1)
+    t = np.clip(t * line * dark * (1 + (bright - 1) * (1 - 0.5 * np.clip(ball, 0, 1))), 0.03, 0.98)
     stops = np.array(RAMPS[ramp], float)
     k = np.clip((t * (len(stops) - 1)).astype(int), 0, len(stops) - 2)
     out[leaf, :3] = (stops[k] + (stops[k + 1] - stops[k]) * (t * (len(stops) - 1) - k)[..., None])[leaf]
@@ -349,7 +359,13 @@ old = np.zeros((2 * big, 2 * big, 4), np.uint8)
 for i, of in enumerate((7, 10)):
     kind, about, how, ramp, bright = STAND[of]
     cell = BOLE[kind][:, ::-1] if about else BOLE[kind]
-    old[:big, i * big:(i + 1) * big] = clad(grown(cell, up=UP, **how), ramp, bright, UP, stand=True)
+    # the leaves in the heart of the painted crown, over and over, each time turned about
+    part = (cell[..., :3] @ [0.299, 0.587, 0.114])[48:112, 64:176]
+    marks = part - ndimage.gaussian_filter(part, 3)
+    marks = np.tanh(marks / np.percentile(np.abs(marks), 75) * 0.9)
+    old[:big, i * big:(i + 1) * big] = clad(
+        grown(cell, up=UP, **how), ramp, bright, UP, stand=True, grain=np.pad(marks, ((0, big), (0, big)), 'symmetric')
+    )
 Image.fromarray(old).save(HERE / 'cut-old.png', optimize=True)
 
 # the trees with room round them: a broad oak, a spreading beech, and the beeches of a wood's rim

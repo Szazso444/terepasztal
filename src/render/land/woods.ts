@@ -17,9 +17,10 @@ import { surfaceNoise } from '../terrainMaterials';
 
 export type Wood = 'oak' | 'birch' | 'beech' | 'mixed';
 
-/** The draws of the places of the flowers and of the thickets. */
+/** The draws of the places of the flowers, of the thickets and of what gathers in a clearing. */
 const FLOWERS = 3697,
-  THICKETS = 4308;
+  THICKETS = 4308,
+  HEARTS = 4724;
 /** Tiles across a stretch of birch and of beech. */
 const BIRCH_ACROSS = 15,
   BEECH_ACROSS = 18;
@@ -55,6 +56,8 @@ function patchAt(wx: number, wy: number, apart: number, least: number, seed: num
 export const flowersAt = (wx: number, wy: number) => patchAt(wx, wy, 8, 1.7, FLOWERS);
 /** The thickets that grow over the steps of its ground: each covers all the lines of one that lie close. */
 export const thicketAt = (wx: number, wy: number) => patchAt(wx, wy, 5, 1.5, THICKETS);
+/** Where in a clearing its plants gather, so that the grass round them is calm. */
+export const heartAt = (wx: number, wy: number) => patchAt(wx, wy, 9, 1.1, HEARTS);
 export function woodAt(wx: number, wy: number): Wood {
   const { birch, beech } = woodsAt(wx, wy);
   if (birch > 0) return 'birch';
@@ -168,7 +171,7 @@ export function woodland(
       kind = name.slice(12).split('_')[0],
       old = deep > 0.7 && roll(6) < 0.12,
       dark = behind && SHADED[kind] && roll(2) < 0.36,
-      size = 0.62 + 0.3 * roll(3) + 0.12 * deep + (old ? 0.5 : 0);
+      size = 0.605 + 0.29 * roll(3) + 0.12 * deep + (old ? 0.5 : 0);
     return {
       kind,
       key: old && OLD[kind] ? OLD[kind] : dark ? SHADED[kind][shapeOf(SHADED[kind].length)] : name,
