@@ -8,6 +8,7 @@ import {
   bankMaterial,
   channelsOf,
   iceAt,
+  iceSideAt,
   isRiver,
   moraineAt,
   riverAt,
@@ -154,6 +155,26 @@ describe('a glacier in its tile', () => {
     expect(iceAt(c, m, tile(7, 5), 7.3, 5)).toBe(1);
     expect(iceAt(c, m, tile(7, 5), 7.56, 5)).toBe(0);
     expect(materialAt(m, 7, 5)).toBe(Material.Moraine);
+  });
+
+  it('spreads in a snowfield at its head at least twice as wide as its end', () => {
+    const m = ice();
+    const c = channelsOf(m, 10);
+    // how wide the white and blue of it lie across row `y`, the rubble beside it left out
+    const width = (y: number) => {
+      let n = 0;
+      for (let x = 5; x < 9; x += 0.02) {
+        const o = { r: 0, g: 0, b: 0, a: 0, dark: 0 };
+        const i = tile(Math.round(x), Math.round(y));
+        iceSideAt(c, m, i, x, y, 90, 0, 0, (out) => out.splice(0, 3, 40, 30, 20), o);
+        if (o.a > 0.5 && o.b > 120) n++;
+      }
+      return n * 0.02;
+    };
+    const mean = (from: number) =>
+      [0, 0.2, 0.4, 0.6, 0.8].reduce((sum, k) => sum + width(from + k) / 5, 0);
+    expect(width(7.2)).toBeGreaterThan(0.3);
+    expect(mean(3)).toBeGreaterThan(2 * width(7.2));
   });
 
   it('has an ice front where its melt starts, facing the way the melt runs', () => {

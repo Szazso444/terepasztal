@@ -49,7 +49,8 @@ export function iceStones(map: GameMap, x: number, y: number): BankPiece[] {
     hollow(out, x, y, d, (k) => hash2(wx * 9 + d * 3 + k, wy * 9 - k * 7, map.seed + 5569));
     for (let n = 0; n < 4; n++) {
       const roll = (k: number) => hash2(wx * 5 + d + k * 11, wy * 5 + n - k * 7, map.seed + 5563);
-      if (roll(0) < 0.36) continue;
+      // (about the head the snow lies over it)
+      if (roll(0) < (channels.toMelt[i] > 0 ? 0.75 : 0.36)) continue;
       const t = (n - 1.5) * 0.25 + 0.14 * (roll(1) - 0.5),
         put = (o: number) =>
           [x + dirX(d) * o - dirY(d) * t, y + dirY(d) * o + dirX(d) * t] as const;
@@ -80,7 +81,7 @@ const GROWS = ['land_stone/pale_grass', 'land_stone/moss_flowers', 'land_stone/p
 /** The great rocks a glacier lies between: behind it tall, before it low. */
 const BACKS = ['crag_run_r', 'crag_cleft', 'crag_run_l', 'crag_left'],
   FRONTS = ['crag_boulders', 'crag_leaning'];
-/** A rock of the hollow at side `d` of the ice tile, with what is left of the winter's snow in its lee. */
+/** A rock of the hollow at side `d` of the ice tile. */
 function hollow(out: BankPiece[], x: number, y: number, d: number, roll: (k: number) => number) {
   const back = d === 0 || d === 3;
   if (roll(0) > (back ? 0.8 : 0.45)) return;
@@ -96,19 +97,6 @@ function hollow(out: BankPiece[], x: number, y: number, d: number, roll: (k: num
     ...at(0.47, t),
     scale: (back ? 0.46 : 0.36) + 0.16 * roll(3),
   });
-  if (roll(4) < 0.55) {
-    // most of it under the rock, its edge eaten away, with grit on it
-    const side = t + (roll(5) < 0.5 ? -0.2 : 0.2);
-    out.push({
-      id: 'land_stone/old_snow',
-      ...at(0.47, side),
-      flat: true,
-      flip: roll(6) < 0.5,
-      scale: 0.26 + 0.12 * roll(7),
-    });
-    out.push({ id: 'land_stone/stones', ...at(0.48, side + 0.04), scale: 0.2 });
-    out.push({ id: 'land_stone/stones', ...at(0.44, side - 0.08), scale: 0.16 });
-  }
 }
 const RIM: readonly (readonly [string, number])[] = [
   ['land_stone/crag', 0.34],
