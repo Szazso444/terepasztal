@@ -9,6 +9,8 @@ import { levelAt } from '../../world/elevation';
 import { Biome, Terrain, climateAtIndex, type GameMap } from '../../world/tiles';
 import type { IslePiece } from '../isle';
 import { surfaceNoise } from '../terrainMaterials';
+import { SOFT_BANKS, strayAt } from './bank';
+import { wetAt } from './taiga';
 
 /** The plants of a land's banks, the commonest first. */
 const PLANTS: Readonly<Record<number, readonly string[]>> = {
@@ -26,9 +28,23 @@ const PLANTS: Readonly<Record<number, readonly string[]>> = {
     'land_forest/bracken_b',
     'land_forest/shrub_hazel_b',
   ],
-  [Biome.Taiga]: ['banks/juniper', 'props/fern_1', 'banks/heather', 'banks/grass_tall'],
+  [Biome.Taiga]: ['land_taiga/birch_dwarf', 'banks/juniper', 'banks/heather', 'banks/grass_tall'],
   [Biome.Swamp]: ['land_swamp/sedge', 'land_swamp/sedge_small', 'land_swamp/cattail'],
 };
+/**
+ * What lies in groups on the edge above a soft bank (land/bank.ts), of uneven width: between them only
+ * the broad shade tells the level.
+ */
+const EDGE = [
+  'land_taiga/heather_low',
+  'land_taiga/lichen',
+  'land_taiga/heather_low',
+  'land_taiga/birch_dwarf',
+  'banks/heather',
+  'land_taiga/boulders_sunk',
+  'land_taiga/heather_low',
+];
+const stray: [number, number] = [0, 0];
 /** Those of the high country. */
 const HIGH = ['land_stone/dwarf_pine', 'land_stone/pale_grass', 'land_stone/alpine_rose'];
 /** The level from which it is high, and from which nothing of the kind grows. */
@@ -52,7 +68,45 @@ export function bankPlants(map: GameMap, x: number, y: number): IslePiece[] {
   const wx = x + map.originX,
     wy = y + map.originY,
     thick = surfaceNoise(wx / 2.3 + 7, wy / 2.3 - 3, map.seed + 5441) - 0.44;
+  if (SOFT_BANKS.has(climateAtIndex(map, i)))
+    for (const [k, [dx, dy]] of [
+      [1, 0],
+      [0, 1],
+      [-1, 0],
+      [0, -1],
+    ].entries()) {
+      const nx = x + dx,
+        ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= map.w || ny >= map.h) continue;
+      if (levelAt(map, nx, ny) >= level || !TURF.has(map.terrain[ny * map.w + nx])) continue;
+      const roll = (n: number) => hash2(wx * 5 + k + n * 11, wy * 5 - k - n * 17, map.seed + 5449),
+        group = surfaceNoise(wx / 1.9 - 13, wy / 1.9 + 5, map.seed + 5451) - 0.48;
+      for (let n = 0; n < 4; n++) {
+        if (roll(n) > group * 3.6) continue;
+        const t = (n - 1.5) * 0.25 + (roll(4 + n) - 0.5) * 0.2,
+          // on the line itself, a little to its upper side, wherever the line has strayed to
+          o = 0.34 + 0.14 * roll(8 + n);
+        strayAt(wx + dx * 0.5 + (dx ? 0 : t), wy + dy * 0.5 + (dy ? 0 : t), 0, stray, 1);
+        // but on its own tile, which it gives up where something is built
+        const own = (v: number) => Math.max(-0.48, Math.min(0.48, v)),
+          px = x + own(dx * o + (dx ? -stray[0] : t)),
+          py = y + own(dy * o + (dy ? -stray[1] : t));
+        // nothing stands in a pool of the bog
+        if (wetAt(px + map.originX, py + map.originY)) continue;
+        out.push({
+          id: EDGE[Math.floor(roll(12 + n) * EDGE.length)],
+          x: px,
+          y: py,
+          foam: false,
+          scale: 0.45 + 0.55 * roll(16 + n),
+          // two of three lie under the snow in winter
+          ...(roll(24 + n) < 0.67 && { buried: true as const }),
+          ...(roll(20 + n) < 0.5 && { flip: true }),
+        });
+      }
+    }
   if (thick <= 0) return out;
+  const soft = SOFT_BANKS.has(climateAtIndex(map, i));
   // the sides of the tile: [step in x, step in y, whether what is seen there is the foot of the bank]
   for (const [k, [dx, dy, foot]] of SIDES.entries()) {
     const nx = x + dx,
@@ -70,19 +124,26 @@ export function bankPlants(map: GameMap, x: number, y: number): IslePiece[] {
         o = foot ? 0.1 + 0.14 * roll(4 + n) : 0.2 + 0.14 * roll(4 + n);
       const id = list[Math.floor(roll(6 + n) ** 1.5 * list.length)],
         scale = 0.65 + 0.4 * roll(8 + n),
+        buried = soft && roll(12 + n) < 0.67,
         px = x + dx * o + (dx ? 0 : t),
         py = y + dy * o + (dy ? 0 : t),
+        // nothing stands in a pool of the bog
+        wet = (a: number, b: number) => soft && wetAt(a + map.originX, b + map.originY),
         within = (v: number, of: number) => Math.max(of - 0.48, Math.min(of + 0.48, v));
       // none stands alone: smaller ones of its kind grow about it
       for (let q = 0; q < 1 + Math.floor(2.4 * roll(14 + n)); q++) {
         const turn = 6.283 * roll(16 + n + q * 2),
           far = q ? 0.17 + 0.1 * roll(22 + n + q * 2) : 0;
+        const ax = q ? within(px + Math.cos(turn) * far, x) : px,
+          ay = q ? within(py + Math.sin(turn) * far, y) : py;
+        if (wet(ax, ay)) continue;
         out.push({
           id,
-          x: q ? within(px + Math.cos(turn) * far, x) : px,
-          y: q ? within(py + Math.sin(turn) * far, y) : py,
+          x: ax,
+          y: ay,
           foam: false,
           scale: q ? scale * (0.45 + 0.3 * roll(28 + n + q * 2)) : scale,
+          ...(buried && { buried: true as const }),
           ...(roll(10 + n) < 0.5 !== (q === 1) && { flip: true }),
         });
       }

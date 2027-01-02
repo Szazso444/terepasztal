@@ -1,8 +1,10 @@
+import { cragsNear } from './crags';
 import { describe, expect, it } from 'vitest';
 import banks from '../../../public/assets/banks.json';
 import dressing from '../../../public/assets/dressing.json';
 import isle from '../../../public/assets/isle.json';
 import landSwamp from '../../../public/assets/land_swamp.json';
+import landTaiga from '../../../public/assets/land_taiga.json';
 import wood from '../../../public/assets/land_forest.json';
 import landPlains from '../../../public/assets/land_plains.json';
 import landUnder from '../../../public/assets/land_under.json';
@@ -17,7 +19,7 @@ import type { BankContext } from '../riverBank';
 import { paintedWater } from '../terrainMaterials';
 import { fieldTree } from './fieldTrees';
 import { DRY_BELT, edgeOf, onLand, parcelAt, parcelsIn, rangesIn } from './meadows';
-import { LAND_PICTURES, PLACE_BOOKS, dryEdge, lonely, placeAt, placesFor } from './places';
+import { DESERTS, LAND_PICTURES, PLACE_BOOKS, dryEdge, lonely, placeAt, placesFor } from './places';
 
 const open: BankContext = { occupied: () => false, paved: () => false, deck: () => false };
 const OPEN: number[] = [Terrain.Grass, Terrain.Hill, Terrain.Sand, Terrain.Rock, Terrain.Mountain];
@@ -31,6 +33,15 @@ function all(map: GameMap, ctx = open) {
   return out;
 }
 
+describe('what the edge of the desert takes for a dry bush', () => {
+  it('is of the desert, and never a wet or a cold country’s own', () => {
+    for (const id of LAND_PICTURES)
+      if (/^land_(swamp|taiga|forest|plains)\//.test(id)) expect(DESERTS.test(id), id).toBe(false);
+    expect(DESERTS.test('land_taiga/deadtree')).toBe(false);
+    expect(DESERTS.test('props/cactus_1')).toBe(true);
+  });
+});
+
 describe('the places and drifts of open land', () => {
   const maps = [4242, 7, 91].map((seed) => generateMap(seed, { w: 96, h: 96 }));
   const set = maps.map((map) => all(map));
@@ -41,6 +52,7 @@ describe('the places and drifts of open land', () => {
       ...dressing.frames,
       ...isle.frames,
       ...landSwamp.frames,
+      ...landTaiga.frames,
       ...wood.frames,
       ...props.frames,
       ...landPlains.frames,
@@ -76,7 +88,8 @@ describe('the places and drifts of open land', () => {
       expect(tiles.size).toBeLessThan(land * 0.35);
       for (const p of set[m]) {
         const i = p.ty * map.w + p.tx;
-        expect(OPEN).toContain(map.terrain[i]);
+        // a crag and what grows round it may stand at the edge of a wood
+        if (!cragsNear(map, p.tx, p.ty)) expect(OPEN).toContain(map.terrain[i]);
         // a fence alone goes on over a beach, with thorn and reeds at its end by the water
         if (!/rail_|post|thornbush|reed_/.test(p.id))
           expect(map.biome[i], p.id).not.toBe(Biome.Beach);

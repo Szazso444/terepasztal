@@ -378,6 +378,8 @@ export const plains: LandBook = (season) => {
   return {
     light: 2,
     edge: 'blades',
+    // the yellow dies down over the last tiles before the cold country
+    sinks: 0.9,
     layers: [
       {
         surface: Material.Grass,
@@ -404,7 +406,7 @@ export const plains: LandBook = (season) => {
           strayed(
             s,
             3.7,
-            broad(s) + s.form * 1.9 + dry(s) * 4.6 - s.wood * 1.4 - chill(s) * 3.2 - 0.95,
+            broad(s) + s.form * 1.9 + dry(s) * 4.6 - s.wood * 1.4 - chill(s) * 6 - 0.95,
           ),
         // (with a rim its edge was that of a slab)
         rim: 0,
@@ -532,11 +534,11 @@ export const plains: LandBook = (season) => {
         grain: 0.6,
         fray: 1.5,
         rim: 0,
-        lies: (s) => nearCold(s, 4.6, 0.25, wander(s, 5.3) * 1.5),
+        lies: (s) => nearCold(s, 7.5, 0.1, wander(s, 5.3) * 1.5),
         body: [
           { shape: 'turf', share: 0.4, ramp: COOL, size: [0.8, 1.2] },
           { shape: 'turf', share: 0.16, ramp: MEADOW, size: [0.8, 1.1], gather: 1.2, cover: 0.8 },
-          { shape: 'moss', share: 0.12, ramp: PAD, size: [0.5, 0.8], gather: 1.8 },
+          { shape: 'moss pad', share: 0.12, ramp: PAD, size: [0.5, 0.8], gather: 1.8 },
         ],
         finds: [{ shape: 'tuft', share: 0.2, ramp: COOL, size: [0.8, 1.1], gather: 2 }],
       },
@@ -547,14 +549,24 @@ export const plains: LandBook = (season) => {
         grain: 0.7,
         fray: 1.5,
         rim: 0.5,
-        lies: (s) => nearCold(s, 4.2, 2, wander(s, 12.7) * 2),
+        // close at the border, and in ever smaller islands four tiles out
+        lies: (s) =>
+          Math.max(
+            nearCold(s, 4.2, 2, wander(s, 12.7) * 2),
+            s.frost > 0.1
+              ? s.frost * 2.3 -
+                  2 +
+                  (surfaceNoise(s.wx / 1.2, s.wy / 1.2, s.seed + 5471) - 0.5) * 2.6 +
+                  (surfaceNoise(s.wx / 0.45, s.wy / 0.45, s.seed + 5473) - 0.5) * 1.1
+              : -1.5,
+          ),
         body: [
-          { shape: 'moss', share: 0.34, ramp: PAD, size: [0.6, 1] },
-          { shape: 'leaves', share: 0.34, ramp: autumn ? HEATH_RED : HEATH, size: [0.6, 0.95] },
+          { shape: 'moss pad', share: 0.3, ramp: PAD, size: [0.6, 1.2] },
+          { shape: 'leaf pad', share: 0.26, ramp: autumn ? HEATH_RED : HEATH, size: [0.6, 0.95] },
           { shape: 'turf', share: 0.14, ramp: COOL, size: [0.7, 1] },
         ],
         finds: [
-          { shape: 'moss', share: 0.2, ramp: PAD, size: [1, 1.5], gather: 1.6 },
+          { shape: 'moss mound', share: 0.24, ramp: PAD, size: [0.4, 1], gather: 1.6 },
           { shape: 'blossom', share: 0.05, ramp: HEATHER, size: [0.8, 1.1], gather: 2.2 },
         ],
       },

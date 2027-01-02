@@ -11,6 +11,7 @@ import { hash2 } from '../../engine/rng';
 import type { Season } from '../../sim/weather';
 import { levelAt } from '../../world/elevation';
 import { Biome, Terrain, climateAtIndex, type GameMap } from '../../world/tiles';
+import { coatOf } from '../seasonCoat';
 import { onLand, parcelAt } from './meadows';
 import { CAST_FOOT } from './shade';
 import { wetAt } from './wells';
@@ -23,6 +24,12 @@ export interface UnderTone {
   blades: number;
   /** it falls to the lower right as one long shade, as that of the beasts does (tools/land-sprites.mjs) */
   cast?: true;
+  /** its pools have three lobes each (shade.ts) */
+  lobed?: true;
+  /** snow lies blown up against every foot, in the place of the blades */
+  drifted?: true;
+  /** the share of the feet that have none, 0 when left out: snow or moss lies up to the trunk */
+  bare?: number;
 }
 export type UnderBook = Readonly<Record<Season, UnderTone>>;
 
@@ -39,6 +46,12 @@ export const UNDER: Readonly<Partial<Record<number, UnderBook>>> = {
     summer: { pool: 0x2f3d22, cover: 0.6, blades: 0x9a9140 },
     autumn: { pool: 0x3a3620, cover: 0.58, blades: 0xa88a40 },
     winter: { pool: 0x5a6c80, cover: 0.4, blades: 0xb39a62 },
+  },
+  [Biome.Taiga]: {
+    spring: { pool: 0x303c2c, cover: 0.58, blades: 0x7d7a50, bare: 0.4, lobed: true },
+    summer: { pool: 0x22332c, cover: 0.58, blades: 0x617a52, bare: 0.4, lobed: true },
+    autumn: { pool: 0x322f26, cover: 0.6, blades: 0x66643e, bare: 0.1, lobed: true },
+    winter: { pool: 0x7f97bd, cover: 0.4, blades: 0xa8a08c, drifted: true, lobed: true },
   },
   // a wood's shade is cool, and what grows over a foot there is dark
   [Biome.Forest]: {
@@ -60,6 +73,10 @@ interface Foot {
   band?: true;
   /** none of it where it stands in the marsh's water */
   dry?: true;
+  /** how high its pool is against another's of that width, 1 when left out */
+  low?: number;
+  /** how strong it is, 1 when left out; a weak one lies right under the stems and not beside them */
+  thin?: number;
 }
 const ROOTED: readonly Foot[] = [
   { of: /^props\/poplar/, pool: 1.5, blades: 0.95 },
@@ -79,6 +96,18 @@ const ROOTED: readonly Foot[] = [
     of: /^(land_plains\/(rose|broom|willow)|banks\/(shrub_|raspberry|thornbush))/,
     pool: 1.35,
     blades: 1,
+    skirt: true,
+  },
+  // (from the trunk on, and no disc beside it)
+  { of: /^land_taiga\/(spruce|larch|scratched|deadtree)/, pool: 0.95, blades: 0.5, thin: 0.72 },
+  { of: /^land_taiga\/(boulders|slab_)/, pool: 1.2, blades: 0.95, skirt: true },
+  // what lies along the ground shades a narrow strip
+  { of: /^land_taiga\/(root_plate|log_)/, pool: 0.95, blades: 0.9, skirt: true, low: 0.5 },
+  {
+    of: /^land_taiga\/(birch|bilberry|cloudberry|heather|lichen|hummock)/,
+    pool: 1.1,
+    thin: 0.6,
+    blades: 0,
     skirt: true,
   },
   // of the wood
@@ -103,6 +132,13 @@ const ROOTED: readonly Foot[] = [
     skirt: true,
   },
 ];
+/** What else snow drifts against: the low plants every land has. */
+const LOW: Foot = {
+  of: /^(banks\/(heather|juniper|ferns|grass_tall|dwarf_pine|lupins)|props\/fern)/,
+  pool: 0,
+  blades: 0,
+  skirt: true,
+};
 /** The grass a pool's colour was chosen on, by season: what of its light the shade leaves is worked out from it. */
 const LIT: Readonly<Record<Season, readonly [number, number, number]>> = {
   spring: [122, 144, 58],
@@ -121,7 +157,8 @@ export const TREE =
 const POOL = 60,
   COLLAR = 40,
   SKIRT = 50,
-  UNCUT = 46;
+  UNCUT = 46,
+  DRIFT = 24;
 
 /** Bushes: their own leaves come down to the ground, and a tone's `cast` lies close under them. */
 const BUSH = /shrub_|bush|rose|broom|raspberry|thornbush|willow/;
@@ -158,8 +195,11 @@ export function underOf(
   if (tx < 0 || ty < 0 || tx >= map.w || ty >= map.h) return [];
   const i = ty * map.w + tx,
     tone = UNDER[climateAtIndex(map, i)]?.[season],
-    foot = tone && ROOTED.find((f) => f.of.test(key));
+    foot =
+      tone && (ROOTED.find((f) => f.of.test(key)) ?? (tone.drifted && LOW.of.test(key) && LOW));
   if (!tone || !foot || (foot.dry && wetAt(map, x, y))) return [];
+  // what winter has buried throws no shade on the snow of a cold country
+  if (tone.drifted && coatOf(key) === 'gone') return [];
   let wood = 0,
     even = true;
   const level = levelAt(map, tx, ty);
@@ -182,9 +222,12 @@ export function underOf(
     roll = (k: number) => hash2(wx + k, wy - k * 3, map.seed + 5601),
     out: UnderPiece[] = [];
   onLand(map);
-  // a tree in a meadow under the scythe keeps the grass at its foot
+  // a tree in a meadow under the scythe keeps the grass at its foot; nobody mows in a wood
   const tree = TREE.test(key),
-    ring = tree && !!parcelAt(map.seed, x + map.originX, y + map.originY, -0.4);
+    ring =
+      tree &&
+      map.terrain[i] !== Terrain.Forest &&
+      !!parcelAt(map.seed, x + map.originX, y + map.originY, -0.4);
   if (even && foot.pool) {
     const k = (Math.min(92, width * foot.pool) / POOL) * (0.94 + 0.14 * roll(1)),
       one = {
@@ -192,7 +235,7 @@ export function underOf(
         sx: roll(3) < 0.5 ? -k : k,
         sy: k,
         tint: tone.pool,
-        alpha: tone.cover,
+        alpha: tone.cover * (foot.thin ?? 1),
         flat: true,
       };
     // of a tree it begins at the foot of the trunk; a bush's own leaves come down to the ground
@@ -210,9 +253,9 @@ export function underOf(
             }
           : {
               ...one,
-              dx: width * (foot.skirt ? 0.12 : 0.2),
-              dy: width * (foot.skirt ? 0.02 : 0.05),
-              pool: [k * POOL * 0.5, k * POOL * 0.29],
+              dx: width * (foot.skirt ? (foot.thin ? 0.05 : 0.12) : foot.thin ? 0.14 : 0.2),
+              dy: foot.thin ? -1 : width * (foot.skirt ? 0.02 : 0.05),
+              pool: [k * POOL * (tone.lobed ? -0.5 : 0.5), k * POOL * 0.29 * (foot.low ?? 1)],
             },
     );
   }
@@ -223,8 +266,21 @@ export function underOf(
       ...{ sx: roll(5) < 0.5 ? -k : k, sy: k },
     });
   }
-  // (blades before a bush were a pale skirt round it)
-  if (foot.blades && !(tone.cast && BUSH.test(key))) {
+  if (tone.drifted) {
+    // as wide as a bush, and round a trunk no wider than a trunk's own
+    const k = (width * (foot.skirt ? 0.95 : 0.6)) / DRIFT;
+    out.push({
+      key: `land_taiga/drift_${Math.floor(roll(6) * 3)}`,
+      dx: width * 0.04,
+      dy: foot.skirt ? 3 : -1,
+      sx: roll(7) < 0.5 ? -k : k,
+      sy: Math.max(0.5, Math.min(1, k)),
+      tint: 0xffffff,
+      alpha: 1,
+      flat: false,
+    });
+    // (blades before a bush were a pale skirt round it)
+  } else if (foot.blades && !(tone.cast && BUSH.test(key)) && roll(8) >= (tone.bare ?? 0)) {
     const [name, wide] = foot.skirt ? ['skirt', SKIRT] : ['collar', COLLAR],
       // (in the open a few blades at the trunk: a whole ring of them looked like a mat)
       k = (width * foot.blades * (tone.cast && tree ? 0.6 : 1)) / wide,

@@ -71,6 +71,8 @@ export const ATLAS_GROUPS: { name: string; generate: AtlasGenerator }[] = [
   { name: 'isle', generate: emptyAtlas },
   // The marsh's own trees, reeds and places (tools/land-sprites.mjs swamp; src/render/land/places).
   { name: 'land_swamp', generate: emptyAtlas },
+  // The cold country's own things and animals (tools/land-sprites.mjs taiga; src/render/land/places).
+  { name: 'land_taiga', generate: emptyAtlas },
   // The wood's own trees, shrubs and places (tools/land-sprites.mjs forest; src/render/land/places/forest.ts).
   { name: 'land_forest', generate: emptyAtlas },
   // The things, plants and stones of high ground (tools/land-sprites.mjs; src/render/land/places).

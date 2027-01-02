@@ -64,6 +64,8 @@ export interface Spot {
   shed: number;
   /** 1 where the crown of a tree in the open stands before it on the screen */
   hid: number;
+  /** how near the foot of a tree or a bush is, 1 at it to 0 within a tile */
+  root: number;
   /** how trodden the ground is where people have set something up, 1 in the middle of it */
   trod: number;
   /** 1 on level open land, down to 0 at the edge of a terrace: keep bare or dark patches off it */
@@ -72,6 +74,10 @@ export interface Spot {
   slope: number;
   /** levels it lies above the lowland */
   high: number;
+  /** on a soft bank (bank.ts): 1 at the foot of the step, -1 on the edge above, 0 elsewhere */
+  step: number;
+  /** how near a cold country is, 0 to 1, over some six tiles */
+  frost: number;
 }
 
 /** Strokes of one kind on a layer. */
@@ -83,6 +89,8 @@ export interface StrokeUse {
   ramp: Ramp;
   /** its size against the shape's; two numbers: from, to */
   size?: number | readonly [number, number];
+  /** how far (world px) before its foot it counts as standing: what grows this near does not cover it */
+  front?: number;
   /** how much of it covers; 1 when left out */
   cover?: number;
   /** tiles across one gathering of them, with quiet ground between; evenly spread when left out */
@@ -127,6 +135,8 @@ export interface Land {
   sun?: (s: Spot) => number;
   /** what stands up out of the form in its light, in the form's own measure: hummocks, say */
   raise?: (s: Spot) => number;
+  /** how far its bright colours sink toward the light of a cold country beside it, 0 when left out */
+  sinks?: number;
   /** how much of the shade of a bank turned from the light it takes, 1 when left out */
   shade?: number;
   /** it is snow of its own: the painter lays none of winter's on it, and keeps its colours as snow's */
@@ -175,6 +185,12 @@ const NODES = 6,
   /** Tiles past a chunk from which a stroke may still reach up into it: tall grass, on a slope. */
   TALLEST = 0.7,
   MARGIN = 1.5;
+/** Tiles out that a cold country dulls the ground beside it. */
+const CHILL = 8;
+/** The darkest that sinks, how much of the light above it stays, and the hue of what has sunk. */
+const HEATH_LUMA = 66,
+  STAYS = 0.45,
+  SUNK = [0.96, 1.08, 0.72];
 /** Tiles out that the land round a point is looked at. */
 const AROUND = 3;
 /** Tiles out that a wood's crowns shade the ground. */
@@ -336,6 +352,12 @@ export class LandPainter {
   /** per lattice point, the light of the form and the ground that lies there (a `Material`) */
   private light = new Float32Array(0);
   private owner = new Uint8Array(0);
+  /** per lattice point, how far the colours have sunk (`Land.sinks`), and whether any have */
+  private sunk = new Float32Array(0);
+  private sinking = false;
+  /** per lattice point, how near a cold country is, and whether one is */
+  private frost = new Float32Array(0);
+  private frosty = false;
   private readonly laid = new Map<number, Laid>();
   /**
    * Where two countries meet: how strong each one's claim to a lattice point is, by material. The
@@ -343,6 +365,8 @@ export class LandPainter {
    * of a tile. None while the land here is all of one kind.
    */
   private readonly claims = new Map<number, Float32Array>();
+  /** the same as a list, for the painting */
+  private rivals: { material: number; claim: Float32Array }[] = [];
   /** the claims at the point, and the two strongest */
   private first = -1;
   private second = -1;
@@ -357,6 +381,10 @@ export class LandPainter {
   private u = 0;
   private v = 0;
   private texel = 0;
+  /** strokes cover the point: its matter is not read, nobody would see it */
+  private hidden = false;
+  /** the picture last read at the point: the layers of a land share few */
+  private sampled = -1;
   private fray = 0;
   /** how far back (tiles, along both axes) level ground would lie that is seen where the point is */
   private back = 0;
@@ -422,33 +450,23 @@ export class LandPainter {
     if (this.light.length !== n) {
       this.light = new Float32Array(n);
       this.owner = new Uint8Array(n);
+      this.sunk = new Float32Array(n);
+      this.frost = new Float32Array(n);
       this.spots = Array.from({ length: n }, () => ({
-        ...{
-          seed: 0,
-          wx: 0,
-          wy: 0,
-          form: 0,
-          big: 0,
-          mid: 0,
-          small: 0,
-          calm: 1,
-          trod: 0,
-          crown: 0,
-          shed: 0,
-          hid: 0,
-          high: 0,
-        },
-        ...{ sand: 0, wood: 0, cold: 0, marsh: 0, stone: 0, water: 0, grass: 0, mesa: 0, glade: 0 },
-        ...{ shore: 0, grove: 0, well: 0, slope: 0 },
+        ...{ seed: 0, wx: 0, wy: 0, form: 0, big: 0, mid: 0, small: 0, calm: 1, slope: 0 },
+        ...{ trod: 0, crown: 0, shed: 0, hid: 0, root: 0, high: 0, glade: 0, step: 0, frost: 0 },
+        ...{ sand: 0, wood: 0, cold: 0, marsh: 0, stone: 0, water: 0, grass: 0, mesa: 0 },
+        ...{ shore: 0, grove: 0, well: 0 },
       }));
     }
     // the kinds of land by tile, wide enough for the borders' wander and the look around
-    const pad = AROUND + 5,
+    const pad = Math.max(AROUND + 5, CHILL + 2),
       tx0 = Math.floor(this.i0 / NODES) - ox - pad,
       ty0 = Math.floor(this.j0 / NODES) - oy - pad,
       tw = Math.ceil(cols / NODES) + 2 * pad + 1,
       th = Math.ceil(rows / NODES) + 2 * pad + 1,
       kinds = new Uint8Array(tw * th),
+      frost = new Uint8Array(tw * th),
       labels = new Uint8Array(tw * th),
       calm = new Float32Array(tw * th).fill(1),
       high = new Float32Array(tw * th);
@@ -458,6 +476,7 @@ export class LandPainter {
           my = Math.max(0, Math.min(mh - 1, y + ty0)),
           i = my * mw + mx;
         kinds[y * tw + x] = kindOf(map, i);
+        if (climateAtIndex(map, i) === Biome.Taiga) frost[y * tw + x] = 1;
         const own = materialAt(map, mx, my);
         labels[y * tw + x] = highGround(
           own === Material.Rock ? stoneFill(map, i) : own,
@@ -517,6 +536,7 @@ export class LandPainter {
     const countries = [...new Set(labels)].filter((m) => this.lands.has(m)),
       parts = countries.length > 1 ? around(labels, tw, th, Material.Mesa + 1, MIXED) : null;
     if (parts) for (const m of countries) this.claims.set(m, new Float32Array(n));
+    this.rivals = [...this.claims].map(([material, claim]) => ({ material, claim }));
     for (let j = 0; j < rows; j++)
       for (let i = 0; i < cols; i++) {
         const k = j * cols + i,
@@ -544,17 +564,21 @@ export class LandPainter {
               )
             : 0;
         s.high = read(high, x, y);
+        s.step = lift && s.calm < 0.999 && this.step ? this.step(x, y) : 0;
+        s.frost = 0;
         // the land around, read where the borders' wander leads to, so it follows the painted border
-        const [bx, by] = surfaceLocation(map, x, y);
+        const location = surfaceLocation(map, x, y),
+          [bx, by] = location;
         for (let q = 0; q < KINDS.length; q++)
           s[KINDS[q]] = shares[q] ? read(shares[q]!, bx, by) : 0;
         s.grass += s.glade;
         s.trod = 0;
         s.shed = 0;
         s.hid = 0;
+        s.root = 0;
         // of the trees where they stand, not of the border's wander
         s.crown = crowns ? read(crowns, x, y) : 0;
-        this.owner[k] = this.ownerAt(x, y);
+        this.owner[k] = this.ownerAt(x, y, location);
         if (!parts) continue;
         let best = -Infinity,
           to = -1;
@@ -580,6 +604,22 @@ export class LandPainter {
     for (let k = 0; k < n; k++)
       lifted[k] = this.spots[k].form + (this.lands.get(this.owner[k])?.raise?.(this.spots[k]) ?? 0);
     this.strewLeaves();
+    // a meadow all within the cold country is as cold as its border
+    const chill = !frost.includes(1)
+      ? null
+      : frost.includes(0)
+        ? spread(frost, tw, th, CHILL / 2)
+        : new Float32Array(tw * th).fill(1);
+    this.sinking = false;
+    this.frosty = !!chill;
+    if (chill)
+      for (let j = 0, k = 0; j < rows; j++)
+        for (let i = 0; i < cols; i++, k++) {
+          const near = read(chill, (this.i0 + i) / NODES - ox, (this.j0 + j) / NODES - oy);
+          this.frost[k] = this.spots[k].frost = Math.min(1, Math.sqrt(near * 4.5));
+          this.sunk[k] = (this.lands.get(this.owner[k])?.sinks ?? 0) * this.frost[k];
+          this.sinking ||= this.sunk[k] > 0;
+        }
     // lit from the left and a little from above: a slope that climbs to the right faces the light
     for (let j = 0; j < rows; j++)
       for (let i = 0; i < cols; i++) {
@@ -604,10 +644,12 @@ export class LandPainter {
       }
   }
 
+  /** The tone of a soft bank at a map point (`Spot.step`). */
+  step: ((x: number, y: number) => number) | null = null;
   /** What stands about map tile (x, y) that has worn the ground: its foot in map tiles, and how far out. */
   trodden: ((x: number, y: number) => readonly { x: number; y: number; r: number }[]) | null = null;
   /** The trees whose shade falls here (land/shade.ts): their feet in map tiles, and how wide they stand. */
-  trees: readonly { x: number; y: number; r: number; wide?: number }[] = [];
+  trees: readonly { x: number; y: number; r: number; sheds: boolean; wide?: number }[] = [];
   /** Leaves lie round a tree as far as its crown reaches. */
   private strewLeaves() {
     const { cols, rows, spots, map } = this;
@@ -618,7 +660,9 @@ export class LandPainter {
       for (let j = Math.max(0, Math.ceil(cj - r)); j <= Math.min(rows - 1, cj + r); j++)
         for (let i = Math.max(0, Math.ceil(ci - r)); i <= Math.min(cols - 1, ci + r); i++) {
           const s = spots[j * cols + i];
-          s.shed = Math.max(s.shed, 1 - Math.hypot(i - ci, j - cj) / r);
+          const near = 1 - Math.hypot(i - ci, j - cj) / r;
+          s.root = Math.max(s.root, near);
+          if (p.sheds) s.shed = Math.max(s.shed, near);
         }
       if (!p.wide) continue;
       // the crown reaches up the screen: what lies behind it is up to three tiles away
@@ -652,10 +696,10 @@ export class LandPainter {
   }
 
   /** The ground at map point (x, y): on a river's tile that of its bank, between stones the turf. */
-  private ownerAt(x: number, y: number) {
+  private ownerAt(x: number, y: number, location: readonly number[]) {
     const { map } = this;
     if (x < -0.5 || y < -0.5 || x >= map.w - 0.5 || y >= map.h - 0.5) return Material.Water;
-    const m = surfaceMaterial(map, x, y),
+    const m = surfaceMaterial(map, x, y, location),
       tile = Math.round(y) * map.w + Math.round(x),
       level = this.levels?.[tile] ?? 0;
     if (m === Material.Water)
@@ -734,9 +778,11 @@ export class LandPainter {
   /**
    * Goes to world point (wx, wy), whose surface lies `up` world px high: `colour`, `strokes` and `lit`
    * are of that point from now on. The matter of the ground is read where the point is seen, so a bank
-   * that falls toward the viewer has it as fine as the ground beside it and not drawn out.
+   * that falls toward the viewer has it as fine as the ground beside it and not drawn out. `p` is the
+   * pixel: under strokes that hide it the ground is its plain tone.
    */
-  at(wx: number, wy: number, up = 0) {
+  at(wx: number, wy: number, up = 0, p = -1) {
+    this.hidden = p >= 0 && this.paint[this.texelOf(p) * 4 + 3] > 0.99;
     this.back = up / 32;
     const fi = wx * NODES - this.i0,
       fj = wy * NODES - this.j0,
@@ -749,6 +795,7 @@ export class LandPainter {
       sy = Math.floor((wx + wy - 2 * this.back) * 32) & (FRAY - 1);
     this.texel = sy * FRAY + sx;
     this.first = -1;
+    this.sampled = -1;
   }
 
   /**
@@ -798,8 +845,10 @@ export class LandPainter {
     let a = -Infinity,
       b = -Infinity;
     this.second = -1;
-    for (const [m, plane] of this.claims) {
-      const claim = this.read(plane);
+    const { rivals, k, u, v } = this;
+    for (let n = 0; n < rivals.length; n++) {
+      const m = rivals[n].material,
+        claim = this.read(rivals[n].claim, k, u, v);
       if (claim > a) {
         b = a;
         this.second = this.first;
@@ -831,8 +880,7 @@ export class LandPainter {
       r = 0,
       g = 0,
       b = 0,
-      rim = 0,
-      read = -1;
+      rim = 0;
     for (let q = layers.length - 1; q >= 0 && left > 0.01; q--) {
       if (!(some & (1 << q))) continue;
       const layer = layers[q];
@@ -842,7 +890,7 @@ export class LandPainter {
       if (q) {
         const at = this.read(lies[q]) + this.fray * RAGGED * (layer.fray ?? 1);
         a = unit(at * 5 + 0.5);
-        if (at > -0.4 && at < 0.4 && layer.rim !== 0) {
+        if (at > -0.4 && at < 0.4 && layer.rim !== 0 && !this.hidden) {
           // a step toward the light: climbing into the layer it is lit, falling out of it it shades
           const du = this.u - RIM * NODES,
             back = du < 0 && this.k % this.cols > 0,
@@ -863,9 +911,18 @@ export class LandPainter {
               0.55;
         }
       }
-      // the layers of one ground mostly share its picture: it is read once a point
-      if (layer.surface !== read)
-        sampleSurface(sheet, (read = layer.surface), wx - this.back, wy - this.back, texel);
+      if (this.hidden) {
+        const w = left * a;
+        r += w * layer.tone[0];
+        g += w * layer.tone[1];
+        b += w * layer.tone[2];
+        left -= w;
+        continue;
+      }
+      if (layer.surface !== this.sampled) {
+        sampleSurface(sheet, layer.surface, wx - this.back, wy - this.back, texel);
+        this.sampled = layer.surface;
+      }
       const mean = meanOf(sheet, layer.surface),
         grain = layer.grain ?? 1,
         tone = layer.tone,
@@ -888,6 +945,11 @@ export class LandPainter {
     out[2] = b * (1 + rim * tones[2]);
   }
 
+  /** Where pixel `p` of the picture is in the strokes' plane, which has one texel more on each side. */
+  private texelOf(p: number) {
+    return p + this.wide + 1 + 2 * Math.floor(p / (this.wide - 2));
+  }
+
   /**
    * Lays the strokes at pixel `p` over `color`, as much as `share` says. Returns how far up a blade it
    * is. With `crisp` above 0 each texel is that much farther from the mean of those beside it: the
@@ -895,7 +957,7 @@ export class LandPainter {
    */
   strokes(p: number, color: number[], share: number, crisp = 0) {
     const { paint, wide } = this,
-      q = p + wide + 1 + 2 * Math.floor(p / (wide - 2)),
+      q = this.texelOf(p),
       o = q * 4,
       row = wide * 4;
     if (crisp > 0) {
@@ -945,12 +1007,34 @@ export class LandPainter {
   /** The light of the form over `color`, as much as `share` says; the light itself, -1 to 1. */
   lit(color: number[], share: number) {
     // the light breaks along the same tongues as the edges, so it lies on the ground and is no haze
-    const t = (this.read(this.light) + this.fray * 0.3) * share,
+    // (on snow only a breath of them: streaks all over it would be ruled lines)
+    const t = (this.read(this.light) + this.fray * (this.snowy ? 0.13 : 0.3)) * share,
       k = 1 + LIGHT * this.strong * t;
     color[0] *= k + WARM * t;
     color[1] *= k;
     color[2] *= k - COOL * t;
+    const sunk = this.sinking ? this.read(this.sunk) * share : 0;
+    if (sunk > 0) {
+      const grey = 0.36 * color[0] + 0.56 * color[1] + 0.08 * color[2];
+      if (grey > HEATH_LUMA) {
+        // a grey stone keeps its light
+        const high = Math.max(color[0], color[1], color[2]),
+          hued = Math.min(
+            1,
+            Math.max(0, (2.6 * (high - Math.min(color[0], color[1], color[2]))) / high - 0.35),
+          );
+        const to = HEATH_LUMA + (grey - HEATH_LUMA) * STAYS;
+        // most of its own hue is kept
+        for (let c = 0; c < 3; c++)
+          color[c] += ((0.5 * color[c] * to) / grey + 0.5 * to * SUNK[c] - color[c]) * sunk * hued;
+      }
+    }
     return t;
+  }
+
+  /** How near a cold country is, 0 to 1, from the ground of any other. */
+  chill() {
+    return this.frosty ? this.read(this.frost) : 0;
   }
 
   /** How a broad light breaks up over the ground last coloured, -0.5 to 0.5. */
@@ -1072,7 +1156,7 @@ export class LandPainter {
           }
         }
     }
-    list.sort((a, b) => a.Y - b.Y || a.X - b.X);
+    list.sort((a, b) => a.Y + (a.use.front ?? 0) - b.Y - (b.use.front ?? 0) || a.X - b.X);
     for (const s of list) {
       const { i, j, seed, use } = s,
         span = use.size ?? 1,
@@ -1195,6 +1279,10 @@ function around(kinds: Uint8Array, w: number, h: number, count: number, out: num
   const planes = new Array<Float32Array | null>(count).fill(null),
     weights: [number, number, number][] = [],
     far = Math.ceil(out);
+  // the plane of the commonest kind is what the others leave of the whole
+  const many = new Uint32Array(count);
+  for (const k of kinds) many[k]++;
+  const most = many.indexOf(Math.max(...many));
   let all = 0;
   for (let dy = -far; dy <= far; dy++)
     for (let dx = -far; dx <= far; dx++) {
@@ -1205,12 +1293,46 @@ function around(kinds: Uint8Array, w: number, h: number, count: number, out: num
     }
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
-      const plane = (planes[kinds[y * w + x]] ??= new Float32Array(w * h));
+      const kind = kinds[y * w + x];
+      if (kind === most) continue;
+      const plane = (planes[kind] ??= new Float32Array(w * h));
       for (const [dx, dy, k] of weights) {
         const a = x + dx,
           b = y + dy;
         if (a >= 0 && b >= 0 && a < w && b < h) plane[b * w + a] += k / all;
       }
     }
+  const rest = (planes[most] = new Float32Array(w * h).fill(1));
+  for (let k = 0; k < count; k++) {
+    const plane = planes[k];
+    if (plane && k !== most) for (let i = 0; i < rest.length; i++) rest[i] -= plane[i];
+  }
+  for (let i = 0; i < rest.length; i++) if (rest[i] < 1e-6) rest[i] = 0;
   return planes;
+}
+/**
+ * The share of `marked` tiles round every tile, nearer ones for more, out to twice `half`: two boxes
+ * over one another along each axis, whose cost does not grow with how far they reach.
+ */
+function spread(marked: Uint8Array, w: number, h: number, half: number) {
+  let from = Float32Array.from(marked),
+    to = new Float32Array(w * h);
+  for (let pass = 0; pass < 4; pass++) {
+    const along = pass % 2 === 0,
+      step = along ? 1 : w,
+      lines = along ? h : w,
+      n = along ? w : h;
+    for (let q = 0; q < lines; q++) {
+      const start = along ? q * w : q,
+        at = (i: number) => from[start + Math.max(0, Math.min(n - 1, i)) * step];
+      let sum = 0;
+      for (let i = -half; i <= half; i++) sum += at(i);
+      for (let i = 0; i < n; i++) {
+        to[start + i * step] = sum / (2 * half + 1);
+        sum += at(i + half + 1) - at(i - half);
+      }
+    }
+    [from, to] = [to, from];
+  }
+  return from;
 }

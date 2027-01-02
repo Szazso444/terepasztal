@@ -65,6 +65,11 @@ const PLANTS: readonly [Coat, RegExp][] = [
     'none',
     /^(cactus|palm|acacia|dryshrub|agave|sandstone|seakale|dunegrass|driftwood|rocks_weed|run_|buoy|ducks|swan|heron|fish_weir|lighthouse|mooring|raft$|pebbles|old_snow)|_(shade|foam|under|wet)$/,
   ],
+  // trodden earth stays bare
+  ['none', /^(yard|mist)/],
+  // the cold country's own (tools/land-sprites.mjs taiga): cushions and turf hold snow as stones do
+  ['stone', /^(heather_(tea|low)|lichen|hummock|root_plate|hut|cache|scratched)/],
+  ['built', /^(sledge|skins)$/],
   // the grassland's own (tools/land-sprites.mjs plains)
   ['none', /^(sheep|cow|horse|butterfly|lark|molehills)/],
   ['leaf', /^(hedge|lime|rose|broom)/],
@@ -76,8 +81,11 @@ const PLANTS: readonly [Coat, RegExp][] = [
   ['stone', /^fieldstones/],
   ['bloom', /^apple/],
   ['leaf', /^(tree|beech|birch|maple|oak|poplar|willow|larch|bush|shrub|thornbush|raspberry)/],
-  ['evergreen', /^(pine|spruce|juniper|dwarf_pine|stone_pine|mangrove|bilberry)/],
-  ['gone', /^(lilies|mushrooms|toadstools)/],
+  [
+    'evergreen',
+    /^(pine|spruce|juniper|dwarf_pine|stone_pine|mangrove|bilberry(?!_(red|low|turn)))/,
+  ],
+  ['gone', /^(bilberry_(red|low|turn)|lilies|mushrooms|toadstools|cloudberry|snow_)/],
   ['grass', /^(fern|pale_grass|reeds?|grass|wheat|cotton)/],
   [
     'flower',

@@ -38,6 +38,14 @@
  * `_walk3`: per leg where it stands in the picture (from, to across, and where it begins from the top,
  * as shares of the picture), and each leg swings about that height.
  *
+ * `"drifts"` makes snow blown up against a foot (`driftOf`), `"feet"` darkens an animal's pale legs (`dimFeet`),
+ * `"rims"` lights its outline (`rimOn`), `"coats"` is how much of its red, green and blue stays, `"cuts"` takes one thing out of a painted pair by an outline (`cutOut`),
+ * `"variants"` makes more plants out of a painted one (`variantOf`), `"trodden"` bare earth and paths
+ * round a place (`troddenOf`).
+ *
+ * `"sun"` lights plants from the upper left (`sunOn`),
+ * `"mist"` a wisp of it (`mistOf`).
+ *
  * Then: a line `{ name: 'land_<biome>', generate: emptyAtlas }` in src/art/index.ts, and the pieces
  * by `land_<biome>/<id>` in src/render/land/places/<biome>.ts. The season comes over a picture by
  * its name (PLANTS, src/render/seasonCoat.ts).
@@ -402,7 +410,12 @@ function framesOf(path, cells, pieces, group, biome) {
             : kind,
       own = cell(from, cells, cells, i),
       list = [{ id, width, foot: held ? 0.2 : foot, kind: as }],
-      frames = finishSheet(/^birch/.test(id) ? withoutScraps(own) : own, 1, list, group);
+      frames = finishSheet(
+        kind === 'tree' && /^birch/.test(id) ? withoutScraps(own) : own,
+        1,
+        list,
+        group,
+      );
     if (kind === 'tree') return [frames[0]];
     if (kind === 'post') return [{ ...frames[0], png: capPng(rooted(frames[0].png)).png }];
     if (kind === 'beast') {
@@ -464,6 +477,233 @@ function lit(png, light) {
     for (let i = 0; i < png.data.length; i++)
       if (i % 4 < 3) png.data[i] = Math.min(255, Math.round(png.data[i] * light[i % 4]));
   return png;
+}
+
+/**
+ * Another plant out of a painted one: `wide` and `high` times as large, its colours times `tone`,
+ * and leaning by `lean` (a share of its height), so that a grove is not one stamp.
+ */
+export function variantOf(
+  items,
+  group,
+  id,
+  { of, wide = 1, high = 1, tone = [1, 1, 1], lean = 0, sunk = 0, uneven = 0, full = 0 },
+) {
+  return ['', '_shade'].flatMap((suffix) => {
+    const f = items.find((q) => q.key === `${group}/${of}${suffix}`);
+    if (!f) return [];
+    const { width, height, data } = f.png,
+      shift = suffix ? 0 : Math.ceil(Math.abs(lean) * height * high),
+      png = new PNG({
+        width: Math.ceil(width * wide) + 2 * shift,
+        height: Math.ceil(height * high),
+      }),
+      ax = f.ax * wide + shift,
+      ay = f.ay * high;
+    png.data.fill(0);
+    for (let y = 0; y < png.height; y++)
+      for (let x = 0; x < png.width; x++) {
+        // bent more toward its top; four samples a texel
+        const up = Math.max(0, (ay - y) / ay),
+          // boughs longer here and shorter there, each side for itself
+          reach =
+            uneven && !suffix
+              ? 1 + uneven * (noise(x < ax ? 40 : 90, y, 24 * high, id.length * 7) - 0.4) * 2
+              : 1,
+          sum = [0, 0, 0, 0];
+        for (const [i, j] of [
+          [0.25, 0.25],
+          [0.75, 0.25],
+          [0.25, 0.75],
+          [0.75, 0.75],
+        ]) {
+          const u = Math.floor(
+              (ax +
+                (x + i - ax) / Math.max(0.4, reach) -
+                (suffix ? 0 : shift + lean * up * up * height * high)) /
+                wide,
+            ),
+            v = Math.floor((y + j) / high);
+          if (u < 0 || v < 0 || u >= width || v >= height) continue;
+          const k = (v * width + u) * 4,
+            a = data[k + 3] / 4;
+          for (let c = 0; c < 3; c++) sum[c] += data[k + c] * a;
+          sum[3] += a;
+        }
+        // the boughs of its far side, in shade behind the near ones: no comb one sees through
+        if (full && !suffix && sum[3] < 200 && y < ay * 0.72) {
+          const u = Math.floor(
+              ax / wide +
+                (x - shift - lean * up * up * height * high - ax + shift) / (0.78 * wide * reach),
+            ),
+            k = (Math.floor(y / high - 13) * width + u) * 4;
+          if (u >= 0 && u < width && data[k + 3] > 100) {
+            const a = ((255 - sum[3]) * data[k + 3]) / 255;
+            for (let c = 0; c < 3; c++) sum[c] += data[k + c] * full * a;
+            sum[3] += a;
+          }
+        }
+        if (sum[3] < 1) continue;
+        // its foot is in the ground: cut off along a ragged line, moss grown up to it
+        const deep = sunk
+          ? y -
+            (ay + (0.5 - sunk) * ay - 5 * Math.abs(x / png.width - 0.5)) -
+            (noise(x, 3, 9, 31) - 0.5) * 16
+          : -99;
+        if (deep > 0) {
+          if (deep > 7) continue;
+          sum[0] = 62 * sum[3];
+          sum[1] = (92 - 6 * deep) * sum[3];
+          sum[2] = 60 * sum[3];
+        }
+        const k = (y * png.width + x) * 4;
+        for (let c = 0; c < 3; c++)
+          png.data[k + c] = Math.min(255, Math.round((sum[c] / sum[3]) * (suffix ? 1 : tone[c])));
+        png.data[k + 3] = Math.round(sum[3]);
+      }
+    return [{ key: `${group}/${id}${suffix}`, png: capPng(png).png, ax, ay }];
+  });
+}
+
+/** A number 0 to 1 for a texel, the same every time. */
+const lot = (x, y, seed) => {
+  let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(seed, 2147483647);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+};
+/** Value noise of `size` texels. */
+const noise = (x, y, size, seed) => {
+  const a = x / size,
+    b = y / size,
+    i = Math.floor(a),
+    j = Math.floor(b),
+    s = (t) => t * t * (3 - 2 * t),
+    u = s(a - i),
+    v = s(b - j);
+  return (
+    (lot(i, j, seed) * (1 - u) + lot(i + 1, j, seed) * u) * (1 - v) +
+    (lot(i, j + 1, seed) * (1 - u) + lot(i + 1, j + 1, seed) * u) * v
+  );
+};
+/**
+ * Earth trodden bare: runs from point to point (`path`, tiles from the middle, with a half width at
+ * each), its rim ragged, chips, prints and pebbles on it, `dark` spots in the shade of what stands
+ * there (x, y, half width in tiles).
+ */
+export function troddenOf(group, id, { paths, dark = [], size }) {
+  const w = Math.ceil(size * 64 * RESOLUTION),
+    h = Math.ceil(size * 32 * RESOLUTION),
+    png = new PNG({ width: w, height: h });
+  png.data.fill(0);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const X = (x - w / 2) / RESOLUTION,
+        Y = (y - h / 2) / RESOLUTION,
+        tx = X / 64 + Y / 32,
+        ty = Y / 32 - X / 64;
+      let deep = -1;
+      for (const path of paths)
+        for (let k = 0; k < path.length - (path.length > 1 ? 1 : 0); k++) {
+          const [ax, ay, ar] = path[k],
+            [bx, by, br] = path[k + 1] ?? path[k],
+            dx = bx - ax,
+            dy = by - ay,
+            t = Math.max(
+              0,
+              Math.min(1, ((tx - ax) * dx + (ty - ay) * dy) / (dx * dx + dy * dy || 1)),
+            );
+          deep = Math.max(
+            deep,
+            ar + (br - ar) * t - Math.hypot(tx - ax - dx * t, ty - ay - dy * t),
+          );
+        }
+      const rag = (noise(x, y * 2, 26, 5) - 0.5) * 0.2 + (noise(x, y * 2, 9, 7) - 0.5) * 0.12,
+        a = Math.max(0, Math.min(1, (deep + rag) / 0.045));
+      if (a <= 0) continue;
+      // streaks along the ground, chips of light and dark, pebbles
+      const chip = lot(x >> 1, y >> 1, 11),
+        pebble = lot(x >> 2, y >> 1, 13);
+      let light = 0.82 + 0.3 * noise(x, y * 2.2, 14, 17) + 0.16 * (noise(x, y * 2, 5, 19) - 0.5);
+      if (chip < 0.05) light *= 0.72;
+      else if (chip > 0.965) light *= 1.24;
+      let tone = pebble > 0.992 ? [168, 164, 152] : [122, 98, 70];
+      // its rim is damp and dark
+      light *= 0.78 + 0.22 * Math.min(1, (deep + rag) / 0.1);
+      let shade = 0;
+      for (const [sx, sy, r] of dark) {
+        const d = Math.hypot(tx - sx, ty - sy) / r;
+        shade = Math.max(shade, Math.min(1, (1.15 - d) * 2.6));
+      }
+      light *= 1 - 0.45 * Math.max(0, shade);
+      png.data.set(
+        [...tone.map((c) => Math.min(215, Math.round(c * light))), Math.round(235 * a)],
+        (y * w + x) * 4,
+      );
+    }
+  return { key: `${group}/${id}`, png: capPng(png).png, ax: w / 2, ay: h / 2 };
+}
+
+/**
+ * The sun over the painted plants: their upper left warmer and lighter, their foot darker and cool,
+ * so that a grove has a lit side as the ground has.
+ */
+export function sunOn({ png, ay }, much = 1) {
+  const { width: w, height: h, data } = png;
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const k = (y * w + x) * 4;
+      if (data[k + 3] < 90) continue;
+      const up = Math.max(0, Math.min(1, (ay - y) / Math.max(1, ay - PAD))),
+        left = 1 - x / w,
+        t = 0.95 * up + 0.75 * left - 0.72,
+        lit = Math.max(0, t) * much,
+        dim = Math.max(0, -t) * much;
+      data[k] = Math.min(235, data[k] * (1 + 0.62 * lit - 0.62 * dim));
+      data[k + 1] = Math.min(235, data[k + 1] * (1 + 0.5 * lit - 0.5 * dim));
+      data[k + 2] = Math.min(225, data[k + 2] * (1 + 0.12 * lit - 0.28 * dim));
+    }
+}
+
+/** Snow blown up against the foot of a plant, `wide` x `high` world px: a lit crest, and below it the colour of the snow it runs out into. */
+function driftOf(group, id, [wide, high, seed]) {
+  const w = wide * RESOLUTION,
+    h = high * RESOLUTION,
+    png = new PNG({ width: w, height: h });
+  png.data.fill(0);
+  for (let x = 0; x < w; x++) {
+    const u = ((x + 0.5) / w) * 2 - 1,
+      body = Math.max(0, 1 - u * u) ** 0.8,
+      // tongues that climb here and sink there
+      top =
+        h * (0.72 - body * (0.28 + 0.5 * noise(x, 7, 13, seed) + 0.16 * noise(x, 3, 5, seed + 1))),
+      foot = h * (0.72 + 0.26 * body);
+    for (let y = Math.max(0, Math.floor(top)); y < foot; y++) {
+      const v = (y - top) / Math.max(1, foot - top),
+        a = Math.min(1, (y + 1 - top) * 0.7) * Math.min(1, (1 - v) * 1.7) * Math.min(1, body * 2.2),
+        k = v < 0.15 ? 0 : Math.min(1, (v - 0.15) / 0.3);
+      png.data.set(
+        [226 - 17 * k, 230 - 12 * k, 233 - 4 * k, 255 * a].map(Math.round),
+        (y * w + x) * 4,
+      );
+    }
+  }
+  return { key: `${group}/${id}`, png: capPng(png).png, ax: w / 2, ay: h * 0.72 };
+}
+
+/** A wisp of mist `wide` x `high` world px: cool white, thick in its middle, with no edge anywhere. */
+export function mistOf(group, id, [wide, high]) {
+  const w = wide * RESOLUTION,
+    h = high * RESOLUTION,
+    png = new PNG({ width: w, height: h });
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const u = (x + 0.5) / w - 0.5,
+        v = (y + 0.5) / h - 0.5,
+        fade = Math.max(0, 1 - 4 * (u * u + v * v)) ** 1.8,
+        thick = 0.55 + 0.45 * noise(x, y * 2.6, 34, 23) + 0.25 * (noise(x, y * 2.6, 13, 29) - 0.5);
+      png.data.set([206, 218, 224, Math.round(200 * fade * thick)], (y * w + x) * 4);
+    }
+  return { key: `${group}/${id}`, png: capPng(png).png, ax: w / 2, ay: h / 2 };
 }
 
 /** Bands a picture is cut out in, and the share of its frame that has to go for it to be worth it. */
@@ -542,6 +782,48 @@ export const biomes = (source = 'assets/source') =>
     .filter((d) => d.startsWith('land-') && existsSync(join(source, d, 'pieces.json')))
     .map((d) => d.slice(5));
 
+/** Darkens the picture of an animal below `from` (a share of its height) to `tone`: pale legs are lost in straw. */
+function dimFeet({ width, height, data }, from, tone) {
+  for (let y = Math.round(from * height); y < height; y++) {
+    const k = 1 + (tone - 1) * Math.min(1, (y / height - from) / 0.1);
+    for (let x = 0; x < width; x++) for (let c = 0; c < 3; c++) data[(y * width + x) * 4 + c] *= k;
+  }
+}
+
+/** Light along the upper left outline of an animal, `wide` texels in, so that it stands out from dark ground. */
+function rimOn({ width, height, data }, wide, much) {
+  const solid = Uint8Array.from({ length: width * height }, (_, i) => +(data[i * 4 + 3] > 140)),
+    at = (x, y) => (x < 0 || y < 0 || x >= width || y >= height ? 0 : solid[y * width + x]);
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) {
+      if (!at(x, y)) continue;
+      let far = 0;
+      while (far < wide && at(x - far - 1, y - far - 1) && at(x, y - 2 * far - 1)) far++;
+      const lit = much * (1 - far / wide),
+        k = (y * width + x) * 4;
+      [255, 226, 178].forEach((v, c) => (data[k + c] += (v - data[k + c]) * lit));
+    }
+}
+
+/** One thing out of a painted pair: what of box `box` of sheet `file` lies inside the outline `points`. */
+function cutOut(dir, group, id, { file, box, points, width, foot, kind }) {
+  const painted = PNG.sync.read(readFileSync(join(dir, file))),
+    [x0, y0, x1, y1] = box,
+    own = new PNG({ width: x1 - x0, height: y1 - y0 });
+  PNG.bitblt(painted, own, x0, y0, x1 - x0, y1 - y0, 0, 0);
+  for (let y = 0; y < own.height; y++)
+    for (let x = 0; x < own.width; x++) {
+      let within = false;
+      for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+        const [ax, ay] = points[i],
+          [bx, by] = points[j];
+        if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) within = !within;
+      }
+      if (!within) own.data[(y * own.width + x) * 4 + 3] = 0;
+    }
+  return finishSheet(own, 1, [{ id, width, foot, kind }], group);
+}
+
 /** Builds one biome's atlas; writes it unless `check` is set. */
 export function run(
   biome,
@@ -552,9 +834,18 @@ export function run(
     {
       sheets,
       legs = {},
-      sunk: feet = {},
+      sunk: footed = {},
       sunlit: suns = {},
       mirrored = [],
+      cuts = {},
+      drifts = {},
+      feet = {},
+      rims = {},
+      coats = {},
+      variants = {},
+      trodden = {},
+      mist = {},
+      sun = {},
     } = JSON.parse(readFileSync(join(dir, 'pieces.json'), 'utf8'));
   const whole = sheets.flatMap(({ file, cells, boxes = {}, clumps = {}, light, pieces }) => {
     const painted = lit(PNG.sync.read(readFileSync(join(dir, file))), light),
@@ -578,12 +869,21 @@ export function run(
     const i = whole.findIndex((f) => f.key === `${group}/${id}`);
     whole[i] = sunlit(whole[i], sun);
   }
-  for (const [id, foot] of Object.entries(feet)) {
+  for (const [id, foot] of Object.entries(footed)) {
     const i = whole.findIndex((f) => f.key === `${group}/${id}`);
     whole.splice(i, 1, ...sunk(whole[i], foot));
   }
-  if (Object.keys(feet).length) whole.push(ripple(`${group}/ripple`, 80));
+  if (Object.keys(footed).length) whole.push(ripple(`${group}/ripple`, 80));
   for (const id of mirrored) whole.push(mirroredOf(whole.find((f) => f.key === `${group}/${id}`)));
+  for (const [id, of] of Object.entries(cuts)) whole.push(...cutOut(dir, group, id, of));
+  for (const [id, [from, tone]] of Object.entries(feet))
+    dimFeet(whole.find((f) => f.key === `${group}/${id}`).png, from, tone);
+  for (const [id, tone] of Object.entries(coats)) {
+    const { data } = whole.find((f) => f.key === `${group}/${id}`).png;
+    for (let k = 0; k < data.length; k++) if (k % 4 < 3) data[k] *= tone[k % 4];
+  }
+  for (const [id, [wide, much]] of Object.entries(rims))
+    rimOn(whole.find((f) => f.key === `${group}/${id}`).png, wide, much);
   for (const [id, of] of Object.entries(legs))
     whole.push(
       ...stepsOf(
@@ -591,6 +891,15 @@ export function run(
         of,
       ),
     );
+  for (const [id, much] of Object.entries(sun)) {
+    const f = whole.find((q) => q.key === `${group}/${id}`);
+    sunOn(f, much);
+    f.png = capPng(f.png).png;
+  }
+  for (const [id, of] of Object.entries(variants)) whole.push(...variantOf(whole, group, id, of));
+  for (const [id, size] of Object.entries(drifts)) whole.push(driftOf(group, id, size));
+  for (const [id, of] of Object.entries(trodden)) whole.push(troddenOf(group, id, of));
+  for (const [id, size] of Object.entries(mist)) whole.push(mistOf(group, id, size));
   const items = whole.map(snug);
   const { sheet, frames } = packFrames(items, 2048);
   for (const { key, png } of items) {

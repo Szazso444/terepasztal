@@ -17,6 +17,7 @@ import * as places from '@src/render/land/places';
 import * as wells from '@src/render/land/wells';
 import * as woods from '@src/render/land/woods';
 import * as under from '@src/render/land/under';
+import * as coldAir from '@src/render/land/coldAir';
 import * as fieldTrees from '@src/render/land/fieldTrees';
 
 const ASSETS = process.env.LAND_ASSETS!;
@@ -368,8 +369,13 @@ async function picture(args: string[]) {
             continue;
           const palm = p.kind === 'palm',
             own = palm ? null : (wells as Any).marshPicture?.(map, x, y, p),
-            wood = palm || own ? null : grownAt(p),
-            field = wood || own ? null : (fieldTrees as Any).fieldTree?.(map, x, y, p);
+            cold = own ? null : (coldAir as Any).coldPicture?.(map, x, y, p),
+            wood = palm || own || cold ? null : grownAt(p),
+            field = wood || own || cold ? null : (fieldTrees as Any).fieldTree?.(map, x, y, p);
+          if (cold) {
+            things.push({ key: cold.key, x: x + p.ox, y: y + p.oy, s: cold.scale });
+            continue;
+          }
           things.push({
             key:
               own?.key ??
@@ -406,7 +412,7 @@ async function picture(args: string[]) {
           ...isleFor(map, x, y, ctx),
           ...((places as Any).placesFor?.(map, x, y, ctx) ?? []),
         ];
-        for (const p of laid)
+        for (const p of laid.filter((q: Any) => !(q.buried && o.season === 'winter')))
           if (!p.shadow)
             things.push({
               key: p.id.includes('/') ? p.id : `banks/${p.id}`,
@@ -422,7 +428,10 @@ async function picture(args: string[]) {
       if (!f) return;
       const px = Math.round((q.x - q.y) * 32) - x0 + (q.dx ?? 0),
         py = Math.round((q.x + q.y) * 16 - up(q.x, q.y)) - y0 + (q.dy ?? 0),
-        tint = q.tint ?? 0xffffff,
+        tint =
+          q.tint ??
+          (key.startsWith('land_forest/') ? (coldAir as Any).dimBy?.(map, q.x, q.y) : null) ??
+          0xffffff,
         [tr, tg, tb] = [tint >> 16, (tint >> 8) & 255, tint & 255].map((v) => v / 255),
         wide = (q.sx ?? q.s) / q.s,
         k = (q.s * scale) / f.res,
@@ -529,6 +538,12 @@ async function picture(args: string[]) {
             Math.max(0, Math.min(vw, l + f.w * k) - Math.max(0, l)) *
             Math.max(0, Math.min(vh, t + f.h * k) - Math.max(0, t));
         if (!area) return;
+        if (o.area === 'keys') {
+          const e = (sum[key] ??= [0, 0]);
+          e[0]++;
+          e[1] += area / (vw * vh);
+          return;
+        }
         const kind = key.endsWith('_shade')
             ? 'shade'
             : (/land_under.(pool|collar|skirt|uncut)/.exec(key)?.[1] ??

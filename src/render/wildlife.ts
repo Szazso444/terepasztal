@@ -2,15 +2,18 @@ import { Sprite, type Container, type Texture } from 'pixi.js';
 import type { AtlasRegistry } from '../engine/atlas';
 import { depthKey, ELEV_PX, TILE_H, TILE_W } from '../engine/iso';
 import { hash2 } from '../engine/rng';
-import { Terrain } from '../world/tiles';
+import { Biome, Terrain } from '../world/tiles';
 import { groundFrame, type BirdSpecies } from '../art/wildlife';
 import { setOwnTint } from './atmosphere';
 import { animalTint } from './ambientLife';
 import { MeadowLife } from './land/meadowLife';
+import { darkAt } from './land/taiga';
 import { BirdArt, BirdFlocks, beatFrame, type SkyWind, type View } from './birdFlocks';
 import {
   FRIGHT_RADIUS,
+  biomeOf,
   HOME_CELL,
+  ALONE,
   PAINTED,
   WALK_SLOPE,
   apart,
@@ -40,12 +43,16 @@ export const MAX_WILD = 32;
 const FLEE_LIMIT = 9;
 
 export interface WildGround {
+  /** a tree's trunk stands behind or before an animal at map point (x, y) */
+  trunk?(x: number, y: number): boolean;
   /** people have set something up close by: a hut, a fold, a fire. No wild animal goes there */
   people?(x: number, y: number): boolean;
   /** trees on the tile that are not the map's: where each stands from the tile's middle */
   crowns?(x: number, y: number): readonly { ox: number; oy: number }[];
   /** nothing on the tile: no track, road, building, field or landmark, and the land is known */
   clear(x: number, y: number): boolean;
+  /** something tall stands on the tile or close before it, and would hide an animal there */
+  hides?(x: number, y: number): boolean;
   /** a town's tile */
   town(x: number, y: number): boolean;
   /** what is added to a tile point's screen y for the ground's height */
@@ -64,6 +71,9 @@ export interface WildWorld {
 
 /** Tiles a second: a stroll and a flight. */
 const PACE: Record<Member, readonly [number, number]> = {
+  elk: [0.3, 1.9],
+  reindeer: [0.26, 1.8],
+  bear: [0.34, 1.6],
   stag: [0.35, 2.4],
   hind: [0.35, 2.4],
   fawn: [0.35, 2.3],
@@ -184,7 +194,18 @@ export class Wildlife {
       walkable(this.land, kind, tx, ty) &&
       this.ground.clear(tx, ty) &&
       !(shy && this.ground.people?.(tx, ty)) &&
+      !(shy && this.ground.trunk?.(x - this.land.originX, y - this.land.originY)) &&
       (kind === 'ducks' || this.level(x - this.land.originX, y - this.land.originY))
+    );
+  }
+
+  /** Whether one of the large painted animals would be lost to the eye at world point (x, y): behind a tree, or dark on dark. */
+  private hidden(who: Member, x: number, y: number) {
+    if (!PAINTED[who]) return false;
+    const tx = Math.round(x) - this.land.originX,
+      ty = Math.round(y) - this.land.originY;
+    return (
+      !!this.ground.hides?.(tx, ty) || (biomeOf(this.land, tx, ty) === Biome.Taiga && darkAt(x, y))
     );
   }
 
@@ -248,7 +269,12 @@ export class Wildlife {
       const r = Math.sqrt(i) * 0.4,
         px = x + Math.cos(i * 2.39996) * r,
         py = y + Math.sin(i * 2.39996) * r;
-      if (!this.open(kind, px, py) || !this.free(who, px, py, mates, but, going)) continue;
+      if (
+        !this.open(kind, px, py) ||
+        this.hidden(who, px, py) ||
+        !this.free(who, px, py, mates, but, going)
+      )
+        continue;
       // a stag against a trunk grows branches: the first place clear of trees, if there is one
       if (kind !== 'deer' || !this.meadow.hidden(px, py, -40)) return { x: px, y: py };
       near ??= { x: px, y: py };
@@ -310,6 +336,30 @@ export class Wildlife {
       fromY: home.y,
       threatened: false,
     };
+  }
+
+  /**
+   * Trees are drawn a little after the ground they stand on: an animal that finds a trunk at its
+   * place goes to another close by, at once where it has not yet stirred.
+   */
+  private offTrunks(g: Group) {
+    const { trunk } = this.ground,
+      { originX, originY } = this.land;
+    if (!trunk || g.mood !== 'graze' || g.home.kind === 'ducks') return;
+    for (const a of g.animals) {
+      if (a.x !== a.tx || a.y !== a.ty || !trunk(a.x - originX, a.y - originY)) continue;
+      const at = this.spot(g.home.kind, a.who, a.x, a.y, g.animals, a);
+      if (!at) continue;
+      a.tx = a.hx = at.x;
+      a.ty = a.hy = at.y;
+      if (a.turns) {
+        a.act = 'walk';
+        this.face(a, a.tx - a.x, a.ty - a.y);
+      } else {
+        a.x = at.x;
+        a.y = at.y;
+      }
+    }
   }
 
   private drop(g: Group) {
@@ -542,6 +592,7 @@ export class Wildlife {
     if (
       this.open(g.home.kind, x, y) &&
       this.open(g.home.kind, (x + a.x) / 2, (y + a.y) / 2) &&
+      !this.hidden(a.who, x, y) &&
       this.free(a.who, x, y, g.animals, a)
     ) {
       a.tx = a.hx = x;
@@ -663,21 +714,28 @@ export class Wildlife {
   }
 
   /**
-   * An animal painted in one stance: it stands in it, rises and falls a little as it goes, and is
+   * An animal painted in one stance: it stands in it, or walks through its four steps, and is
    * mirrored to look the other way (the picture looks left).
    */
-  private showPainted(a: Animal, one: string) {
-    // the other way round it has a picture of its own, as its shade falls the same way
-    const turned = a.facing === 'r' && this.atlas.has(`${one}_m`),
+  private showPainted(g: Group, a: Animal, base: string) {
+    const pose = this.pose(g, a),
+      steps = /^(walk|run)/.test(pose)
+        ? `_walk${Math.floor(a.age * (pose[0] === 'r' ? 9 : 3.4)) % 4}`
+        : '',
+      stepped = this.atlas.has(base + steps),
+      one = stepped ? base + steps : base,
+      // the other way round it has a picture of its own, as its shade falls the same way
+      turned = a.facing === 'r' && this.atlas.has(`${one}_m`),
       key = turned ? `${one}_m` : one;
-    if (key !== a.shown) {
+    if (key !== a.shown && this.atlas.has(key)) {
       const f = this.atlas.get(key);
       a.s.texture = f.texture;
       a.s.anchor.set(f.anchorX, f.anchorY);
       a.shown = key;
     }
     a.s.scale.x = Math.abs(a.s.scale.x) * (a.facing === 'r' && !turned ? -1 : 1);
-    return a.x !== a.tx || a.y !== a.ty ? Math.abs(Math.sin(a.age * 9)) * 0.9 : 0;
+    // one without steps rises and falls a little as it goes
+    return steps && !stepped ? Math.abs(Math.sin(a.age * 9)) * 0.9 : 0;
   }
 
   private show(g: Group, a: Animal, alpha: number) {
@@ -690,14 +748,23 @@ export class Wildlife {
     if (!ok) return;
     const wings = a.air > 1 ? WINGS[a.who] : undefined,
       wx = (x - y) * (TILE_W / 2),
-      painted = this.atlas.has('land_forest/stag') ? PAINTED[a.who] : undefined;
-    let wy = (x + y) * (TILE_H / 2) + this.ground.elevation(x, y) - a.air;
+      wy = (x + y) * (TILE_H / 2) + this.ground.elevation(x, y) - a.air,
+      own = PAINTED[a.who],
+      painted = this.atlas.has(own ?? 'land_forest/stag') ? own : undefined;
     if (painted === null) {
       a.s.visible = false;
       return;
     }
-    if (painted) wy -= this.showPainted(a, painted);
-    else if (wings) {
+    if (painted) {
+      const alone = ALONE[a.who],
+        other = !!alone && a !== g.animals[0] && this.atlas.has(alone);
+      this.showPainted(g, a, other ? alone : painted);
+      // young and old
+      if (other) {
+        const k = 0.8 + 0.28 * hash2(Math.round(a.hx * 64), Math.round(a.hy * 64), 5);
+        a.s.scale.set(Math.sign(a.s.scale.x) * k, k);
+      }
+    } else if (wings) {
       let dx = a.tx - a.x,
         dy = a.ty - a.y;
       if (a.hop >= 0) {
@@ -762,6 +829,7 @@ export class Wildlife {
     if (this.since >= 0.4) {
       this.since = 0;
       this.settle(view);
+      for (const g of this.groups.values()) this.offTrunks(g);
       if (!this.still) this.watch(world);
       // for less motion nothing walks off: a group with something built on it just goes
       else for (const g of this.groups.values()) if (!this.fit(g.home)) this.drop(g);

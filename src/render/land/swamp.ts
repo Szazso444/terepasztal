@@ -41,7 +41,7 @@ defineStroke('pads', [11, 6, 11, 5], (pen, roll, s) => {
   }
 });
 /** The sky on black water, or blown snow and cracks on its ice: thin flat streaks. */
-defineStroke('sheen', [13, 4, 13, 4], (pen, roll, s) => {
+defineStroke('marsh sheen', [13, 4, 13, 4], (pen, roll, s) => {
   for (let i = 0; i < 4; i++)
     pen.oval(
       (roll() - 0.5) * 12 * s,
@@ -57,7 +57,7 @@ defineStroke('sheen', [13, 4, 13, 4], (pen, roll, s) => {
     );
 });
 /** A small hummock in the water: a dark wet foot, a mossy flank and blades that hang over it. */
-defineStroke('hassock', [12, 13, 12, 6], (pen, roll, s) => {
+defineStroke('marsh hassock', [12, 13, 12, 6], (pen, roll, s) => {
   pen.oval(0.5 * s, 1.5 * s, 9 * s, 3.7 * s, 0, 0, 0, 0, 0, 0.72);
   pen.oval(0, 0.3 * s, 7.4 * s, 3.4 * s, 0.1, 0.1);
   for (let i = 0; i < 26; i++) {
@@ -114,7 +114,7 @@ defineStroke('mossy', [10, 6, 10, 5], (pen, roll, s) => {
  * A cushion of moss: one rounded mass of short stems, lit on its upper left, shaded on its lower right,
  * with a dark line where it meets the ground.
  */
-defineStroke('cushion', [16, 15, 17, 8], (pen, roll, s) => {
+defineStroke('marsh cushion', [16, 15, 17, 8], (pen, roll, s) => {
   const wide = 7 + 6 * roll(),
     deep = wide * (0.42 + 0.1 * roll()),
     high = 3.4 + 2.6 * roll(),
@@ -472,7 +472,7 @@ const inside = (t: number) => Math.max(0, Math.min(1, t));
 
 /** What the bank between two levels wears: thick moss, so that the step shows. */
 const bank: StrokeUse = {
-  shape: 'cushion',
+  shape: 'marsh cushion',
   share: (s) => 0.3 * s.slope,
   ramp: MOSS,
   size: [0.5, 0.8],
@@ -493,7 +493,12 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
     grass = autumn ? GOLD : spring ? STRAW : SEDGE,
     /** what leans over the water from the bank: moss, and blades in it */
     fringe: readonly StrokeUse[] = [
-      { shape: 'cushion', share: (s) => 0.2 * margin(s, more), ramp: DEEP, size: [0.45, 0.85] },
+      {
+        shape: 'marsh cushion',
+        share: (s) => 0.2 * margin(s, more),
+        ramp: DEEP,
+        size: [0.45, 0.85],
+      },
       { shape: 'sward', share: (s) => 0.3 * margin(s, more), ramp: MOSS, size: [0.8, 1.3] },
       {
         shape: 'overhang',
@@ -518,7 +523,7 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
       ],
       finds: [
         {
-          shape: 'cushion',
+          shape: 'marsh cushion',
           share: 0.16,
           ramp: autumn ? DUN : MOSS,
           size: [0.7, 1.4],
@@ -543,7 +548,7 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
       ],
       finds: [
         {
-          shape: 'cushion',
+          shape: 'marsh cushion',
           share: 0.07,
           ramp: autumn ? GOLD : FLANK,
           size: [0.7, 1.2],
@@ -566,7 +571,13 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
         { shape: 'sedges', share: 0.2, ramp: autumn ? DUN : COOL, size: [0.8, 1.3], gather: 1.9 },
       ],
       finds: [
-        { shape: 'cushion', share: 0.24, ramp: autumn ? DUN : DEEP, size: [0.6, 1.6], gather: 2.4 },
+        {
+          shape: 'marsh cushion',
+          share: 0.24,
+          ramp: autumn ? DUN : DEEP,
+          size: [0.6, 1.6],
+          gather: 2.4,
+        },
         { shape: 'plume', share: 0.16, ramp: autumn ? DUN : COOL, size: [0.5, 0.95], gather: 2.1 },
       ],
     },
@@ -635,7 +646,7 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
           size: [0.6, 1.1],
         },
         { shape: 'overhang', share: 0.24, ramp: autumn ? DUN : MOSS, size: [0.7, 1.2] },
-        { shape: 'cushion', share: 0.1, ramp: DEEP, size: [0.4, 0.8] },
+        { shape: 'marsh cushion', share: 0.1, ramp: DEEP, size: [0.4, 0.8] },
       ],
       finds: [
         { shape: 'tuft', share: 0.2, ramp: autumn ? GOLD : MOSS, size: [0.7, 1.2], gather: 1.9 },
@@ -654,7 +665,7 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
       lies: (s) => open(s, more),
       body: [
         { shape: 'sward', share: (s) => 0.16 * margin(s, more), ramp: DEEP, size: [0.8, 1.3] },
-        { shape: 'sheen', share: 0.15, ramp: SKY, size: [0.5, 1.3], gather: 2.4 },
+        { shape: 'marsh sheen', share: 0.15, ramp: SKY, size: [0.5, 1.3], gather: 2.4 },
       ],
       finds: [
         { shape: 'pads', share: spring ? 0.06 : 0.16, ramp: PADS, size: [0.8, 1.2], gather: 2.4 },
@@ -724,10 +735,10 @@ const WHITE: readonly Layer[] = [
     fray: 1.6,
     lies: (s) => frozen(s, 0),
     body: [
-      { shape: 'sheen', share: 0.24, ramp: ICE, size: [0.7, 1.3], gather: 1.2 },
+      { shape: 'marsh sheen', share: 0.24, ramp: ICE, size: [0.7, 1.3], gather: 1.2 },
       { shape: 'duckweed', share: 0.05, ramp: SNOW, size: [0.7, 1.1], gather: 1.7 },
     ],
-    finds: [{ shape: 'hassock', share: 0.18, ramp: STRAW, size: [0.6, 1] }],
+    finds: [{ shape: 'marsh hassock', share: 0.18, ramp: STRAW, size: [0.6, 1] }],
   },
 ];
 

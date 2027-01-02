@@ -50,7 +50,7 @@ const r = spawnSync(
   [...(process.env.NODE_ARGS?.split(' ') ?? []), out, ...process.argv.slice(2)],
   {
     stdio: 'inherit',
-    env: { ...process.env, LAND_ASSETS: resolve(root, 'public/assets') },
+    env: { ...process.env, LAND_ASSETS: process.env.ASSETS ?? resolve(root, 'public/assets') },
   },
 );
 (await import('node:fs')).rmSync(out, { force: true });

@@ -10,7 +10,7 @@ import type { GameMap } from '../../world/tiles';
 import { setOwnTint } from '../atmosphere';
 import { standing } from '../cutout';
 import { POOL_REACH } from './shade';
-import { leftBy, underOf, type UnderPiece } from './under';
+import { TREE, leftBy, underOf, type UnderPiece } from './under';
 
 interface Rooted {
   of: Sprite;
@@ -32,6 +32,11 @@ const ROUND = 16;
 /** Tiles to a chunk of the painted ground (landscape.ts). */
 const CHUNK = 8;
 
+/** World px a trunk keeps from an animal's feet: to either side, behind it and before it. */
+const TRUNK_SIDE = 17,
+  TRUNK_BEHIND = 27,
+  TRUNK_BEFORE = 10;
+
 export class Undergrowth {
   private readonly list: Rooted[] = [];
   /** where in the list the next frame goes on */
@@ -47,6 +52,30 @@ export class Undergrowth {
     /** asked when the pools of the chunk at tile (x, y) are no longer those it was painted with */
     private readonly repaint: (x: number, y: number) => void = () => {},
   ) {}
+
+  /** The trees by the tile their foot is on, with a pool or without. */
+  private readonly trunks = new Map<number, Set<Sprite>>();
+  /**
+   * Whether an animal with its feet at map point (x, y), drawn at (sx, sy), would stand against a
+   * tree's trunk: the tree would grow out of its back, or hide its middle.
+   */
+  trunkAt(x: number, y: number, sx: number, sy: number) {
+    const tx = Math.round(x),
+      ty = Math.round(y);
+    for (let dy = -2; dy <= 1; dy++)
+      for (let dx = -2; dx <= 1; dx++) {
+        const here = this.trunks.get((ty + dy) * 4096 + tx + dx);
+        for (const s of here ?? []) {
+          if (s.destroyed) here!.delete(s);
+          else if (s.visible && s.renderable && s.parent === this.objects) {
+            const below = s.y - sy;
+            if (Math.abs(s.x - sx) < TRUNK_SIDE && below > -TRUNK_BEHIND && below < TRUNK_BEFORE)
+              return true;
+          }
+        }
+      }
+    return false;
+  }
 
   /** What has a pool, by the chunk its foot is on. */
   private readonly homes = new Map<number, Set<Rooted>>();
@@ -82,6 +111,13 @@ export class Undergrowth {
 
   /** Sprite `of`, picture `key`, is placed and scaled with its foot at map point (x, y). */
   add(of: Sprite, key: string, x: number, y: number) {
+    if (TREE.test(key)) {
+      const at = Math.round(y) * 4096 + Math.round(x);
+      let here = this.trunks.get(at);
+      if (!here) this.trunks.set(at, (here = new Set()));
+      for (const s of here) if (s.destroyed) here.delete(s);
+      here.add(of);
+    }
     if (!this.atlas.has('land_under/pool_0')) return;
     const width = Math.abs(of.scale.x) * of.texture.orig.width,
       r: Rooted = {

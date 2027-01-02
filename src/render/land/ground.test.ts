@@ -1,3 +1,4 @@
+import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { emptyMap } from '../../world/mapgen';
 import { Biome, Terrain, type GameMap } from '../../world/tiles';
@@ -49,6 +50,20 @@ function lay(map: GameMap, x: number, y: number, w = 8, h = 8) {
   };
 }
 
+describe('the strokes', () => {
+  it('have names of their own: of two of one name the later one would be drawn for both lands', () => {
+    const dir = new URL('.', import.meta.url),
+      names = readdirSync(dir)
+        .filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'))
+        .flatMap((f) => [
+          ...readFileSync(new URL(f, dir), 'utf8').matchAll(/defineStroke\(\s*'([^']+)'/g),
+        ])
+        .map((m) => m[1]);
+    expect(names.length).toBeGreaterThan(20);
+    expect(names.filter((n, k) => names.indexOf(n) !== k)).toEqual([]);
+  });
+});
+
 describe('the ground of the open land', () => {
   it('has a form between -1 and 1 that uses its range, at three sizes, the same each time', () => {
     let low = 1,
@@ -67,38 +82,27 @@ describe('the ground of the open land', () => {
     expect(FORMS.reduce((sum, f) => sum + f.share, 0)).toBeCloseTo(1);
   });
 
-  it('gives every biome two to ten grounds in every season, each with rules and strokes that exist', () => {
+  it('gives every biome two to twelve grounds in every season, each with rules and strokes that exist', () => {
     const spot: Spot = {
-      ...{
-        seed: 5,
-        wx: 3,
-        wy: 4,
-        form: 0,
-        big: 0,
-        mid: 0,
-        small: 0,
-        calm: 1,
-        trod: 0,
-        crown: 0,
-        shed: 0,
-        hid: 0,
-        high: 0,
-      },
-      ...{ sand: 0, wood: 0, cold: 0, marsh: 0, stone: 0, water: 0, grass: 1, mesa: 0, glade: 0 },
-      ...{ shore: 0, grove: 0, well: 0, slope: 0 },
+      ...{ seed: 5, wx: 3, wy: 4, form: 0, big: 0, mid: 0, small: 0, calm: 1, slope: 0 },
+      ...{ trod: 0, crown: 0, shed: 0, hid: 0, root: 0, high: 0, glade: 0, step: 0, frost: 0 },
+      ...{ sand: 0, wood: 0, cold: 0, marsh: 0, stone: 0, water: 0, grass: 1, mesa: 0 },
+      ...{ shore: 0, grove: 0, well: 0 },
     };
     for (const [material, book] of LANDS)
       for (const season of SEASONS) {
         const { layers } = book(season);
         expect(layers.length, `${material}`).toBeGreaterThanOrEqual(2);
-        expect(layers.length, `${material}`).toBeLessThanOrEqual(10);
+        expect(layers.length, `${material}`).toBeLessThanOrEqual(12);
         layers.forEach((layer, q) => {
           if (q) expect(Number.isFinite(layer.lies?.(spot)), `${material} ${q}`).toBe(true);
           for (const uses of [layer.body ?? [], layer.finds ?? []]) {
             let sum = 0;
             for (const use of uses) {
               expect(stampsOf(use.shape, 1, 1).length).toBeGreaterThan(0);
-              sum += typeof use.share === 'number' ? use.share : use.share(spot);
+              // a rule may take the place of what stands after it, where it holds
+              if (typeof use.share === 'number') sum += use.share;
+              else expect(use.share(spot)).toBeLessThanOrEqual(1);
             }
             // a gathered stroke is thicker in its stretch: leave room for the others
             expect(sum, `${material} ${q}`).toBeLessThanOrEqual(1.1);

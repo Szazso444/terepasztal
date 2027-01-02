@@ -11,6 +11,9 @@ const inWood = (s: PlaceSpot, ...of: Wood[]) => of.includes(woodAt(s.wx, s.wy));
 /** 1 under the edge of a wood, to 0 some three tiles out. */
 const edge = (s: PlaceSpot) => Math.min(1, s.grove * 3.4 + (s.wood ? 0.25 : 0));
 
+/** 1 on the open ground in the middle of a clearing, a tile and more from its trees. */
+const clearing = (s: PlaceSpot) => (s.deep && !s.wood && s.grove < 0.3 ? 1 : 0);
+
 /** The mantle of a wood out on the grass of another country: bushes and young trees, lower outward. */
 export const WOOD_MANTLE: Drift = {
   of: [
@@ -156,7 +159,7 @@ export const FOREST_PLACES: PlaceBook = {
         { id: 'props/stump_1', x: 0.62, y: -0.3 },
         { id: 'props/stump_0', x: -0.5, y: 0.55, flip: true },
         { id: own('maple_b'), x: 0.35, y: 0.35, scale: 0.8 },
-        { id: own('birch_c'), x: -0.65, y: -0.35, scale: 0.75 },
+        { id: own('beech_h'), x: -0.65, y: -0.35, scale: 0.85 },
         { id: own('bracken'), x: 0.05, y: -0.45, scale: 0.9 },
         { id: own('bracken_b'), x: -0.25, y: 0.3, scale: 0.75 },
         { id: 'banks/foxgloves', x: 0.8, y: 0.2 },
@@ -233,7 +236,7 @@ export const FOREST_PLACES: PlaceBook = {
         own('maple_b'),
         own('shrub_bramble'),
         own('shrub_haw_b'),
-        own('birch_c'),
+        own('shrub_elder'),
       ],
       mixed: true,
       across: 3,
@@ -254,11 +257,12 @@ export const FOREST_PLACES: PlaceBook = {
       // young trees where a wood seeds itself out
       of: [
         own('maple_young'),
-        own('birch_b'),
-        own('birch_c'),
+        own('oak_h'),
         own('maple_b'),
         own('beech_h'),
+        own('birch_b'),
         own('oak_h'),
+        own('beech_b'),
       ],
       mixed: true,
       across: 4,
@@ -294,22 +298,41 @@ export const FOREST_PLACES: PlaceBook = {
       where: (s) => 0.75 - s.form,
     },
     {
-      // the clearing's own: saplings, fern and what is left of trees, standing in the grass by threes
+      // the clearing's own, each large enough to be seen from the middle distance: a bed of bracken,
+      of: [own('bracken'), own('bracken_b'), own('bracken_rust')],
+      mixed: true,
+      across: 4.5,
+      land: 0.13,
+      thick: 8,
+      size: [0.95, 1.6],
+      where: (s) => clearing(s),
+    },
+    {
+      // a stand of young trees,
+      of: [own('maple_young'), own('oak_h'), own('shrub_hazel'), own('beech_h'), own('maple_b')],
+      mixed: true,
+      across: 4,
+      land: 0.12,
+      thick: 2.4,
+      size: [0.75, 1.15],
+      where: (s) => clearing(s),
+    },
+    {
+      // and what an old felling left, with foxgloves between
       of: [
-        own('bracken'),
-        own('maple_b'),
-        'props/stump_1',
-        own('bracken_b'),
+        own('stump_moss'),
         'banks/foxgloves',
-        own('birch_b'),
-        own('shrub_hazel_b'),
+        'props/stump_1',
+        own('log_ivy'),
+        'banks/foxgloves',
+        'props/stump_0',
       ],
       mixed: true,
-      across: 3,
-      land: 0.2,
+      across: 4,
+      land: 0.13,
       thick: 3,
-      size: [0.5, 1],
-      where: (s) => (s.deep && !s.wood && s.grove < 0.25 ? 0.75 : 0),
+      size: [1, 1.5],
+      where: (s) => clearing(s),
     },
     {
       // behind a wood, where its crowns stand dark before the light: bushes and young trees, lower outward
@@ -318,7 +341,7 @@ export const FOREST_PLACES: PlaceBook = {
         own('shrub_elder'),
         own('maple_young'),
         own('shrub_haw'),
-        own('birch_c'),
+        own('oak_h'),
         own('shrub_bramble'),
         own('shrub_haw_b'),
       ],

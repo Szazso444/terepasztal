@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { emptyMap } from '../../world/mapgen';
+import { Biome } from '../../world/tiles';
 import { buildRelief, reliefHeight } from '../terrainRelief';
 import { bankAt, bankShade, bladeOf, lightBank, lightSnow, noBank, type Bank } from './bank';
 import { bladeAt, grassOf, Verdure } from './verdure';
@@ -160,6 +161,118 @@ describe('the light of a one-level bank', () => {
       }
       expect(open / all).toBeLessThan(0.15);
     }
+  });
+
+  describe('a soft bank, on low dark ground', () => {
+    const cold = emptyMap(3, 24, 24);
+    cold.generatedLevel = map.generatedLevel;
+    cold.biome!.fill(Biome.Taiga);
+    const rises = buildRelief(cold, new Set()),
+      moss = [80, 97, 75],
+      soft = (x: number, y: number) => {
+        const out = noBank();
+        bankAt(cold, rises, (p, q) => reliefHeight(cold, rises, p, q), x, y, 0, out, 1);
+        return out;
+      },
+      toneAt = (x: number, y: number) => {
+        const c = [...moss];
+        lightBank(c, soft(x, y), 1, 0);
+        return luma(c) / luma(moss);
+      };
+
+    it('leaves the middle of level ground as it was', () => {
+      for (const [x, y] of [
+        [12, 12],
+        [3, 3],
+        [20, 5],
+      ])
+        expect(toneAt(x, y)).toBe(1);
+    });
+
+    it('tells the step all along by its lip and its shade together', () => {
+      for (const side of SIDES) {
+        const run = Array.from({ length: 100 }, (_, n) => {
+          let high = 0,
+            low = 9;
+          for (let d = -0.9; d <= 0.9; d += 0.05) {
+            const v = toneAt(...side(9.5 + n / 20, d));
+            high = Math.max(high, v);
+            low = Math.min(low, v);
+          }
+          return [high, low];
+        });
+        const rim = mean(run.map((r) => r[0])),
+          foot = mean(run.map((r) => r[1]));
+        expect(rim).toBeGreaterThan(1.12);
+        // the rest of its dark is what grows there, which the painter's test sees
+        expect(foot).toBeLessThan(0.86);
+        expect(rim / foot).toBeGreaterThan(1.45);
+        expect(foot).toBeGreaterThan(0.45);
+        for (const [high, low] of run) expect(high / low).toBeGreaterThan(1.35);
+      }
+    });
+
+    it('tells it all along in the snow too, however the wind has heaped it', () => {
+      const snow = [206, 215, 226];
+      for (const side of SIDES)
+        for (let n = 0; n < 100; n++) {
+          let high = 0,
+            low = 999;
+          for (let d = -0.9; d <= 0.9; d += 0.05) {
+            const c = [...snow];
+            lightSnow(c, soft(...side(9.5 + n / 20, d)), 1);
+            high = Math.max(high, luma(c));
+            low = Math.min(low, luma(c));
+          }
+          expect(high / low).toBeGreaterThan(1.14);
+        }
+    });
+
+    it('is a broad shade and no line', () => {
+      for (const side of SIDES) {
+        const wide = Array.from({ length: 50 }, (_, n) => {
+          let dark = 0,
+            light = 0;
+          for (let d = -1; d <= 1; d += 0.02) {
+            const v = toneAt(...side(9.5 + n / 10, d));
+            if (v < 0.92) dark += 0.02;
+            if (v > 1.05) light += 0.02;
+          }
+          return [dark, light];
+        });
+        // tiles across: the shade, and the lighter edge above it
+        expect(mean(wide.map((w) => w[0]))).toBeGreaterThan(0.4);
+        expect(mean(wide.map((w) => w[1]))).toBeGreaterThan(0.4);
+      }
+    });
+
+    it('has cushions in groups, and for a third of its length at the least nothing', () => {
+      const low = new Verdure();
+      low.begin(
+        cold,
+        rises,
+        { x: 0, y: 0, w: 24, h: 24 },
+        { left: LEFT, top: TOP, width: 1600, height: 900, scale: 1 },
+        () => true,
+      );
+      let bare = 0,
+        all = 0;
+      for (const side of SIDES)
+        for (let t = 8; t < 15.5; t += 0.1) {
+          let grown = false;
+          for (let d = -0.6; d <= 0.6 && !grown; d += 0.03) {
+            const [x, y] = side(t, d),
+              p =
+                Math.floor((x + y) * 16 - reliefHeight(cold, rises, x, y) - TOP) * 1600 +
+                Math.floor((x - y) * 32 - LEFT);
+            grown = low.turf(p) > 0.3;
+          }
+          all++;
+          if (!grown) bare++;
+        }
+      expect(bare / all).toBeGreaterThan(0.33);
+      expect(bare / all).toBeLessThan(0.85);
+    });
   });
 
   it('has blades that stand on their foot and end in a point', () => {

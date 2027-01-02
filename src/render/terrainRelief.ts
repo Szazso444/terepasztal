@@ -60,7 +60,7 @@ export interface ReliefStyle {
   faceTint?: number;
   /**
    * Terraces: the edge of a level runs through the middle of its zigzag and wanders (softBank.ts),
-   * inside the bank's own width, and steps of grey rock are built of stones (land/outcrop.ts).
+   * inside the bank's own width, and steps of grey rock are built of stones (land/crags.ts).
    * Without it banks follow the tiles' sides and walls show the plain rock picture (shipped: with).
    */
   crags?: boolean;

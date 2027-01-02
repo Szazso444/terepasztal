@@ -22,8 +22,10 @@ import {
   onIsle,
   type IslePiece,
 } from './isle';
+import { coldTint, overTint } from './land/coldAir';
 import { FAR_LAND, LOW_LAND, bookAt, placesFor } from './land/places';
 import { wetAt, wetFooted, wetRound } from './land/wells';
+import { cragsNear } from './land/crags';
 import { bankFor, type BankContext, type BankPiece } from './riverBank';
 import type { StandsInWater } from './water/parts';
 import { seaRocksFor, SPRAYED, SUNKEN } from './seaRocks';
@@ -90,6 +92,8 @@ interface Placed {
   sunken: boolean;
   /** what the water's shader is told of it */
   stands: StandsInWater | null;
+  /** a tint of its own under the season's: the cold country's stones */
+  own: number;
 }
 
 const FEET: Readonly<Record<string, readonly number[]>> = { ...feet, ...isleFeet };
@@ -138,6 +142,8 @@ const BURNS: Readonly<
   // the marsh hut's window and the lantern by a plank walk
   'land_swamp/hut': { x: 8, y: -18, tint: 0xffb45a, glow: 0.26, pool: 0.4 },
   'land_swamp/lantern': { x: -3.4, y: -16.5, tint: 0xffb45a, glow: 0.24, pool: 0.35 },
+  // the window of the trapper's hut
+  'land_taiga/hut': { x: -14, y: -4, tint: 0xffb45a, glow: 0.3, pool: 1.5 },
   // the window of the forester's hut, and the mouth of the charcoal kiln
   'land_forest/hut': { x: 11, y: -11, tint: 0xffc36a, glow: 0.3, pool: 1.7 },
   'land_forest/kiln': { x: -10, y: -2, tint: 0xff8a3a, glow: 0.3, pool: 1.5 },
@@ -148,7 +154,8 @@ const BURNS: Readonly<
 const GLOW = 0.95,
   POOL = 0.75;
 /** What has a pool of shade in the grass (land/under.ts) in the place of a shadow of its own. */
-const POOLED = /^land_(plains\/lime|forest\/(oak|beech|birch|maple))/;
+const POOLED =
+  /^land_(plains\/lime|forest\/(oak|beech|birch|maple)|taiga\/(spruce|larch|deadtree|scratched|boulders|slab_|root_plate|birch|bilberry|cloudberry|heather|lichen|hummock|cotton|log_))/;
 const spritesOf = (p: Placed) => [p.body, p.shade, p.foam, p.under, p.glow, p.pool];
 /** What takes more room than its foot: a yard keeps well off it. */
 const BULKY = /^isle\/(hut|shelter|wreck|boat|boat_over|nets)$/;
@@ -311,10 +318,22 @@ export class RiverBanks {
     for (const i of this.crowded) {
       const x = i % map.w,
         y = Math.floor(i / map.w);
-      if (this.host.revealed(x, y) && bookAt(map, x, y)?.clear) this.build(x, y, map.props.has(i));
+      if (this.host.revealed(x, y) && (bookAt(map, x, y)?.clear || cragsNear(map, x, y)))
+        this.build(x, y, map.props.has(i));
     }
     this.crowded.clear();
   }
+
+  /** Whether snow lies: what it buries goes, and comes back with the thaw. */
+  setSnow(lies: boolean) {
+    if (lies === this.snowy) return;
+    this.snowy = lies;
+    const { w } = this.host.map;
+    for (const [i, land] of [...this.buried]) this.build(i % w, Math.floor(i / w), land);
+  }
+  private snowy = false;
+  /** the tiles with something snow buries, and how each was built */
+  private readonly buried = new Map<number, boolean>();
 
   /** `land`: only what the open land has there, on a tile the map itself has something on. */
   build(x: number, y: number, land = false) {
@@ -324,6 +343,7 @@ export class RiverBanks {
     this.drop(i);
     if (!this.ready) return;
     if (map.terrain[i] === Terrain.Water) this.floaters.invalidate();
+    this.buried.delete(i);
     const placed: Placed[] = [];
     const { context } = this.host;
     // an island's stones are its own (isle.ts), where its pictures are there
@@ -340,6 +360,10 @@ export class RiverBanks {
           // one family of rock to a shore: an island and the spots on a beach have their own
           ...seaRocksFor(map, x, y, context).filter((p) => !isle || !hasOwnRocks(map, p)),
         ]) {
+      if ('buried' in piece) {
+        this.buried.set(i, land);
+        if (this.snowy) continue;
+      }
       if (this.host.hidden(piece.x, piece.y) || seaCovers(piece.x, piece.y, map.w, map.h)) continue;
       if (floats(piece.id)) this.floaters.add(i, piece);
       else if (!this.floaters.held.holds(piece.x, piece.y)) placed.push(this.place(piece));
@@ -420,12 +444,13 @@ export class RiverBanks {
     const low =
       piece.flat ||
       ((LOW_LAND.has(key) || LOW_ISLE.has(key)) && host.behindRails(piece.x, piece.y));
+    const own = coldTint(host.map, piece.x, piece.y, id);
     const body = piece.shadow
       ? null
       : this.sprite(key, at, low || sunken ? ground : host.objects, scale);
     if (body) {
       body.zIndex = depthKey(piece.x, piece.y, 10);
-      body.tint = host.tint();
+      body.tint = overTint(own, host.tint());
       body.alpha = piece.shows ?? 1;
     }
     if (piece.flip) for (const s of [body, foam, under]) if (s) s.scale.x *= -1;
@@ -488,11 +513,13 @@ export class RiverBanks {
       far,
       sunken,
       stands,
+      own,
     };
   }
 
   setTint(tint: number) {
-    for (const list of this.tiles.values()) for (const p of list) if (p.body) p.body.tint = tint;
+    for (const list of this.tiles.values())
+      for (const p of list) if (p.body) p.body.tint = overTint(p.own, tint);
     this.floaters.setTint(tint);
     this.spray.setTint(tint);
   }

@@ -61,6 +61,7 @@ import { clearedByPaving, scatterFor } from './scatter';
 import { ReefView } from './reefs';
 import { RiverBanks } from './riverBankView';
 import { palmAt } from './isle';
+import { ColdAir, coldPicture, drowned, hidesAt } from './land/coldAir';
 import { fieldTree } from './land/fieldTrees';
 import { MarshAir } from './land/marshAir';
 import { HIDE_REACH, lonely, placeNear } from './land/places';
@@ -364,6 +365,8 @@ function multiplyColour(a: number, b: number): number {
  * everything with height lives in one depth-sorted object layer so trains can pass behind trees.
  */
 /** The frames of a line on a beam (`onBeam`): they stand over the ground. */
+/** What grows tall in the land's own drifts and places: it fades before a train as a tree does. */
+const FADES = /^land_taiga\/(spruce|larch|deadtree)/;
 const STANDING_TRACK = /_maglev(_|$)/;
 /** The marsh's own trees: they fade before a train as the map's do. */
 const MARSH_TREE = /^land_swamp\/(alder|cypress|deadtree|willow|nest)/;
@@ -442,6 +445,8 @@ export class WorldRenderer {
   readonly wildlife: Wildlife;
   /** mist, frogs' rings, dragonflies and will-o'-the-wisps of the marsh */
   readonly marshAir: MarshAir;
+  private readonly coldAir: ColdAir;
+  private nightNow = 0;
   /** the puddles the rain leaves */
   readonly puddles: Puddles;
   /** tumbleweeds and drifting sand */
@@ -727,7 +732,12 @@ export class WorldRenderer {
       // the trees the picture strews over open land beside the map's own
       crowns: (x, y) =>
         (this.scatterSprites.get(idx(map, x, y)) ?? []).filter((t) => t.s.height > 30),
+      hides: (x, y) => hidesAt(map, x, y),
       people: (x, y) => placeNear(map, x, y),
+      trunk: (x, y) => {
+        const p = this.surfacePoint(x, y);
+        return this.undergrowth?.trunkAt(x, y, p.x, p.y) ?? false;
+      },
       town: (x, y) => x >= 0 && y >= 0 && x < map.w && y < map.h && this.city.has(idx(map, x, y)),
       elevation: (x, y) => this.elevationOf(x, y),
     });
@@ -737,6 +747,14 @@ export class WorldRenderer {
       objects: this.objects,
       ground: this.contactGround,
       lights: this.lights,
+      surface: (x, y) => this.surfacePoint(x, y),
+      clear: (x, y) =>
+        this.isBuilt(x, y) && !this.tileTaken(x, y) && !this.city.has(idx(map, x, y)),
+    });
+    this.coldAir = new ColdAir({
+      atlas: this.atlas,
+      map,
+      objects: this.objects,
       surface: (x, y) => this.surfacePoint(x, y),
       clear: (x, y) =>
         this.isBuilt(x, y) && !this.tileTaken(x, y) && !this.city.has(idx(map, x, y)),
@@ -911,7 +929,7 @@ export class WorldRenderer {
       frost: () => this.frostSeen,
       // an island's palm fades before a train too, as the map's own trees do
       sway: (s, kind, key) =>
-        key.startsWith('isle/palm') || MARSH_TREE.test(key)
+        key.startsWith('isle/palm') || MARSH_TREE.test(key) || FADES.test(key)
           ? this.treeSway.add(s, key.startsWith('isle/') ? 'palm' : kind, (level) =>
               this.surfaces.faded(key, atlas.get(key), level),
             )
@@ -1620,18 +1638,20 @@ export class WorldRenderer {
     // a palm has the islands' picture, which leans out over the water it stands by (isle.ts)
     const isle = p.kind === 'palm' && this.atlas.has('isle/hut'),
       marsh = this.atlas.has('land_swamp/alder') ? marshPicture(this.map, x, y, p) : null,
+      cold = !marsh && this.atlas.has('land_taiga/hut') ? coldPicture(this.map, x, y, p) : null,
+      own = marsh ?? cold,
       // a tree of a wood is one of its wood's (land/woods.ts); a picture that is not there leaves the map's own
-      wood = !marsh && this.atlas.has(WOOD_TREES[0]) ? woodlandAt(this.map, x, y, p) : null,
-      other = wood || marsh ? null : fieldTree(this.map, x, y, p),
+      wood = !own && this.atlas.has(WOOD_TREES[0]) ? woodlandAt(this.map, x, y, p) : null,
+      other = wood || own ? null : fieldTree(this.map, x, y, p),
       field = other && this.atlas.has(other.key) ? other : null,
       key = isle
         ? `isle/${palmAt(this.map, x + p.ox, y + p.oy)}`
-        : (marsh?.key ?? field?.key ?? wood?.key ?? `props/${p.kind}_${p.variant}`);
+        : (own?.key ?? field?.key ?? wood?.key ?? `props/${p.kind}_${p.variant}`);
     if (!this.atlas.has(key)) return null;
     const f = this.atlas.get(key);
     const s = standing(f);
-    if (field) s.scale.set(field.sx, field.sy);
-    else if (marsh) s.scale.set(marsh.scale);
+    if (own) s.scale.set(own.scale);
+    else if (field) s.scale.set(field.sx, field.sy);
     else if (isTree(p.kind) && !isle) s.scale.set(TREE_SCALE);
     if (wood) s.scale.set(s.scale.x * wood.size * (wood.flip ? -1 : 1), s.scale.y * wood.size);
     // a seep is mirrored and sized by its place, so a field of them is not a lattice of one stamp
@@ -1651,6 +1671,7 @@ export class WorldRenderer {
       (lonely(this.map, x, y, p) || atRim(this.map, x, y, p) || crowded(this.map, x, y, p))
     )
       OFF_GROUND.add(s);
+    if (drowned(this.map, x, y, p)) OFF_GROUND.add(s);
     s.cullable = true;
     s.tint = this.propTint;
     if (LOW_PROPS.has(p.kind)) LOW.add(s);
@@ -1933,6 +1954,14 @@ export class WorldRenderer {
     if (this.wind) surge.blow(this.view, this.wind, this.movingWater ? dt : 0);
     this.undergrowth?.update();
     this.banks.update(dt, this.waterClock, this.waterLife > 0, this.movingWater, this.view);
+    if (this.view)
+      this.coldAir.update(
+        this.movingWater ? dt : 0,
+        this.waterLife > 0,
+        this.view,
+        this.wind,
+        this.nightNow,
+      );
     this.banks.floaters.update(
       this.paused ? 0 : dt,
       dt,
@@ -2416,7 +2445,7 @@ export class WorldRenderer {
     view: { x: number; y: number; w: number; h: number },
     hour = 12,
   ) {
-    this.treeSway.update(dt, wind, view);
+    this.treeSway.update(dt, wind, view, this.root.scale.x);
     this.landscape.blow(dt, wind);
     this.leafFall.root.visible = true;
     this.leafFall.update(dt, wind, season, this.treeSway.inView(view));
@@ -2438,6 +2467,7 @@ export class WorldRenderer {
     this.refreshSummits();
     this.propTint = props;
     this.banks.setTint(props);
+    this.banks.setSnow(snow > 0);
     this.dressing.setTint(ground, props);
     this.snowy = snow > 0;
     if (this.snowy && !this.trackTurns) {
@@ -4257,6 +4287,7 @@ export class WorldRenderer {
     if (this.water) this.forWater.night = night;
     this.dressing.setNight?.(night);
     this.banks.setNight(night);
+    this.nightNow = night;
     for (const [id, pool] of this.lightPools) {
       const owner = this.structures.get(id);
       pool.alpha = night * 0.34;
