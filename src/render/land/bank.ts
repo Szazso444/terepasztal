@@ -146,10 +146,10 @@ const SAND_TURNED = [-0.13, -0.2, -0.27],
 
 /**
  * What the crest adds, as shares of the ground's own brightness and alike to all of it, a trace warm:
- * so it is lighter and no more coloured. On turf it is a breath under the lit blades of the lip, on
- * sand, which has none, the lip itself.
+ * so it is lighter and no more coloured. On turf it is a breath under the lit blades of the lip and
+ * between their groups, on sand, which has none, the lip itself.
  */
-const CREST = [0.06, 0.055, 0.04],
+const CREST = [0.085, 0.078, 0.057],
   SAND_CREST = [0.19, 0.175, 0.13];
 
 /** No light of a bank lifts a colour past this. */

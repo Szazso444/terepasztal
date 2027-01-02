@@ -68,14 +68,24 @@ export function bankPlants(map: GameMap, x: number, y: number): IslePiece[] {
       if (roll(n) > thick * (list === HIGH ? 0.8 : foot ? 3 : 4)) continue;
       const t = (n - 0.5) * 0.5 + (roll(2 + n) - 0.5) * 0.5,
         o = foot ? 0.1 + 0.14 * roll(4 + n) : 0.2 + 0.14 * roll(4 + n);
-      out.push({
-        id: list[Math.floor(roll(6 + n) ** 1.5 * list.length)],
-        x: x + dx * o + (dx ? 0 : t),
-        y: y + dy * o + (dy ? 0 : t),
-        foam: false,
-        scale: 0.65 + 0.4 * roll(8 + n),
-        ...(roll(10 + n) < 0.5 && { flip: true }),
-      });
+      const id = list[Math.floor(roll(6 + n) ** 1.5 * list.length)],
+        scale = 0.65 + 0.4 * roll(8 + n),
+        px = x + dx * o + (dx ? 0 : t),
+        py = y + dy * o + (dy ? 0 : t),
+        within = (v: number, of: number) => Math.max(of - 0.48, Math.min(of + 0.48, v));
+      // none stands alone: smaller ones of its kind grow about it
+      for (let q = 0; q < 1 + Math.floor(2.4 * roll(14 + n)); q++) {
+        const turn = 6.283 * roll(16 + n + q * 2),
+          far = q ? 0.17 + 0.1 * roll(22 + n + q * 2) : 0;
+        out.push({
+          id,
+          x: q ? within(px + Math.cos(turn) * far, x) : px,
+          y: q ? within(py + Math.sin(turn) * far, y) : py,
+          foam: false,
+          scale: q ? scale * (0.45 + 0.3 * roll(28 + n + q * 2)) : scale,
+          ...(roll(10 + n) < 0.5 !== (q === 1) && { flip: true }),
+        });
+      }
     }
   }
   return out;
