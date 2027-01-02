@@ -45,7 +45,7 @@ const PARTS = [
 const LARGE = 42;
 
 /** Points a tile the crest's line is worked out by, and columns of it to a world px. */
-const GRID = 8,
+const GRID = 6,
   FINE = 2;
 /** Columns a crest's line may be missing and still go on. */
 const GAP = 26;
@@ -283,14 +283,15 @@ export class SandWalls {
                     l,
                   )
                 : 0;
-            if (!this.falls((ends[0] + ends[2]) / 2, (ends[1] + ends[3]) / 2, nx, ny, l)) continue;
+            const falls = this.falls((ends[0] + ends[2]) / 2, (ends[1] + ends[3]) / 2, nx, ny, l);
+            if (falls <= 0) continue;
             const u = (ends[0] + ends[2]) / 2 - i,
               v = (ends[1] + ends[3]) / 2 - j,
               own =
                 (mine[0] * (1 - u) + mine[1] * u) * (1 - v) + (mine[2] * (1 - u) + mine[3] * u) * v;
             edges.push({
               ...{ ax: ends[0], ay: ends[1], bx: ends[2], by: ends[3], nx, ny },
-              ...{ hi: l * step, lo: (l - 1) * step, stone, own },
+              ...{ hi: l * step, lo: (l - 1) * step, stone, own: own * falls },
             });
             let [X0, D0, X1, D1] = [
               (ends[0] - ends[1]) * 32 * FINE,
@@ -315,13 +316,17 @@ export class SandWalls {
     return out;
   }
 
-  /** Whether the ground falls from level `l` at (x, y) of a crest's line toward (nx, ny): a fold in it is no step. */
+  /**
+   * How much the ground falls from level `l` at (x, y) of a crest's line toward (nx, ny), 0 to 1: a fold in it
+   * is no step, and where a step ends in level ground it runs out.
+   */
   private falls(x: number, y: number, nx: number, ny: number, l: number) {
     const { map } = this,
       relief = this.relief!,
       { step } = relief.style,
-      at = (d: number) => reliefHeight(map, relief, x + nx * d, y + ny * d) / step;
-    return at(-0.12) > l - 0.62 && Math.min(at(0.3), at(0.45), at(0.62)) < l - 0.6;
+      at = (d: number) => reliefHeight(map, relief, x + nx * d, y + ny * d) / step,
+      low = Math.min(at(0.3), at(0.5));
+    return unit((at(-0.12) - l + 0.85) / 0.35) * unit((l - 0.35 - low) / 0.35);
   }
 
   /** The columns that hang together, from left to right. */

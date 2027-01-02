@@ -183,18 +183,20 @@ export class SandEdge {
       dy = b.Y - a.Y,
       l = dx * dx + dy * dy || 1e-9,
       long = Math.sqrt(l) + 0.01,
+      // no further than its face and what lies before it can come
+      reach = Math.min(OUT, Math.max(SHADED, 1.6 * Math.max(a.seen, b.seen) + 5)),
       // what lies out of it, and a little of what lies in
       mu = (a.u + b.u) / 2,
       mv = (a.v + b.v) / 2,
-      i0 = Math.max(0, Math.floor((Math.min(a.X, b.X) - (mu < 0.3 ? OUT : IN) - left) / APART)),
+      i0 = Math.max(0, Math.floor((Math.min(a.X, b.X) - (mu < 0.3 ? reach : IN) - left) / APART)),
       i1 = Math.min(
         wide - 1,
-        Math.ceil((Math.max(a.X, b.X) + (mu > -0.3 ? OUT : IN) - left) / APART),
+        Math.ceil((Math.max(a.X, b.X) + (mu > -0.3 ? reach : IN) - left) / APART),
       ),
-      j0 = Math.max(0, Math.floor((Math.min(a.Y, b.Y) - (mv < 0.3 ? OUT : IN) - top) / APART)),
+      j0 = Math.max(0, Math.floor((Math.min(a.Y, b.Y) - (mv < 0.3 ? reach : IN) - top) / APART)),
       j1 = Math.min(
         high - 1,
-        Math.ceil((Math.max(a.Y, b.Y) + (mv > -0.3 ? OUT : IN) - top) / APART),
+        Math.ceil((Math.max(a.Y, b.Y) + (mv > -0.3 ? reach : IN) - top) / APART),
       );
     for (let j = j0; j <= j1; j++) {
       const y = top + j * APART - a.Y;
@@ -204,7 +206,7 @@ export class SandEdge {
           px = x - dx * t,
           py = y - dy * t,
           far = px * px + py * py;
-        if (far > OUT * OUT) continue;
+        if (far > reach * reach) continue;
         const side = px * (a.u + (b.u - a.u) * t) + py * (a.v + (b.v - a.v) * t);
         // (what lies past the end of a piece and not before it is another's to tell)
         if (far > 4 && side * side < 0.1 * far) continue;
@@ -237,10 +239,18 @@ export class SandEdge {
       fx = x - x0,
       fy = y - y0,
       from = (level - 1) * wide * this.high;
-    // the point nearest to it; one that tells of another crest has no part in it
-    const main = (from + Math.round(y) * wide + Math.round(x)) * KEPT,
-      about = field[main];
-    if (field[main + 1] <= 0) return false;
+    // the nearest point that is told of anything leads; one that tells of another crest has no part in it
+    let about = NaN,
+      most = 0;
+    for (let q = 0; q < 4; q++) {
+      const w = (q & 1 ? fx : 1 - fx) * (q & 2 ? fy : 1 - fy),
+        k = (from + (y0 + (q >> 1)) * wide + x0 + (q & 1)) * KEPT;
+      if (w > most && field[k + 1] > 0) {
+        most = w;
+        about = field[k];
+      }
+    }
+    if (most <= 0) return false;
     let all = 0;
     at.fill(0);
     for (let q = 0; q < 4; q++) {
@@ -254,6 +264,7 @@ export class SandEdge {
     }
     if (all <= 0) return false;
     for (let n = 0; n < KEPT; n++) at[n] /= all;
+    at[6] *= about > IN ? all : 1;
     // a crest further off or nearer by, that only the picture brings there, is another one
     return Math.abs(at[4] + at[5] - depth) < 3.2;
   }
