@@ -18,13 +18,14 @@
 export const BUDGET = 320 * 1024 * 1024;
 /**
  * What may be held on top of the budget while the camera is zoomed out, for the level a zoom-in
- * will read. Close-view copies, which only closer zooms make, are not there then, so the most the
- * card holds does not rise.
+ * will read. Close-view copies are made only at closer zooms, but are kept on zooming out until
+ * their chunk is painted again, so after a close view they are on the card beside this.
  */
 export const AHEAD = 128 * 1024 * 1024;
 /**
- * What the pictures with relief may take on top of `limitFor`, on a map where level 1 of every
- * picture does not fit, so that they keep level 1. No more of it is taken than they need.
+ * How far over the budget the pictures with relief may take a plan, on a map where level 1 of every
+ * picture does not fit, so that they keep level 1. No more of it is taken than they need. It is no
+ * more than `AHEAD`, so the most the ground pictures are planned to take does not rise.
  */
 export const RELIEF = 128 * 1024 * 1024;
 /**
@@ -134,8 +135,8 @@ const scaled = ({ x, y, w, h }: Rect, by: number): Rect => ({
 });
 
 /**
- * What the card may hold for this gaze: the budget, and zoomed out the room for a zoom-in; `RELIEF`
- * for the pictures with relief is on top of it (`planLevels`). A screen
+ * What the card may hold for this gaze: the budget, and zoomed out the room for a zoom-in. The
+ * pictures with relief may take a plan past it, to `budget + RELIEF` (`planLevels`). A screen
  * of more pixels does not raise it: its view and the edge of it take what they take (`planLevels`),
  * and only the room past them is bounded.
  */
@@ -163,7 +164,7 @@ export interface Wish {
  * view; level 1 for every picture; and, in a view that reads level 0, level 0 as far round it as
  * there is room. Where level 1 of the whole map fits in half the budget, every picture keeps it.
  * Where it does not, the pictures with relief have level 1 before the flat ones, the steeper
- * first, and may take `RELIEF` more than `limitFor` for it.
+ * first, and may take the plan up to `budget + RELIEF` for it.
  */
 export function planLevels(pictures: readonly Picture[], gaze: Gaze, budget = BUDGET): Wish[] {
   const { view, scale, panX, panY, target } = gaze;
@@ -252,7 +253,7 @@ export function planLevels(pictures: readonly Picture[], gaze: Gaze, budget = BU
   if (floor === COARSEST) {
     const steep: (typeof order)[] = [];
     for (const one of order) if (one.p.relief) (steep[one.p.relief] ??= []).push(one);
-    const cap = limitFor(gaze, budget) + RELIEF;
+    const cap = budget + RELIEF;
     for (let d = steep.length - 1; d > 0; d--) if (steep[d]) hand(null, () => 1, cap, steep[d]);
   }
   hand(null, () => 1, most);

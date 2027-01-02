@@ -278,8 +278,8 @@ describe('levelSpan', () => {
 
 describe('planLevels and the relief', () => {
   /** The pictures of a generated map, each with the level difference in its tiles. */
-  const generated = (size: number) => {
-    const levels = tileLevels(generateMap(4242, { w: size, h: size }));
+  const generated = (size: number, seed = 4242) => {
+    const levels = tileLevels(generateMap(seed, { w: size, h: size }));
     return pictures(size).map((p, i) => {
       const chunk = { x: (i % (size / 8)) * 8, y: Math.floor(i / (size / 8)) * 8, w: 8, h: 8 };
       return { ...p, relief: levelSpan(levels, size, size, chunk) };
@@ -324,14 +324,27 @@ describe('planLevels and the relief', () => {
     });
   });
 
-  it('holds no more than RELIEF over the limit for it', () => {
-    const { big } = maps();
+  it('takes no plan past budget + RELIEF that was not past it without relief', () => {
+    const { big, flat } = maps();
+    expect(RELIEF).toBeLessThanOrEqual(AHEAD);
     onPaths((gaze) => {
-      const must = bytes(big, planLevels(big, gaze, 0));
       expect(bytes(big, planLevels(big, gaze))).toBeLessThanOrEqual(
-        Math.max(limitFor(gaze) + RELIEF, must + AHEAD),
+        Math.max(BUDGET + RELIEF, bytes(flat, planLevels(flat, gaze))),
       );
     });
+  });
+
+  it('holds level 1 of every difference of 3 and more from zoom 0.75 in, wherever the view', () => {
+    for (const map of [maps().big, generated(352, 7), generated(352, 99)]) {
+      expect(map.some((p) => p.relief >= 3)).toBe(true);
+      for (const zoom of [0.75, 1, 1.5, 2])
+        for (let tx = 44; tx < 352; tx += 44)
+          for (let ty = 44; ty < 352; ty += 44) {
+            const wishes = planLevels(map, gazeAt((tx - ty) * 32, (tx + ty) * 16, zoom)),
+              short = map.filter((p, i) => p.relief >= 3 && wishes[i].level > 1);
+            expect(short.length, `zoom ${zoom} at ${tx},${ty}`).toBe(0);
+          }
+    }
   });
 
   it('gives a flat picture level 1 past the view only when the steeper relief has it', () => {

@@ -10,7 +10,6 @@ import {
   BUDGET,
   levelBytes,
   levelSpan,
-  limitFor,
   neededLevel,
   overlaps,
   RELIEF,
@@ -637,20 +636,14 @@ describe('GroundDetail and the relief of a big map', () => {
     ));
   };
 
-  // Which relief the allowance covers was measured on generated maps: all of it at zooms 0.75 and
-  // 2, and differences of 3 and more at every zoom.
-  for (const [zoom, from] of [
-    [0.75, 1],
-    [1, 3],
-    [1.5, 3],
-    [2, 1],
-  ])
-    it(`shows relief of ${from} and more at most one level short after a far jump at ${zoom}`, async () => {
+  // the allowance covers differences of 3 and more at every zoom that reads level 0
+  for (const zoom of [0.75, 1, 1.5, 2])
+    it(`shows relief of 3 and more at most one level short after a far jump at ${zoom}`, async () => {
       const w = world(size, true, reliefOf());
       let time = 0;
       const frame = (view: ReturnType<typeof viewAt>) => {
         w.detail.step(view, zoom, (time += 16));
-        expect(w.detail.held).toBeLessThanOrEqual(BUDGET + AHEAD + RELIEF);
+        expect(w.detail.held).toBeLessThanOrEqual(BUDGET + RELIEF);
       };
       let seed = 7;
       const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
@@ -671,13 +664,10 @@ describe('GroundDetail and the relief of a big map', () => {
         }
         expect(w.detail.settled(view)).toBe(true);
         expect(w.detail.held).toBe(onCard(w));
-        expect(w.detail.held).toBeLessThanOrEqual(
-          limitFor({ view, scale: zoom, panX: 0, panY: 0 }) + RELIEF,
-        );
         view = somewhere();
         frame(view);
         w.places.forEach((p, i) => {
-          if (relief[i] >= from && overlaps(p, view))
+          if (relief[i] >= 3 && overlaps(p, view))
             expect(
               w.card.on.get(w.textures[i].source)!.level - neededLevel(zoom, p),
               `chunk ${i}, difference ${relief[i]}, jump ${jump}`,
