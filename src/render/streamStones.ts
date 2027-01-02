@@ -13,7 +13,7 @@ import { channelsOf, iceAt, isRiver, riverAt, type RiverPoint } from './waterPai
 
 /** The hills' own rock, and the pale stone of dry country, with the size each is used at. */
 const GREY: readonly (readonly [string, number])[] = [
-    ['land_stone/blocks', 0.4],
+    ['land_stone/blocks', 0.46],
     ['land_stone/crag', 0.36],
     ['land_stone/crag', 0.3],
     ['land_stone/slab', 0.3],
@@ -123,7 +123,7 @@ export function streamStones(map: GameMap, x: number, y: number): BankPiece[] | 
   for (const side of [-1, 1]) {
     const k = side > 0 ? 40 : 0;
     // at the lip, where it goes over
-    if (leaves && roll(k) < 0.5 + 0.3 * high)
+    if (leaves && roll(k) < 0.72 + 0.23 * high)
       put(big, k + 2, 0.68 + 0.12 * roll(k + 1), side, 0.05);
     // at the foot of the fall before it
     if (lands && roll(k + 5) < 0.45 + 0.3 * high)

@@ -117,6 +117,7 @@ const river: RiverPoint = { water: 0, still: 0, bank: 0 };
  * (water/waterMesh.ts); 0 where there is none and the painted water is what shows.
  */
 let sink = 0;
+const aside: RiverPoint = { water: 0, still: 0, bank: 0 };
 /** The point of a stream being painted (hillStream.ts). */
 const streamSite = {
   stone(out: number[]) {
@@ -133,6 +134,15 @@ const streamSite = {
     surfaceColor(sheet, Material.Moraine, x, y, out);
     const l = lumaOf(out);
     for (let c = 0; c < 3; c++) out[c] += (l * STREAM_STONE[c] * 1.12 - out[c]) * 0.9;
+  },
+  lineAt(dx: number, dy: number) {
+    const x = this.x + dx,
+      y = this.y + dy,
+      at = Math.round(y) * map.w + Math.round(x),
+      // over the edge of its tile the next one tells, if the stream runs there
+      tile = map.terrain[at] === Terrain.Water && isRiver(map, at) ? at : this.tile;
+    riverAt(channels, map, tile, x, y, aside);
+    return aside.line!;
   },
   fall(u: number, v: number, out: number[]) {
     wildTexel(sheet, Material.FallLit, u, v, out);
@@ -795,7 +805,7 @@ self.onmessage = async (event: MessageEvent) => {
             terrain === Terrain.Water &&
             !paved &&
             isRiver(map, tileIndex) &&
-            (falls || winter > 0 || channels.course.high[tileIndex] > 0);
+            (falls || channels.course.high[tileIndex] > 0);
           const icy = terrain === Terrain.Ice || channels.iced[tileIndex] > 0;
           if (flows || fronts || icy) {
             lay.a = lay.dark = 0;
@@ -826,6 +836,7 @@ self.onmessage = async (event: MessageEvent) => {
               s.winter = isArid(map.climate?.[tileIndex] ?? map.biome[tileIndex])
                 ? 0
                 : Math.min(1, winter * 1.6);
+              s.snow = s.winter > 0 ? s.winter * winterSnow(wx, wy, winter) : 0;
               streamAt(s, lay);
             }
             if (fronts) for (const f of fronts) frontAt(f, tx, ty, z, ice, rubbleAt, lay);

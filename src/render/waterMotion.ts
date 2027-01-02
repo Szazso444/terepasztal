@@ -4,11 +4,12 @@ import { hash2 } from '../engine/rng';
 import type { GameMap } from '../world/tiles';
 import { Terrain } from '../world/tiles';
 import { Headwater, headwaterAt, waterfallAt } from '../world/waterfalls';
-import { coursePoint, plumb } from './hillStream';
+import { FALL_FACE, coursePoint, plumb } from './hillStream';
 import { landscapeNoise } from './landscapeModel';
 import { channelsOf } from './waterPaint';
 import { StreakBatch } from './streakMesh';
 import { paintedWater } from './terrainMaterials';
+import { FallMesh, SPREAD, type FallPiece } from './fallMesh';
 import { BANDS, FoamMesh, paintedTexture } from './waterFoam';
 
 /**
@@ -427,8 +428,8 @@ export class WaterMotion {
   private ribbonK = new Float64Array(6);
   /** The river tile being laid: clock, elevation, then its x, y, world x, y, inflow, outflow. */
   private tile = new Float64Array(8);
-  /** The two ends of a streak of a hill's stream: world x, y on the level, and height. */
-  private runs = [0, 0, 0, 0, 0, 0];
+  /** The end of the last piece of a hill stream's streak, world px. */
+  private runs = [0, 0];
   private plainStroke = { color: 0, width: 0, alpha: 0 };
   private plainFill = { color: 0, alpha: 0 };
   /** The ground plane the wind's layers lie on, and those layers. */
@@ -469,6 +470,9 @@ export class WaterMotion {
   private film = buckets();
   /** the lace of the breaking waves and the white caps */
   private readonly foam: FoamMesh;
+  /** the water of the falls, and the strips each lies on, by tile */
+  private readonly falls: FallMesh;
+  private readonly strips = new Map<number, FallPiece[]>();
   /**
    * Whether the ripples, crests, swells and gusts and the waves on the shores are drawn here; not
    * where the water has a shader of its own, which draws them (water/surface.ts, water/surf.ts).
@@ -500,6 +504,7 @@ export class WaterMotion {
     }
     // the foam lies over the streaks
     this.foam = new FoamMesh(this.root);
+    this.falls = new FallMesh(this.root);
     this.root.visible = false;
     this.lists = [this.fine, this.broad, this.falling, this.wet, this.film];
   }
@@ -901,6 +906,7 @@ export class WaterMotion {
   /** An edit moved a shore: it is sampled again on the next frame. */
   shoreMoved() {
     this.masked = -1;
+    this.strips.clear();
   }
 
   /** The still water ripples may show on, out to the painted waterline on its shores. */
@@ -1017,6 +1023,7 @@ export class WaterMotion {
     }
     g.clear();
     foam.begin();
+    this.falls.begin();
     if (this.layered) this.drawShore(clock, view, wind);
     this.drawCaps(clock, view, rows, wind);
     foam.end();
@@ -1067,9 +1074,10 @@ export class WaterMotion {
       t[5] = wy;
       t[6] = from;
       t[7] = to;
-      if (waterfallAt(map, x, y) || channelsOf(map, 1).course.high[i] > 0.02)
-        this.runStreaks(x, y, clock, busy ? 4 : 10);
-      else {
+      if (waterfallAt(map, x, y) || channelsOf(map, 1).course.high[i] > 0.02) {
+        this.runStreaks(x, y, clock, busy ? 3 : 7);
+        if (to === 1 || to === 2) this.runFall(x, y, clock);
+      } else {
         for (let s = 0; s < (busy ? 1 : 2); s++) this.lay(broad, 96 + s * 5, true);
         for (let s = 0; s < count; s++) this.lay(fine, 131 + s * 5, false);
       }
@@ -1082,6 +1090,7 @@ export class WaterMotion {
     this.fill(2, broad);
     this.fill(3, fine);
     this.fill(4, falling);
+    this.falls.end();
   }
 
   /**
@@ -1226,10 +1235,99 @@ export class WaterMotion {
     }
   }
 
+  /** The falling water and its foam, of a fall that faces the view. */
+  private runFall(x: number, y: number, clock: number) {
+    const { map } = this;
+    if (!waterfallAt(map, x, y)) return;
+    const i = y * map.w + x;
+    let strips = this.strips.get(i);
+    if (!strips) this.strips.set(i, (strips = this.stripsOf(x, y)));
+    this.falls.run(strips, clock, hash2(x + map.originX, y + map.originY, 103));
+  }
+  /** Where the fall of tile (x, y) goes over, falls, lands and runs on, in pieces across it. */
+  private stripsOf(x: number, y: number): FallPiece[] {
+    const { map } = this,
+      { course } = channelsOf(map, 1),
+      i = y * map.w + x,
+      to = map.flowDir![i] - 1,
+      dx = DIR_DX[to as Dir],
+      dy = DIR_DY[to as Dir],
+      n = i + dx + dy * map.w,
+      on = (map.flowDir![n] ?? 0) - 1,
+      p = [0, 0],
+      room = (course.half[i] + course.half[n]) / 2 - 0.035,
+      /** The point `side` (0 left, 1 right) across the water `go` tiles past the step, world px. */
+      spot = (go: number, side: number, straight: boolean, out: Float32Array, k: number) => {
+        const q = (2 * side - 1) * room;
+        if (go < 0) coursePoint(course.from[i], to, 1 + go, q, p);
+        else {
+          coursePoint(to, straight || on < 0 ? to : on, go, q, p);
+          p[0] += dx;
+          p[1] += dy;
+        }
+        const ex = x + p[0],
+          ey = y + p[1];
+        out[k] = (ex - ey) * HALF_W;
+        out[k + 1] = (ex + ey) * HALF_H + this.elevation(ex, ey);
+      },
+      [lip, lands] = FALL_FACE,
+      most = SPREAD - 1,
+      // in widths of the stream, from the side the strands go to
+      over = (go: number) => {
+        const shift = plumb(go, dx, dy) / (2 * room);
+        return Math.max(0, Math.min(most, dx > 0 ? most - shift : -shift));
+      },
+      out: FallPiece[] = [],
+      strip = (
+        from: number,
+        till: number,
+        foam: boolean,
+        shows: readonly number[],
+        columns: readonly (readonly [number, number, number])[],
+      ) => {
+        for (const [left, right, share] of columns)
+          shows.forEach((strength, k) => {
+            const g0 = from + ((till - from) * k) / shows.length,
+              g1 = from + ((till - from) * (k + 1)) / shows.length,
+              corners = new Float32Array(8);
+            // round from the left at the top: along the water, then across it
+            spot(g0, left, !foam, corners, 0);
+            spot(g1, left, !foam, corners, 2);
+            spot(g1, right, !foam, corners, 4);
+            spot(g0, right, !foam, corners, 6);
+            out.push({
+              corners,
+              from: g0,
+              to: g1,
+              foam,
+              strength: strength * share,
+              over: over(g0) + left,
+              overTo: over(g1) + left,
+              wide: right - left,
+            });
+          });
+      };
+    // it comes over the lip thin, and thins again at the banks and into its foam
+    strip(
+      lip - 0.03,
+      lands + 0.03,
+      false,
+      [0.25, 0.5, 0.75, 1, 1, 1, 1, 1, 0.75, 0.5, 0.25],
+      [
+        [0, 0.1, 0.5],
+        [0.1, 0.9, 1],
+        [0.9, 1, 0.5],
+      ],
+    );
+    strip(lands - 0.06, lands + 0.32, true, [0.4, 0.8, 1, 0.9, 0.7, 0.5, 0.3, 0.15], [[0, 1, 1]]);
+    return out;
+  }
+
   /**
    * The streaks of a hill's stream or a fall from tile (x, y): each runs a whole tile's way down the
    * course from its own place on this tile on into the next, over the step between them and round the
-   * bend, so nothing begins or ends at an edge (hillStream.ts). They are white where it falls.
+   * bend, so nothing begins or ends at an edge (hillStream.ts). A fall that faces the view has water of
+   * its own (runFall) and none of these; toward one that falls away they whiten.
    */
   private runStreaks(x: number, y: number, clock: number, count: number) {
     const { map, point, runs } = this,
@@ -1260,8 +1358,23 @@ export class WaterMotion {
         r = (clock * (0.6 + 0.3 * seed) + seed * 9) % 1,
         s = hash2(wx, wy * 5 + k, 99) + r,
         side = (hash2(wx + k, wy - k, 98) - 0.5) * 2;
-      for (let e = 0; e < 2; e++) {
-        const at = s + e * 0.13,
+      const mid = s + 0.07,
+        // the step the streak is at, and how far past its middle
+        step =
+          mid < 0.62 && before ? from : mid > 1.62 && next ? on : after && mid > 0.62 ? to : -1,
+        past = step < 0 ? 0 : step === from && mid < 0.62 ? mid : mid > 1.62 ? mid - 2 : mid - 1,
+        away = step === 0 || step === 3;
+      if (step >= 0 && past > -0.26 && past < (away ? 0.5 : 0.36)) {
+        // over the brink of a step that falls away nothing is seen
+        if (!away || past > -0.1) continue;
+      }
+      const fade = Math.sin(r * Math.PI),
+        brink = away && past > -0.45,
+        out = brink ? this.falling : this.fine,
+        bucket = Math.min(BUCKETS - 1, Math.floor(fade * (brink ? 0.6 : 0.55) * BUCKETS));
+      if (bucket < 1) continue;
+      for (let e = 0; e < 3; e++) {
+        const at = s + e * 0.07,
           room = wide + (then - wide) * Math.min(1, at / 2) - 0.05,
           aside =
             (before ? turned(from, at) : 0) +
@@ -1275,19 +1388,14 @@ export class WaterMotion {
           point[1] += ny - y;
         }
         const ex = x + point[0],
-          ey = y + point[1];
-        // tileToWorld, without the object
-        runs[e * 3] = (ex - ey) * HALF_W;
-        runs[e * 3 + 1] = (ex + ey) * HALF_H;
-        runs[e * 3 + 2] = this.elevation(ex, ey);
+          ey = y + point[1],
+          // tileToWorld, without the object
+          sx = (ex - ey) * HALF_W,
+          sy = (ex + ey) * HALF_H + this.elevation(ex, ey);
+        if (e) out[bucket].push4(runs[0], runs[1], sx, sy);
+        runs[0] = sx;
+        runs[1] = sy;
       }
-      const mid = s + 0.065,
-        falls = mid < 0.34 ? before : mid > 1.66 ? next : mid > 0.66 && mid < 1.34 ? after : false,
-        fade = Math.sin(r * Math.PI),
-        out = falls ? this.falling : this.fine,
-        bucket = Math.min(BUCKETS - 1, Math.floor(fade * (falls ? 0.5 : 0.7) * BUCKETS));
-      if (bucket < 1) continue;
-      out[bucket].push4(runs[0], runs[1] + runs[2], runs[3], runs[4] + runs[5]);
     }
   }
 

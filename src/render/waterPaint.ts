@@ -8,6 +8,7 @@ import {
   courseAt,
   courseOf,
   over,
+  swell,
   type Course,
   type CoursePoint,
   type Lay,
@@ -300,6 +301,17 @@ function rimCap(
   return out;
 }
 
+/** How much wider the hill's stream of tile `i` is at (x, y) for the steps above and below it (swell). */
+function pools(c: Channels, i: number, x: number, y: number) {
+  let more = 0;
+  for (const f of c.falls.get(i) ?? []) {
+    const rx = x - f.mx,
+      ry = y - f.my;
+    if (Math.abs(ry * f.dx - rx * f.dy) < 0.5) more += swell(rx * f.dx + ry * f.dy);
+  }
+  return more;
+}
+
 /** What a point of a river tile is: out of `riverAt`. */
 export interface RiverPoint {
   /** how much is the river's water, 0 to 1 */
@@ -331,7 +343,7 @@ export function riverAt(
     legs = c.legs[i],
     // most rivers are the lowland's from end to end
     high = along(course.high, map, legs, i, a, b),
-    half = high > 0 ? along(course.half, map, legs, i, a, b) : LOW_HALF;
+    half = high > 0 ? along(course.half, map, legs, i, a, b) + high * pools(c, i, x, y) : LOW_HALF;
   let d = ac - waterline(wx, wy, map.seed, half, high);
   // where four water tiles meet, the corner is water too: the arcs of the four leave a diamond of
   // bank there otherwise
@@ -655,13 +667,20 @@ export function frontAt(
   const hF = z - f.zLo;
   const depth = f.zHi - z;
   if (f.near && hF > 0.2 && depth > -0.2) {
-    const half = 0.42 + 0.07 * (1 - hF / face) + 0.16 * (n2(depth * 0.3 + al * 3, 17.3) - 0.5);
+    // the end's shoulders are broken off, over the rubble
+    const half =
+      (f.end ? 0.29 : 0.42) +
+      0.07 * (1 - hF / face) +
+      (f.end ? 0.2 : 0.16) * (n2(depth * 0.3 + al * 3, 17.3) - 0.5);
     // the glacier's end is a snout, rounded off at its sides
     const top = f.end ? face * (snout(al) + 0.02) : face;
     // its snowy edge fades back into the ice behind it, with no line between the two
     const back = smooth((e + 0.29 + 0.16 * (n2(al * 6 + 3, 5.7) - 0.5) - 0.03) / 0.2);
     const own = f.end
-      ? smooth((half - Math.abs(al)) / 0.04) * smooth((top - hF) / 0.9 + 0.5)
+      ? smooth((half - Math.abs(al)) / 0.04) *
+        smooth((top - hF) / 0.9 + 0.5) *
+        // rubble lies over the foot of its shoulders, uneven
+        smooth((hF - 3.4 * smooth((Math.abs(al) - 0.17) / 0.1) * n2(al * 17 + 3, 9.1)) / 0.9 + 0.4)
       : // the plate below runs up to the curtain's foot in drifts, not along a line
         ice * smooth((hF - 2.6 * n2(al * 8 + 5, f.mx + f.my) + 0.2) / 1.6);
     const iw = back * own;

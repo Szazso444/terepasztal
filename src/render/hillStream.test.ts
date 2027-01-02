@@ -102,6 +102,13 @@ describe('the falls of a world', () => {
         line: river.line!,
         steps: c.falls.get(tile),
         winter: 0,
+        snow: 0,
+        lineAt: (dx, dy) => {
+          const at = Math.round(y + dy) * map.w + Math.round(x + dx),
+            aside: RiverPoint = { water: 0, still: 0, bank: 0 };
+          riverAt(c, map, isRiver(map, at) ? at : tile, x + dx, y + dy, aside);
+          return aside.line!;
+        },
         stone: flat(100),
         gravel: flat(100),
         fall: (_u, _v, out) => {
@@ -128,7 +135,7 @@ describe('the falls of a world', () => {
     }
   });
 
-  it('keep nearly one width down a hill', () => {
+  it('keep nearly one width down a hill, drawn in at a lip and wider in the pool below', () => {
     for (const i of falls) {
       if (c.course.high[i] < 1) continue;
       const to = map.flowDir![i] - 1,
