@@ -120,7 +120,7 @@ const rockNear = (wx: number, wy: number) =>
   surfaceNoise(wx / 5.2 + 22.33, wy / 5.2 + 12.45, 5441) * 0.8 +
   surfaceNoise(wx / 1.6, wy / 1.6, 5447) * 0.2;
 /** One bed of the rock is harder than the next, so of two steps close by one is stone and one sand. */
-const firmAt = (near: number, level: number) => unit((near - (level & 1 ? 0.57 : 0.5)) / 0.06);
+const firmAt = (near: number, level: number) => unit((near - (level & 1 ? 0.57 : 0.19)) / 0.06);
 /** How much of the step up to `level` at world point (wx, wy) is a wall of the desert's own rock, 0 to 1. */
 export const stoneAt = (wx: number, wy: number, level: number) => firmAt(rockNear(wx, wy), level);
 /** Points a tile at which how the crests swing and how wide the faces are is worked out; between them it runs on. */

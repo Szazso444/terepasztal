@@ -587,9 +587,9 @@ self.onmessage = async (event: MessageEvent) => {
         if (dry > 0 && red < 1 && !solid) {
           const up = Math.min(3, z / relief.style.step) - 1,
             k = Math.min(1, dry) * (1 - red) * (up < 0 ? up * 1.15 : up * 0.75);
-          color[0] *= 1 + 0.045 * k;
-          color[1] *= 1 + 0.056 * k;
-          color[2] *= 1 + 0.07 * k;
+          color[0] *= 1 + 0.06 * k;
+          color[1] *= 1 + 0.076 * k;
+          color[2] *= 1 + 0.098 * k;
         }
         // a grassy bank has a light of its own (land/bank.ts), and little of the broad one
         const turned = raised && !solid && red < 1 && relief.tiles !== undefined;

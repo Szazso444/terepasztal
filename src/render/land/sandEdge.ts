@@ -61,6 +61,10 @@ const WIDE = 0.34,
 /** World px out from a crest, and in over the upper ground, that it marks. */
 const OUT = 34,
   IN = 7;
+/** World px a wall that looks at the camera is high on the picture, with the foot of its slope. */
+const WALL = 16;
+/** Lattice points to either side over which the end of a wall is buried in sand. */
+const ROOM = 13;
 /** World px the shade behind a step that looks away is deep, and its lip is broad. */
 const SHADED = 21,
   LIP = 4.2;
@@ -69,10 +73,13 @@ const SHADE: RGB = [150, 98, 58],
   SHADE_COLD: RGB = [122, 100, 86],
   LIT_COLD: RGB = [250, 243, 224];
 /** The beds of its stone: the joint under each, its body and its lit top. */
-const JOINT: RGB = [126, 80, 50],
-  BED: RGB = [200, 148, 98],
-  TOP: RGB = [240, 200, 146],
+const JOINT: RGB = [117, 75, 49],
+  BED: RGB = [204, 154, 102],
+  TOP: RGB = [235, 193, 134],
   STONE_COLD: RGB = [0.8, 0.88, 1.02];
+
+/** Pixels to either side of a crest's line over which its two sides pass into each other. */
+const SOFT = 0.9;
 
 const clamp = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t);
 const unit = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
@@ -120,8 +127,9 @@ function endOf(x: number, y: number, edge: Edge, near: readonly Edge[]): End {
 }
 
 /** Numbers a lattice point: how far off the crest is (world px, below 0 on the upper ground), what the sums
- * after it weigh together, and the sums of `End`'s seen, away, x, y, own and stone. */
-const KEPT = 8;
+ * after it weigh together, the sums of `End`'s seen, away, x, y, own, stone and v, and
+ * how far straight down the picture from the crest it is: what is level on a wall lies there, not square to the line. */
+const KEPT = 10;
 /** World px between two lattice points: what is kept runs straight from one to the next. */
 const APART = 2;
 const at = new Float64Array(KEPT);
@@ -141,6 +149,7 @@ export class SandEdge {
   private shiftX = 0;
   private shiftY = 0;
   private cold = false;
+  private room = 0;
 
   /** Measures picture `pic` from `edges`; `near` gives the pieces about one of them; the map begins at (ox, oy). */
   begin(
@@ -225,6 +234,23 @@ export class SandEdge {
         field[k + 5] += w * (a.y + (b.y - a.y) * t);
         field[k + 6] += w * (a.own + (b.own - a.own) * t);
         field[k + 7] += w * (a.stone + (b.stone - a.stone) * t);
+        field[k + 8] += w * (a.v + (b.v - a.v) * t);
+      }
+    }
+    // and the columns right under it
+    if (mv < 0.3 || Math.abs(dx) < 1e-6) return;
+    const [l0, l1] = a.X < b.X ? [a, b] : [b, a],
+      c0 = Math.max(0, Math.ceil((l0.X - left) / APART - 0.02)),
+      c1 = Math.min(wide - 1, Math.floor((l1.X - left) / APART + 0.02));
+    for (let i = c0; i <= c1; i++) {
+      const y = l0.Y + ((l1.Y - l0.Y) * (left + i * APART - l0.X)) / (l1.X - l0.X),
+        first = Math.max(0, Math.ceil((y - top) / APART - 1)),
+        last = Math.min(high - 1, Math.floor((y + OUT - top) / APART));
+      for (let j = first; j <= last; j++) {
+        const k = (from + j * wide + i) * KEPT + 9,
+          // (from 100 on, as 0 is none)
+          down = top + j * APART - y + 100;
+        if (!field[k] || down < field[k]) field[k] = down;
       }
     }
   }
@@ -251,7 +277,9 @@ export class SandEdge {
       }
     }
     if (most <= 0) return false;
-    let all = 0;
+    let all = 0,
+      under = 0,
+      down = NaN;
     at.fill(0);
     for (let q = 0; q < 4; q++) {
       const w = (q & 1 ? fx : 1 - fx) * (q & 2 ? fy : 1 - fy),
@@ -260,10 +288,40 @@ export class SandEdge {
       if (w <= 0 || own <= 0 || Math.abs(field[k] - about) > 2 * APART) continue;
       all += w;
       at[0] += field[k] * w;
-      for (let n = 2; n < KEPT; n++) at[n] += (field[k + n] / own) * w;
+      for (let n = 2; n < 9; n++) at[n] += (field[k + n] / own) * w;
+      // (the same crest's, or none's)
+      if (field[k + 9] && !(Math.abs(field[k + 9] - 100 - down) > 3 * APART)) {
+        if (Number.isNaN(down)) down = field[k + 9] - 100;
+        at[9] += (field[k + 9] - 100) * w;
+        under += w;
+      }
     }
     if (all <= 0) return false;
-    for (let n = 0; n < KEPT; n++) at[n] /= all;
+    for (let n = 0; n < 9; n++) at[n] /= all;
+    at[9] = under > 0 ? at[9] / under : OUT;
+    // how far the wall goes on to both sides: before it turns away the sand climbs it
+    this.room = 0;
+    if (under > 0 && at[8] > 0.58 && at[9] < WALL + 8) {
+      const mid = Math.round(x),
+        k = (from + Math.round(y) * wide + mid) * KEPT,
+        goesOn = (n: number) => {
+          // (beyond the picture it is taken to)
+          if (mid + n < 0 || mid + n >= wide) return true;
+          const o = k + n * KEPT,
+            there = field[o + 9];
+          // it lies up to half a px lower or higher for each px aside
+          return (
+            there > 0 &&
+            Math.abs(there - 100 - at[9]) < 3 + Math.abs(n) * APART &&
+            field[o + 7] > 0.3 * field[o + 1]
+          );
+        };
+      let left = 0,
+        right = 0;
+      while (left < ROOM && goesOn(-left)) left++;
+      while (right < ROOM && goesOn(right)) right++;
+      this.room = clamp(Math.min(x - mid + left, mid - x + right) / (ROOM - 1));
+    }
     at[6] *= about > IN ? all : 1;
     // a crest further off or nearer by, that only the picture brings there, is another one
     return Math.abs(at[4] + at[5] - depth) < 3.2;
@@ -282,18 +340,27 @@ export class SandEdge {
   ) {
     if (!this.any || share <= 0) return;
     // the ground there is this level's, or the slope's under the next
-    const level = Math.max(0, Math.floor((z + 0.3) / this.step));
+    const level = Math.max(0, Math.floor((z + 0.3) / this.step)),
+      near = 1.5 + this.scale;
+    let crest = 0;
     if (this.read(level, i, j, depth)) {
-      const far = at[0];
-      if (far < 0) this.rim(-far, color, share * clamp(0.5 - far * this.scale));
-      // on the pixels of the line itself the face covers as much as it has of them
-      else if (far * this.scale < 1.5 + this.scale) {
-        this.side(far, wx, wy, color, share * clamp(far * this.scale + 0.5), level);
-        return;
-      }
+      if (at[0] * this.scale < -SOFT) this.rim(-at[0], color, share);
+      else if (at[0] * this.scale < near) crest = level;
     }
-    if (this.read(level + 1, i, j, depth) && at[0] > -1)
-      this.side(Math.max(0, at[0]), wx, wy, color, share, level + 1);
+    if (!crest) {
+      if (!this.read(level + 1, i, j, depth) || at[0] * this.scale < -near) return;
+      crest = level + 1;
+    }
+    const off = at[0] * this.scale;
+    if (off >= SOFT) {
+      this.side(at[0], wx, wy, color, share, crest);
+      return;
+    }
+    // on the line itself each of the two has as much of a pixel as lies on its side
+    const upper = [color[0], color[1], color[2]];
+    this.rim(Math.max(0, -at[0]), upper, share);
+    this.side(Math.max(0, at[0]), wx, wy, color, share, crest);
+    mix(color, upper, clamp(0.5 - off / (2 * SOFT)));
   }
   /** The lip, `far` world px in from the line. */
   private rim(far: number, color: number[], share: number) {
@@ -315,7 +382,10 @@ export class SandEdge {
       // where on the crest it hangs from
       x = at[4] + this.shiftX,
       y = at[5] + this.shiftY,
-      lasting = at[7];
+      // what looks at the camera is a wall that goes straight down the picture; what is seen from its side is
+      // a slope of sand alone
+      facing = unit((at[8] - 0.58) / 0.26),
+      drop = Math.max(0, at[9]);
     share *= at[6];
     if (hidden > 0) {
       const k = 1 - far / SHADED;
@@ -326,9 +396,17 @@ export class SandEdge {
       // here and there the sand has given way: it lies lighter and runs out further
       slump = unit((surfaceNoise(x / 0.95 - 7, y / 0.95 + level, 5467) - 0.6) / 0.2),
       fine = surfaceNoise(x * 4.2, y * 4.2, 5463) - 0.5,
-      high = seen * (0.94 + 0.2 * bow + 0.34 * slump) + 2.2 * fine,
-      q = far / Math.max(4, high),
-      rock = lasting - 0.42 + (surfaceNoise(x / 1.4 + 3, y / 1.4 - 9, 5469) - 0.5) * 0.9;
+      high = seen * (0.94 + 0.2 * bow + 0.34 * slump) * (0.66 + 0.34 * facing) + 2.2 * fine,
+      // how much of the wall is bare, from its crest down: sand has blown up against the rest
+      across = wx - wy,
+      bare =
+        facing *
+        this.room *
+        // (where the line turns back there is no wall of this stretch any more)
+        (1 - unit((drop - WALL - 2) / 5)) *
+        (1 - 0.75 * unit((surfaceNoise(across / 1.3 + 3, level * 7.3, 5469) - 0.6) / 0.25)),
+      loose = far / Math.max(4, high),
+      q = loose + (drop / WALL - loose) * facing * unit(bare * 2);
     share *= 1 - hidden;
     // what has come down lies before it as a low apron, a little darker than the ground
     const apron = (1 - unit((q - 1) / (0.42 + 0.3 * slump))) * unit((q - 0.8) / 0.2);
@@ -343,64 +421,63 @@ export class SandEdge {
         k = clamp(0.02 + 0.72 * q ** 0.8 + 0.2 * slump * unit(q * 3));
       faceTone(k, away, cold, tone);
       for (let c = 0; c < 3; c++) tone[c] += streak * 26 * (1 - q * 0.6);
-      if (rock > -0.1) this.beds(x, y, wx, wy, q, high, streak, rock, away);
+      if (bare > 0.02) this.beds(across, wy, level, drop, bare, streak, away);
       mix(color, tone, share * 0.95 * body);
     }
     // the sharp dark right under the lip
     mix(color, cold ? SHADE_COLD : SHADE, share * 0.5 * (1 - unit((far - 0.4) / 2.6)) * away);
     if (q > 0.62 && q < 1.7)
       this.debris(
-        ...([
-          wx,
-          wy,
-          (rock > 0 ? 0.34 : 0.1) * (1 - Math.abs(q - 1.05) / 0.7),
-          color,
-          share,
-        ] as const),
+        ...([wx, wy, (0.1 + 0.24 * bare) * (1 - Math.abs(q - 1.05) / 0.7), color, share] as const),
       );
   }
   /**
-   * Beds of stone in the sand of `tone`: a few ledges one over the other, no two of one thickness, each lit on
-   * its top and dark beneath, that come out of the sand and go into it again each at a place of its own, and
-   * are split here and there.
+   * Beds of stone in the sand of `tone`, `drop` world px under the crest: a few ledges one over the other, no two
+   * of one thickness, each lit on its top and dark beneath. They are level, so each runs along under the
+   * crest, and what the sand leaves `bare` of them ends in the slope of a drift.
    */
   private beds(
-    x: number,
-    y: number,
-    wx: number,
+    across: number,
     wy: number,
-    q: number,
-    high: number,
+    level: number,
+    drop: number,
+    bare: number,
     streak: number,
-    rock: number,
     away: number,
   ) {
-    const wave = (surfaceNoise(x * 1.3 + 2, y * 1.3, 5473) - 0.5) * 0.3,
-      // it broke in blocks, each a little higher or lower than the next
-      turn = surfaceNoise(x * 1.5 - 5, y * 1.5 + 1, 5478) * 13,
+    const row = level * 5.7,
+      // it broke in blocks, no two of one width, each a little higher or lower than the next
+      turn = surfaceNoise(across * 1.7 - 5, row, 5478) * 7 + across * 0.9,
       piece = Math.floor(turn),
       edge = Math.min(turn - piece, piece + 1 - turn),
-      rough =
-        (hash2(piece, 3, 5480) - 0.5) * 0.15 +
-        (surfaceNoise(x * 7, y * 7 + 4, 5474) - 0.5) * 0.12 +
-        (surfaceNoise(wx * 13, wy * 13 - 8, 5482) - 0.5) * 0.1,
-      s = q + wave + rough + 0.1,
-      bed = s < 0.34 ? 0 : s < 0.56 ? 1 : 2,
-      from = [0, 0.34, 0.56][bed],
-      to = [0.34, 0.56, 0.95][bed],
-      // world px down from its top, and up from its foot
-      top = (s - from) * high,
-      foot = (to - s) * high,
-      out = rock + (surfaceNoise(x * 1.7 + bed * 7.7, y * 1.7 - bed * 3.1, 5475) - 0.5) * 0.7;
-    const cover = unit(out / 0.07) * (s > 0.04 ? 1 : 0) * unit(foot / 1.2 + 0.2);
+      shift = (hash2(piece, level, 5480) - 0.5) * 3.4,
+      s =
+        drop +
+        shift +
+        (surfaceNoise(across * 9, row + drop * 0.1, 5474) - 0.5) * 1.8 +
+        (surfaceNoise(across * 26, row + drop * 0.3, 5479) - 0.5) * 1.2,
+      // the beds swell and run thin
+      one = 5.4 + (surfaceNoise(across * 1.1 + 2, row, 5473) - 0.5) * 5,
+      two = one + 1.2 + 6.4 * surfaceNoise(across * 1.3 - 8, row, 5472),
+      drift = bare * (WALL + 4) + (surfaceNoise(across * 5, row, 5475) - 0.5) * 2.6;
+    const cover = unit((drift - drop) / 1.8);
     if (cover <= 0) return;
-    const own = hash2(bed * 3 + piece, bed, 5477),
+    const bed = s < one ? 0 : s < two ? 1 : 2,
+      // world px down from its top, and up from its foot
+      top = s - [-3, one, two][bed],
+      foot = [one, two, WALL + 3][bed] - s,
+      own = hash2(piece * 3 + bed, bed + level, 5477),
       // not every joint goes through every bed
-      split = hash2(piece, bed, 5484) < 0.6 ? 1 - unit((edge - 0.03) / 0.07) : 0;
-    for (let c = 0; c < 3; c++) stone[c] = BED[c] * (0.84 + 0.24 * own + streak * 0.5);
-    mix(stone, TOP, 0.9 * (1 - unit((top - 1.1) / 0.8)) * (1 - 0.3 * away));
-    mix(stone, JOINT, 0.72 * (1 - unit((foot - 0.5) / 1.3)));
-    mix(stone, JOINT, 0.6 * split * unit(top / 1.5));
+      split = hash2(piece, bed, 5484) < 0.65 ? 1 - unit((edge - 0.02) / 0.05) : 0,
+      grain = surfaceNoise(across * 22, wy * 22, 5482) - 0.5;
+    for (let c = 0; c < 3; c++)
+      stone[c] = BED[c] * (0.78 + 0.3 * own + streak * 0.25 + grain * 0.22);
+    if (bed > 0) mix(stone, TOP, 0.9 * (1 - unit((top - 1.1) / 0.9)) * (1 - 0.25 * away));
+    mix(stone, JOINT, (0.45 + 0.35 * own) * (1 - unit((foot - 0.3) / 1.5)));
+    mix(stone, JOINT, 0.6 * split * (bed ? unit(top / 1.5) : 1));
+    // the flank of a block that juts out is turned from the light
+    const flank = turn - piece;
+    mix(stone, JOINT, 0.34 * unit((flank - 0.62) / 0.3) * (own > 0.35 ? 1 : 0));
     if (this.cold) for (let c = 0; c < 3; c++) stone[c] *= STONE_COLD[c];
     mix(tone, stone, cover);
   }

@@ -117,6 +117,8 @@ export class SandWalls {
   private readonly lines = new Map<number, readonly (readonly [number, Column])[]>();
   private map!: LandscapeMap;
   private relief: TerrainRelief | null = null;
+  /** the same land without the small dunes, which have no step about them */
+  private flat!: TerrainRelief;
   private data!: Uint8ClampedArray;
   private cold = false;
 
@@ -136,6 +138,7 @@ export class SandWalls {
       this.lines.clear();
       this.edges.clear();
       this.fits.clear();
+      this.flat = { ...relief, tiles: relief.moundless ?? relief.tiles };
     }
     this.map = map;
     this.relief = relief;
@@ -201,10 +204,9 @@ export class SandWalls {
   }
 
   private readonly field = new Float32Array((GRID + 1) ** 2);
-  private readonly thin = new Float32Array((GRID + 1) ** 2);
   /** The lines of the crests of stone between the four tiles from (i, j), by columns. */
   private trace(i: number, j: number): [number, Column][] {
-    const { map, field, thin } = this,
+    const { map, field } = this,
       relief = this.relief!,
       { w, h } = map,
       t = relief.moundless ?? relief.tiles!,
@@ -231,32 +233,22 @@ export class SandWalls {
     const { step } = relief.style,
       N = GRID + 1,
       mine = [sandy![k], sandy![k + 1], sandy![k + w], sandy![k + w + 1]].map((v) => (v ? 1 : 0));
+    // the crest is where the ground leaves its level
+    const levelAt = (x: number, y: number) => reliefHeight(map, this.flat, x, y) / step;
+    for (let b = 0; b < N; b++)
+      for (let a = 0; a < N; a++)
+        field[b * N + a] = levelAt(i + Math.min(a / GRID, 0.9999), j + Math.min(b / GRID, 0.9999));
+    const slip = slipOf(relief, w, h, i + 0.5, j + 0.5);
     for (let l = from + 1; l <= to; l++) {
-      // tiles inside the crest of level `l`, below 0 outside
-      for (let b = 0; b < N; b++)
-        for (let a = 0; a < N; a++) {
-          const x = i + Math.min(a / GRID, 0.9999),
-            y = j + Math.min(b / GRID, 0.9999),
-            slip = slipOf(relief, w, h, x, y);
-          // (where no face of this level is told of, none of its crest is)
-          let own = NaN,
-            weak = 0;
-          if (slip)
-            for (let n = 0; n < slip.count; n++) {
-              const s = slip.sides[n];
-              if (!s.mound && s.level === l) {
-                own = (s.t - 1) * s.wide;
-                weak = s.weak;
-              }
-            }
-          field[b * N + a] = own;
-          thin[b * N + a] = weak;
-        }
+      const line = l - 0.03;
+      let weak = 0;
+      if (slip)
+        for (let n = 0; n < slip.count; n++)
+          if (!slip.sides[n].mound && slip.sides[n].level === l) weak = slip.sides[n].weak;
       for (let b = 0; b < GRID; b++)
         for (let a = 0; a < GRID; a++) {
           const o = b * N + a,
-            c = [field[o], field[o + 1], field[o + N + 1], field[o + N]];
-          if (Number.isNaN(c[0] + c[1] + c[2] + c[3])) continue;
+            c = [field[o], field[o + 1], field[o + N + 1], field[o + N]].map((v) => v - line);
           if (Math.min(...c) > 0 || Math.max(...c) <= 0) continue;
           for (const tri of TRIANGLES) {
             const ends: number[] = [];
@@ -264,7 +256,20 @@ export class SandWalls {
               const p = tri[e],
                 q = tri[(e + 1) % 3];
               if (c[p] > 0 === c[q] > 0) continue;
-              const f = c[p] / (c[p] - c[q]);
+              // (the ground is level on its one side, so the place is found by halves)
+              let from = 0,
+                to = 1;
+              for (let n = 0; n < 6; n++) {
+                const t = (from + to) / 2,
+                  up =
+                    levelAt(
+                      i + (a + CORNER[p][0] + (CORNER[q][0] - CORNER[p][0]) * t) / GRID,
+                      j + (b + CORNER[p][1] + (CORNER[q][1] - CORNER[p][1]) * t) / GRID,
+                    ) > line;
+                if (up === c[p] > 0) from = t;
+                else to = t;
+              }
+              const f = (from + to) / 2;
               ends.push(
                 i + (a + CORNER[p][0] + (CORNER[q][0] - CORNER[p][0]) * f) / GRID,
                 j + (b + CORNER[p][1] + (CORNER[q][1] - CORNER[p][1]) * f) / GRID,
@@ -306,7 +311,7 @@ export class SandWalls {
                 n,
                 {
                   ...{ Y: d * 16 - l * step, d, front: nx + ny, side: ny - nx },
-                  ...{ hi: l * step, lo: (l - 1) * step, stone, weak: thin[o], free: true },
+                  ...{ hi: l * step, lo: (l - 1) * step, stone, weak, free: true },
                 },
               ]);
             }
@@ -322,7 +327,7 @@ export class SandWalls {
    */
   private falls(x: number, y: number, nx: number, ny: number, l: number) {
     const { map } = this,
-      relief = this.relief!,
+      relief = this.flat,
       { step } = relief.style,
       at = (d: number) => reliefHeight(map, relief, x + nx * d, y + ny * d) / step,
       low = Math.min(at(0.3), at(0.5));
