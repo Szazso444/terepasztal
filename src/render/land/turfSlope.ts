@@ -37,7 +37,7 @@ const DISC = RINGS.flatMap((r, k) =>
 );
 const DISC_SUM = DISC.reduce((sum, [, , r]) => sum + r, 0);
 /** Tiles the face is wide, at the least and the most, and the shoulder above and the shade below it. */
-const FACE = [0.16, 0.66],
+const FACE = [0.24, 0.6],
   SHOULDER = 0.36,
   BELOW = [0.3, 0.75];
 
@@ -91,7 +91,8 @@ export function slopeLight(v: number, near: number, side: number) {
     const t = unit(1 + v);
     return 1 + (0.16 + 0.07 * (1 - front)) * t * t;
   }
-  const over = unit(v / 0.5),
+  // it goes down by degrees: a face has a lit top, a middle and a dark foot
+  const over = 0.6 * unit(v / 0.45) + 0.4 * unit((v - 0.3) / 0.6),
     lit = 1.16 + 0.07 * (1 - front);
   if (v < 1) return lit + (1 - dark - 0.07 * unit((v - 0.5) / 0.5) - lit) * over;
   // (behind a step that falls away this is the first that is seen)
@@ -100,9 +101,14 @@ export function slopeLight(v: number, near: number, side: number) {
 
 /** How green a colour is, 0 to 1: summer's turf, and not straw, leaves or earth. */
 export const greenOf = (c: readonly number[]) => unit((c[1] / Math.max(1, c[0]) - 0.9) / 0.14);
-/** How much the face at world point (wx, wy) of a line lies bare, 0 to 1: in hollows a tile long. */
+/** How broad the face at world point (wx, wy) of a line is, 0 to 1. */
+const broadAt = (wx: number, wy: number) =>
+  unit((surfaceNoise(wx / 1.7 - 3, wy / 1.7 + 8, 5263) - 0.25) / 0.5);
+/** How much of it lies bare, 0 to 1: in hollows a tile long, and sooner where it is broad. */
 const bareAt = (wx: number, wy: number) =>
-  unit((surfaceNoise(wx / 1.3 + 17, wy / 1.3 - 5, 5261) - 0.5) / 0.12);
+  unit(
+    (surfaceNoise(wx / 1.3 + 17, wy / 1.3 - 5, 5261) - 0.5 + 0.14 * broadAt(wx, wy) ** 2) / 0.12,
+  );
 
 export class TurfSlopes {
   /** whether any is on the chunk */
@@ -266,16 +272,14 @@ export class TurfSlopes {
       wx = x + this.ox,
       wy = y + this.oy,
       // narrow here and wide there
-      wide =
-        FACE[0] +
-        (FACE[1] - FACE[0]) * unit((surfaceNoise(wx / 1.7 - 3, wy / 1.7 + 8, 5263) - 0.25) / 0.5),
+      wide = FACE[0] + (FACE[1] - FACE[0]) * broadAt(wx, wy),
       near = (nx + ny) / Math.SQRT2,
       below = BELOW[0] + (BELOW[1] - BELOW[0]) * surfaceNoise(wx / 1.2 + 5, wy / 1.2 + 2, 5291),
       z = this.level * this.step,
       at = (d: number, h: number) =>
         [(x - y + (nx - ny) * d) * 32, (x + y + (nx + ny) * d) * 16 - h] as const,
       // of a step that falls away one sees the shoulder, and behind it the ground a little further on
-      away = unit(-near * 1.6),
+      away = unit((-near - 0.2) * 1.6),
       head = at(-0.5 * wide, z + this.step),
       foot = at(0.5 * wide, z),
       hid = [head[0] + (foot[0] - head[0]) * 0.5, head[1] - 0.5] as const,
@@ -450,7 +454,11 @@ export class TurfSlopes {
     const v = this.ragged(p, at),
       x = this.lineX[p],
       y = this.lineY[p],
-      front = unit((this.facing[p] / 100 + 0.45) / 0.5),
+      X = this.left + ((p % this.width) + 0.5) / this.scale,
+      Y = this.top + (Math.floor(p / this.width) + 0.5) / this.scale,
+      crumb =
+        0.6 * surfaceNoise(X * 0.16, Y * 0.3, 5299) + 0.4 * surfaceNoise(X * 0.6, Y * 0.9, 5301),
+      front = unit((this.facing[p] / 100 + 0.75) / 0.4),
       open = unit((v - 0.16) / 0.1) * (1 - unit((v - 0.86) / 0.16)) * front,
       // here and there the sun has had it
       long = unit((surfaceNoise(x * 0.8 + 21, y * 0.8 - 2, 5295) - 0.24) / 0.1),
@@ -458,17 +466,24 @@ export class TurfSlopes {
       drift =
         0.9 *
         unit((v - 0.9) / 0.14) *
-        (1 - unit((v - 1.25) / 0.4)) *
+        // its lower edge runs out in tongues
+        (1 - unit((v - 1.3 + 0.9 * (crumb - 0.5)) / 0.12)) *
         // behind a step that falls away it hides where the ground goes on lower down
-        Math.max(1 - front, unit((surfaceNoise(x * 1.1 - 8, y * 1.1 + 15, 5297) - 0.4) / 0.14));
-    return Math.max(fallen * (1 - 0.94 * open), Math.min(1, 1.2 * winter) * Math.max(cap, drift));
+        Math.max(1 - front, unit((surfaceNoise(x * 1.1 - 8, y * 1.1 + 15, 5297) - 0.3) / 0.14));
+    // what lies on the lower lawn has no smooth edge either
+    const torn =
+      v > 0.9 && fallen > 0 && fallen < 0.97
+        ? unit((fallen - 0.5 + 0.9 * (crumb - 0.5)) / 0.3 + 0.5)
+        : fallen;
+    return Math.max(torn * (1 - 0.94 * open), Math.min(1, 1.2 * winter) * Math.max(cap, drift));
   }
   /** Lights the snow at pixel `p`, `share` of the ground: white on the shoulder, blue below it. */
   snow(p: number, color: number[], share: number) {
     const at = this.at(p);
     if (at >= 2 || share <= 0) return;
     const light = this.light(p, this.ragged(p, at)),
-      deep = Math.max(0, 1 - light) * share,
+      // (of a step that falls away the shade is all there is to tell it)
+      deep = Math.max(0, 1 - light) * share * (1 + 0.6 * unit(-this.facing[p] / 50)),
       lit = Math.max(0, light - 1) * 3 * share;
     for (let c = 0; c < 3; c++) {
       color[c] *= 1 - deep * SNOW_SHADE[c];
@@ -501,7 +516,8 @@ export class TurfSlopes {
     const bare = (a.bare + b.bare) / 2;
     // in tufts: some stretches have little of it
     const lush = unit((surfaceNoise(a.wx * 2.3 - 6, a.wy * 2.3 + 3, 5293) - 0.25) / 0.4);
-    for (let n = 0; n < 4 + Math.round(8 * lush); n++) {
+    const broad = Math.hypot(a.at[2][0] - a.at[1][0], a.at[2][1] - a.at[1][1]) / 14;
+    for (let n = 0; n < (4 + Math.round(8 * lush)) * Math.max(1, Math.min(1.8, broad)); n++) {
       const t = roll(n),
         v = -0.05 + 0.95 * roll(20 + n),
         [X, Y, dx, dy] = on(a, b, t, v),

@@ -442,5 +442,16 @@ export const FOREST_PLACES: PlaceBook = {
       size: [0.7, 1.25],
       where: (s) => (s.bank ? 0 : clearing(s) * heartAt(s.wx, s.wy)),
     },
+    {
+      // across a tread between two steps, or it would run on between them like a path: a fallen stem,
+      // a bed of fern, a bush
+      of: [own('log_ivy'), own('bracken'), own('shrub_hazel_b'), own('bracken_b')],
+      mixed: true,
+      across: 2.2,
+      land: 0.5,
+      thick: 2,
+      size: [0.7, 1],
+      where: (s) => (s.tread && !s.wood ? 0.8 : 0),
+    },
   ],
 };

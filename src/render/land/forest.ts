@@ -321,7 +321,8 @@ const near = (s: Spot) =>
   unit(
     Math.max(
       s.crown * 2.6 * within(s) - 0.85 + s.small * 0.4,
-      (s.shed + s.small * 0.34 * (1 - s.shed)) * 1.7,
+      // (ragged at its rim, and out in the open there is none to be ragged)
+      (s.shed + s.small * 0.34 * (1 - s.shed) * Math.min(1, s.shed * 5)) * 1.7,
     ),
   );
 /** Where they lie thick enough to be a carpet: a single mat out on the grass looks like torn bark. */

@@ -171,7 +171,7 @@ export function woodland(
       kind = name.slice(12).split('_')[0],
       old = deep > 0.7 && roll(6) < 0.12,
       dark = behind && SHADED[kind] && roll(2) < 0.36,
-      size = 0.605 + 0.29 * roll(3) + 0.12 * deep + (old ? 0.5 : 0);
+      size = 0.6 + 0.29 * roll(3) + 0.12 * deep + (old ? 0.5 : 0);
     return {
       kind,
       key: old && OLD[kind] ? OLD[kind] : dark ? SHADED[kind][shapeOf(SHADED[kind].length)] : name,

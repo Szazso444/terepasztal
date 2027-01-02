@@ -65,6 +65,8 @@ export interface PlaceSpot {
   /** its level, and whether a tile beside it lies on another */
   level: number;
   bank: boolean;
+  /** it is a narrow tread: the land goes up on one side of it and down on another */
+  tread: boolean;
 }
 
 /** Plants (or stones) of a few kinds that stand together. */
@@ -244,7 +246,9 @@ function spotOf(map: GameMap, x: number, y: number): PlaceSpot {
     wy = y + map.originY,
     s = { ...swells(wx, wy), seed: map.seed, wx, wy, wood: 0, stone: 0, water: 0, trees: 0 },
     level = levelAt(map, x, y);
-  let bank = false;
+  let bank = false,
+    up = false,
+    down = false;
   for (let dy = -1; dy <= 1; dy++)
     for (let dx = -1; dx <= 1; dx++) {
       if (!(dx || dy) || !inside(map, x + dx, y + dy)) continue;
@@ -257,7 +261,10 @@ function spotOf(map: GameMap, x: number, y: number): PlaceSpot {
         map.props.get((y + dy) * map.w + x + dx)?.some((p) => isTree(p.kind))
       )
         s.trees++;
-      if (levelAt(map, x + dx, y + dy) !== level) bank = true;
+      const other = levelAt(map, x + dx, y + dy);
+      up ||= other > level;
+      down ||= other < level;
+      if (other !== level) bank = true;
     }
   let trees = 0;
   for (let dy = -3; dy <= 3; dy++)
@@ -283,6 +290,7 @@ function spotOf(map: GameMap, x: number, y: number): PlaceSpot {
     grove: trees / 48,
     level,
     bank,
+    tread: up && down,
   };
 }
 
