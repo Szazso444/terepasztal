@@ -4,12 +4,14 @@
  * (woods.ts) has plants of its own.
  */
 import type { Drift, PlaceBook, PlaceSpot } from '../places';
-import { flowersAt, heartAt, thicketAt, woodAt, type Wood } from '../woods';
+import { flowersAt, heartAt, richAt, thicketAt, woodAt, type Wood } from '../woods';
 
 const own = (name: string) => `land_forest/${name}`;
 const inWood = (s: PlaceSpot, ...of: Wood[]) => of.includes(woodAt(s.wx, s.wy));
 /** 1 under the edge of a wood, to 0 some three tiles out. */
 const edge = (s: PlaceSpot) => Math.min(1, s.grove * 3.4 + (s.wood ? 0.25 : 0));
+
+const rich = (s: PlaceSpot) => richAt(s.wx, s.wy);
 
 /** 1 on the open ground in the middle of a clearing, a tile and more from its trees. */
 const clearing = (s: PlaceSpot) => (s.deep && !s.wood && s.grove < 0.3 ? 1 : 0);
@@ -46,8 +48,8 @@ export const FOREST_PLACES: PlaceBook = {
         { id: own('kiln'), x: 0, y: 0 },
         { id: 'dressing/log_stack_A', x: 0.2, y: -0.95 },
         { id: 'dressing/woodpile', x: -0.95, y: 0.05 },
-        { id: 'props/stump_1', x: 0.95, y: 0.2 },
-        { id: 'props/stump_0', x: 0.75, y: 0.75 },
+        { id: own('stump_d'), x: 0.95, y: 0.2 },
+        { id: own('stump_c'), x: 0.75, y: 0.75 },
         { id: 'dressing/yard_handcart_A', x: -0.1, y: 1, odds: 0.7 },
         { id: own('shrub_hazel'), x: -0.8, y: -0.95 },
       ],
@@ -73,9 +75,9 @@ export const FOREST_PLACES: PlaceBook = {
         { id: own('woodcutter'), x: 0, y: 0 },
         { id: 'dressing/log_stack_A', x: -0.15, y: -0.95 },
         { id: 'dressing/log_sledge_A', x: 0.85, y: 0.35 },
-        { id: 'props/stump_0', x: -0.75, y: 0.3 },
-        { id: 'props/stump_1', x: -0.35, y: 0.8 },
-        { id: 'props/stump_0', x: 0.95, y: -0.45 },
+        { id: own('stump_b'), x: -0.75, y: 0.3 },
+        { id: own('stump_a'), x: -0.35, y: 0.8 },
+        { id: own('stump_d'), x: 0.95, y: -0.45 },
         { id: own('bracken'), x: -0.9, y: -0.5 },
       ],
     },
@@ -162,9 +164,9 @@ export const FOREST_PLACES: PlaceBook = {
       weight: 2,
       fits: (s) => s.wood < 3,
       pieces: [
-        { id: 'props/stump_0', x: 0, y: 0 },
-        { id: 'props/stump_1', x: 0.62, y: -0.3 },
-        { id: 'props/stump_0', x: -0.5, y: 0.55, flip: true },
+        { id: own('stump_c'), x: 0, y: 0 },
+        { id: own('stump_a'), x: 0.62, y: -0.3 },
+        { id: own('stump_b'), x: -0.5, y: 0.55, flip: true },
         { id: own('maple_z'), x: 0.35, y: 0.35, scale: 0.8 },
         { id: own('maple_y'), x: -0.65, y: -0.35, scale: 0.85 },
         { id: own('bracken'), x: 0.05, y: -0.45, scale: 0.9 },
@@ -284,7 +286,7 @@ export const FOREST_PLACES: PlaceBook = {
       land: 0.17,
       thick: 6,
       size: [0.45, 1.2],
-      where: (s) => (0.15 + edge(s)) * (inWood(s, 'beech') ? 0.4 : 1) - s.form * 0.3,
+      where: (s) => (0.25 * rich(s) + edge(s)) * (inWood(s, 'beech') ? 0.4 : 1) - s.form * 0.3,
     },
     {
       of: [own('garlic'), own('garlic_b'), own('garlic_c')],
@@ -293,7 +295,7 @@ export const FOREST_PLACES: PlaceBook = {
       land: 0.07,
       thick: 8,
       size: [0.45, 1.2],
-      where: (s) => 0.3 + edge(s) - s.form,
+      where: (s) => 0.6 * rich(s) + edge(s) - s.form,
     },
     {
       of: ['banks/anemones', 'banks/bluebells', 'banks/foxgloves'],
@@ -301,7 +303,7 @@ export const FOREST_PLACES: PlaceBook = {
       land: 0.09,
       thick: 5,
       size: [0.6, 1.15],
-      where: (s) => 0.75 - s.form,
+      where: (s) => 0.9 * rich(s) + 0.3 * edge(s) - s.form,
     },
     {
       // the clearing's own, each large enough to be seen from the middle distance: a bed of bracken,
@@ -328,10 +330,10 @@ export const FOREST_PLACES: PlaceBook = {
       of: [
         own('stump_moss'),
         'banks/foxgloves',
-        'props/stump_1',
+        own('stump_c'),
         own('log_ivy'),
         'banks/foxgloves',
-        'props/stump_0',
+        own('stump_a'),
       ],
       mixed: true,
       across: 4,
@@ -360,7 +362,16 @@ export const FOREST_PLACES: PlaceBook = {
     },
     {
       // white flowers in the sun of a clearing: a few drifts, close in the middle, and grass between
-      of: ['banks/oxeyes'],
+      // (of three kinds, or the one picture is seen again and again)
+      of: [
+        'banks/oxeyes',
+        'banks/anemones',
+        'banks/oxeyes',
+        'land_plains/yarrow',
+        'banks/oxeyes',
+        own('garlic_b'),
+      ],
+      mixed: true,
       across: 3,
       land: 1,
       thick: 11,

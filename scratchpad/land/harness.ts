@@ -374,14 +374,15 @@ async function picture(args: string[]) {
             continue;
           const palm = p.kind === 'palm',
             wood = palm ? null : grownAt(p),
-            field = wood ? null : (fieldTrees as Any).fieldTree?.(map, x, y, p);
+            field = wood ? null : (fieldTrees as Any).fieldTree?.(map, x, y, p),
+            foot = (wood && (woods as Any).footOf?.(map, x, y, p)) || p;
           things.push({
             key:
               field?.key ??
               wood?.key ??
               (palm ? `isle/${palmAt(map, x + p.ox, y + p.oy)}` : `props/${p.kind}_${p.variant}`),
-            x: x + p.ox,
-            y: y + p.oy,
+            x: x + foot.ox,
+            y: y + foot.oy,
             s:
               field?.sy ??
               ((isTree(p.kind) && !palm ? TREE_SCALE : 1) * (wood?.size ?? 1)) / (wood?.wide ?? 1),

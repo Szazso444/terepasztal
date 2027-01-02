@@ -15,6 +15,7 @@ import {
 } from '../../world/tiles';
 import type { Season } from '../../sim/weather';
 import { TREE_SCALE } from '../assetScale';
+import { levelAt } from '../../world/elevation';
 import { surfaceNoise } from '../terrainMaterials';
 import type { IslePiece } from '../isle';
 
@@ -62,6 +63,14 @@ export const flowersAt = (wx: number, wy: number) => {
     0.8 * (surfaceNoise(wx / 0.7 - 9, wy / 0.7 + 4, 3703) - 0.5);
   return Math.max(0, Math.min(1, patchAt(wx, wy, 8, 1.5, FLOWERS) * 1.15 + ragged - 0.15));
 };
+/** Where the open ground of a forest country is rich, 1, and where it is calm grass, 0: stretches of some six tiles. */
+export const richAt = (wx: number, wy: number) => {
+  const t = Math.max(
+    0,
+    Math.min(1, (surfaceNoise(wx / 4.6 + 31, wy / 4.6 - 17, 3767) - 0.47) / 0.13),
+  );
+  return t * t * (3 - 2 * t);
+};
 /** The thickets that grow over the steps of its ground: each covers all the lines of one that lie close. */
 export const thicketAt = (wx: number, wy: number) => patchAt(wx, wy, 5, 1.5, THICKETS);
 /** Where in a clearing its plants gather, so that the grass round them is calm. */
@@ -77,8 +86,8 @@ const own = (...names: string[]) => names.map((name) => `land_forest/${name}`);
 // three of the oaks and five of the beeches are for a wood's rim (`LONE`)
 const OAK = own('oak_r', 'oak_s', 'oak_t', 'oak_h', 'oak_l', 'oak_m', 'oak_n', 'oak_o'),
   BEECH = own(
-    ...['beech_tall', 'beech_b', 'beech_c', 'beech_g', 'beech_d'],
-    ...['beech_h', 'beech_l', 'beech_m', 'beech_n', 'beech_o', 'beech_p'],
+    ...['beech_q', 'beech_r', 'beech_s', 'beech_t', 'beech_u'],
+    ...['beech_y', 'beech_l', 'beech_m', 'beech_n', 'beech_o', 'beech_p'],
   ),
   /**
    * Trees in the light of an open field: deep in a wood their many bright leaves run together, and their
@@ -92,7 +101,7 @@ const OAK = own('oak_r', 'oak_s', 'oak_t', 'oak_h', 'oak_l', 'oak_m', 'oak_n', '
  * grass beside it. They are drawn at no other size and no other width.
  */
 export const NATIVE =
-  /^land_forest\/(oak_[hklmnorst]|beech_[klmnopxyz]|birch_[wxy]|maple_[twxyz]|birch_(tall|side)|beech_glade|\w+_king)$/;
+  /^land_forest\/(oak_[hklmnorst]|beech_[klmnopqrstuxyz]|birch_[wxy]|maple_[twxyz]|birch_(tall|side)|beech_glade|\w+_king)$/;
 /** Young trees, each of another height than the next ones in the list: tiles beside each other never have the same. */
 const YOUNG = own('beech_x', 'maple_z', 'beech_y', 'birch_y', 'maple_t', 'maple_y'),
   BESIDE = own('shrub_hazel_b', 'shrub_bramble', 'shrub_haw', 'shrub_hazel');
@@ -122,7 +131,8 @@ export function company(
     small = id.endsWith('maple_z');
   // (the sapling of a hem stays a sapling)
   if (s.wood || s.grove > 0.3) return [tree(small ? id : of(k), px, py)];
-  if (roll(6) < 0.5) return null;
+  // none in the calm of a meadow
+  if (roll(6) < 0.5 || richAt(s.wx, s.wy) < 0.5) return null;
   const near = (v: number, at: number) => Math.max(at - 0.2, Math.min(at + 0.2, v)),
     ax = near(px, x),
     ay = near(py, y),
@@ -371,6 +381,8 @@ export function crowded(map: GameMap, x: number, y: number, p: PropInstance) {
   if (map.terrain[i] !== Terrain.Forest || !TREES.has(p.kind) || !list) return false;
   if (!woodlandAt(map, x, y, p)) return false;
   const at = list.filter((q) => TREES.has(q.kind)).indexOf(p);
+  // a wood in another country is a closed stand, with no openings
+  if (isAbroad(map, x, y)) return at > 1;
   return (
     at > 1 ||
     opening(map, x, y) ||
@@ -382,13 +394,50 @@ export function crowded(map: GameMap, x: number, y: number, p: PropInstance) {
 const GAPS = 4,
   LONG = 3;
 /**
- * Whether tile (x, y) of a stand of some size is left open so that the trunks and forks behind it show: every sixth
- * of them, never two beside each other.
+ * Whether tile (x, y) of a stand of some size is left open so that the trunks and forks behind it show: one in six,
+ * never two beside each other and in no line.
  */
-const parted = (map: GameMap, x: number, y: number) =>
-  !isAbroad(map, x, y) &&
-  woodRound(map, x, y) >= 6 &&
-  (((x + map.originX + 2 * (y + map.originY)) % 6) + 6) % 6 === 0;
+const parted = (map: GameMap, x: number, y: number) => {
+  const wx = x + map.originX,
+    wy = y + map.originY;
+  return (
+    woodRound(map, x, y) >= 6 &&
+    (wy & 1) === 0 &&
+    ((wx % 3) + 3) % 3 === (hash2(Math.floor(wx / 3), wy, 3361) < 0.5 ? 0 : 1)
+  );
+};
+/**
+ * Where tree `p` of a wood stands on tile (x, y), from its middle, tiles. The map sets them about the middle of
+ * every tile, and a stand of them shows its rows from above: each is moved by its own draw, and within a tile that
+ * has a step beside it, or a line, it stays where it was.
+ */
+export function footOf(map: GameMap, x: number, y: number, p: PropInstance) {
+  const i = y * map.w + x;
+  if (
+    map.terrain[i] !== Terrain.Forest ||
+    Math.max(Math.abs(p.ox), Math.abs(p.oy)) > 0.37 ||
+    !TREES.has(p.kind) ||
+    !woodlandAt(map, x, y, p)
+  )
+    return { ox: p.ox, oy: p.oy };
+  const level = levelAt(map, x, y);
+  for (const [dx, dy] of [
+    [1, 0],
+    [0, 1],
+    [-1, 0],
+    [0, -1],
+  ]) {
+    const a = x + dx,
+      b = y + dy;
+    if (a < 0 || b < 0 || a >= map.w || b >= map.h || levelAt(map, a, b) !== level)
+      return { ox: p.ox, oy: p.oy };
+  }
+  const roll = (k: number) =>
+      hash2((x + map.originX) * 11 + k, (y + map.originY) * 11 + Math.round(p.ox * 90), 3359 + k),
+    moved = (v: number, k: number) =>
+      Math.max(-0.46, Math.min(0.46, v * 0.6 + (roll(k) - 0.5) * 0.8));
+  return { ox: moved(p.ox, 1), oy: moved(p.oy, 2) };
+}
 /** With wood on every side of it, or on all but one. */
 const deepIn = (map: GameMap, x: number, y: number) => woodRound(map, x, y) >= 8;
 /**

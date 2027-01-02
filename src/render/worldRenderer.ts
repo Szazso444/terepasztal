@@ -65,7 +65,16 @@ import { CrownRims } from './land/crownRim';
 import { fieldTree } from './land/fieldTrees';
 import { lonely, placeNear } from './land/places';
 import { Undergrowth } from './land/undergrowth';
-import { WOOD_TREES, atRim, crowded, depthAt, shadeIn, woodTint, woodlandAt } from './land/woods';
+import {
+  WOOD_TREES,
+  atRim,
+  crowded,
+  depthAt,
+  footOf,
+  shadeIn,
+  woodTint,
+  woodlandAt,
+} from './land/woods';
 import type { Harbour } from '../sim/harbour';
 import { levelAt, tileLevels } from '../world/elevation';
 import { WaterMotion, lagsOf, type WaterWind } from './waterMotion';
@@ -385,6 +394,8 @@ const LOW_PROPS: ReadonlySet<PropKind> = new Set([
 const LOW = new WeakSet<Sprite>();
 /** Tree sprites whose base lies on painted water or bare rock (treeGround.ts): never drawn. */
 const OFF_GROUND = new WeakSet<Sprite>();
+/** Where on its tile a tree of a wood stands, if not where the map has it (`footOf` in land/woods.ts). */
+const PROP_FOOT = new WeakMap<Sprite, { ox: number; oy: number }>();
 
 export class WorldRenderer {
   readonly root = new Container();
@@ -1624,12 +1635,14 @@ export class WorldRenderer {
       s.scale.set((q < 0.5 ? -1 : 1) * (0.78 + 0.4 * ((q * 7) % 1)), 0.8 + 0.3 * ((q * 13) % 1));
     }
     s.renderable = !(this.glassOn && levelAt(this.map, x, y) > 0);
-    const wp = tileToWorld(x + p.ox, y + p.oy);
-    s.position.set(Math.round(wp.x), Math.round(wp.y + this.elevationOf(x + p.ox, y + p.oy)));
-    s.zIndex = depthKey(x + p.ox, y + p.oy, 10);
-    PROP_BASE.set(s, { x: x + p.ox, y: y + p.oy });
+    const foot = wood ? footOf(this.map, x, y, p) : p;
+    if (foot !== p) PROP_FOOT.set(s, foot);
+    const wp = tileToWorld(x + foot.ox, y + foot.oy);
+    s.position.set(Math.round(wp.x), Math.round(wp.y + this.elevationOf(x + foot.ox, y + foot.oy)));
+    s.zIndex = depthKey(x + foot.ox, y + foot.oy, 10);
+    PROP_BASE.set(s, { x: x + foot.ox, y: y + foot.oy });
     // a tree the wandering shore or a cliff has reached would stand on water or rock: not drawn
-    if (isTree(p.kind) && !treeStands(this.map, x + p.ox, y + p.oy)) OFF_GROUND.add(s);
+    if (isTree(p.kind) && !treeStands(this.map, x + foot.ox, y + foot.oy)) OFF_GROUND.add(s);
     if (
       this.banks?.ready &&
       (lonely(this.map, x, y, p) || atRim(this.map, x, y, p) || crowded(this.map, x, y, p))
@@ -1652,7 +1665,7 @@ export class WorldRenderer {
       (level) => this.surfaces.faded(key, f, level),
       key,
     );
-    this.undergrowth?.add(s, key, x + p.ox, y + p.oy);
+    this.undergrowth?.add(s, key, x + foot.ox, y + foot.oy);
     return s;
   }
   /** Rebuild the visual-only nature on one tile from its current surroundings. */
@@ -1888,10 +1901,11 @@ export class WorldRenderer {
         y = Math.floor(i / w);
       (this.map.props.get(i) ?? []).forEach((p, j) => {
         const s = sprites[j];
-        if (s)
-          s.y = Math.round(
-            tileToWorld(x + p.ox, y + p.oy).y + this.elevationOf(x + p.ox, y + p.oy),
-          );
+        if (s) {
+          // (moved as it was when it was set up)
+          const { ox, oy } = PROP_FOOT.get(s) ?? p;
+          s.y = Math.round(tileToWorld(x + ox, y + oy).y + this.elevationOf(x + ox, y + oy));
+        }
       });
       // the ground moved: a bank may now cover a trunk's base, or no longer
       this.showProps(i);

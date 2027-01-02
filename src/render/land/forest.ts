@@ -8,7 +8,7 @@ import { Material } from '../landscapeModel';
 import { surfaceNoise } from '../terrainMaterials';
 import type { LandBook, Layer, Spot, StrokeUse } from './ground';
 import { defineStroke, type Pen, type Ramp, type RGB } from './strokes';
-import { flowersAt, woodsAt } from './woods';
+import { flowersAt, woodsAt, richAt } from './woods';
 
 /** A plant of fern: arched fronds with their leaflets, from above. */
 defineStroke('fern', [13, 9, 13, 7], (pen, roll, s) => {
@@ -338,6 +338,14 @@ const trail = (s: Spot) => {
 const out = (s: Spot) => Math.max(0, 1 - s.wood * 5);
 /** In a wood all lies in the crowns' shade; a lone tree has its leaves round its foot, and not where its shade falls. */
 const within = (s: Spot) => Math.min(1, s.wood * 4);
+/** What the grass takes back of the leaves under a tree that stands alone, in tongues and holes of its own. */
+const worn = (s: Spot) =>
+  s.shed > 0
+    ? (1 - unit((s.wood - 0.5) / 0.3)) *
+      (0.25 +
+        1.5 * Math.max(0, surfaceNoise(s.wx / 0.62 + 5, s.wy / 0.62 - 9, 3769) - 0.36) +
+        0.7 * (surfaceNoise(s.wx / 0.2, s.wy / 0.2, 3771) - 0.5))
+    : 0;
 /**
  * How near a tree stands: 1 under it and at its foot, 0 a tile and a half out. Leaves lie there and
  * nowhere else; the open ground is grass.
@@ -347,7 +355,7 @@ const near = (s: Spot) =>
     Math.max(
       s.crown * 2.6 * within(s) - 0.85 + s.small * 0.4,
       // (ragged at its rim, and out in the open there is none to be ragged)
-      (s.shed + s.small * 0.34 * (1 - s.shed) * Math.min(1, s.shed * 5)) * 1.7,
+      (s.shed + s.small * 0.34 * (1 - s.shed) * Math.min(1, s.shed * 5)) * 1.7 - worn(s),
       (s.nest + s.small * 0.5) * 1.1 - 0.15,
     ),
   );
@@ -581,7 +589,14 @@ export const forest: LandBook = (season) => {
           : []),
         { shape: 'sward', share: 0.4, ramp: turf, size: [0.8, 1.25], cover: 0.95 },
         { shape: 'sward', share: 0.16, ramp: pale, size: [0.8, 1.15], gather: 1.2, cover: 0.9 },
-        { shape: 'herb', share: 0.07 * herbs, ramp: green, size: [0.6, 1], gather: 1.8 },
+        // (herbs and tufts stand in rich stretches, and between those lies calm grass)
+        {
+          shape: 'herb',
+          share: (q) => 0.13 * herbs * richAt(q.wx, q.wy) + 0.008,
+          ramp: green,
+          size: [0.6, 1],
+          gather: 1.8,
+        },
       ],
       finds: [
         { shape: 'strayleaves', share: (q) => 0.55 * ring(q), ramp: old(oak), size: [0.8, 1.1] },
@@ -592,7 +607,13 @@ export const forest: LandBook = (season) => {
               { shape: 'tuft', share: 0.13, ramp: BENT, size: [0.7, 1.2], gather: 3 },
             ] as const)
           : []),
-        { shape: 'tuft', share: 0.24, ramp: turf, size: [0.7, 1.2], gather: 1.8 },
+        {
+          shape: 'tuft',
+          share: (q) => 0.12 + 0.2 * richAt(q.wx, q.wy),
+          ramp: turf,
+          size: [0.7, 1.2],
+          gather: 1.8,
+        },
         {
           shape: 'flowers',
           share: (q) => (spring ? 0.7 : autumn || winter ? 0 : 0.5) * drift(q),
@@ -608,7 +629,9 @@ export const forest: LandBook = (season) => {
       grain: 0.9,
       rim: -0.4,
       fray: 1.6,
-      lies: (s) => Math.max(s.crown * 2.4 * within(s) - 1.3, s.shed * 1.9 - 1.1) + s.small * 0.3,
+      lies: (s) =>
+        Math.max(s.crown * 2.4 * within(s) - 1.3, s.shed * 1.9 - 1.1 - 1.3 * worn(s)) +
+        s.small * 0.3,
       body: [
         { shape: 'leafmat', share: (q) => 0.74 * thick(q), ramp: old(dusk), size: [0.6, 0.95] },
         {

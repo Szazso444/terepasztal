@@ -64,7 +64,7 @@
     {
       "file": "cut-stand.png",
       "exact": true,
-      "cells": 4,
+      "cells": 5,
       "pieces": [
         ["oak_h", 44.0, 0.05, "crown"],
         ["oak_k", 57.0, 0.05, "crown"],
@@ -78,9 +78,18 @@
         ["beech_n", 49.5, 0.05, "crown"],
         ["beech_o", 49.0, 0.05, "crown"],
         ["beech_p", 61.5, 0.05, "crown"],
+        ["beech_q", 46.75, 0.05, "crown"],
+        ["beech_r", 36.0, 0.05, "crown"],
+        ["beech_s", 58.75, 0.05, "crown"],
+        ["beech_t", 46.75, 0.05, "crown"],
+        ["beech_u", 55.0, 0.05, "crown"],
         ["oak_r", 54.25, 0.05, "tree"],
         ["oak_s", 57.0, 0.05, "tree"],
         ["oak_t", 61.5, 0.05, "tree"],
+        null,
+        null,
+        null,
+        null,
         null
       ]
     },
@@ -132,6 +141,16 @@
         ["maple_t", 26.25, 0.04, "tree"],
         null,
         null
+      ]
+    },
+    {
+      "file": "cut-stumps.png",
+      "cells": 2,
+      "pieces": [
+        ["stump_a", 9, 0.2, "small"],
+        ["stump_b", 9, 0.2, "small"],
+        ["stump_c", 9.25, 0.2, "small"],
+        ["stump_d", 9, 0.2, "small"]
       ]
     }
   ]

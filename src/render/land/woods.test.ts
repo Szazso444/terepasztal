@@ -13,6 +13,7 @@ import {
   atRim,
   company,
   crowded,
+  footOf,
   shadeIn,
   woodAt,
   woodTint,
@@ -96,6 +97,23 @@ describe('the woods', () => {
     expect(gaps / (20 * 18)).toBeLessThan(0.42);
   });
 
+  it('breaks the rows of the grid: a tree is moved on its own tile, and not beside a step', () => {
+    const map = emptyMap(3, 24, 24, Terrain.Forest),
+      p = { kind: 'oak' as const, variant: 0, ox: 0.1, oy: -0.1 };
+    map.biome!.fill(Biome.Forest);
+    map.generatedLevel = new Uint8Array(24 * 24);
+    for (let y = 0; y < 24; y++) for (let x = 12; x < 24; x++) map.generatedLevel[y * 24 + x] = 1;
+    const spread: number[] = [];
+    for (let y = 2; y < 22; y++)
+      for (let x = 2; x < 22; x++) {
+        const { ox, oy } = footOf(map, x, y, p);
+        expect(Math.max(Math.abs(ox), Math.abs(oy))).toBeLessThan(0.5);
+        if (x === 11 || x === 12) expect([ox, oy]).toEqual([0.1, -0.1]);
+        else spread.push(ox);
+      }
+    expect(Math.max(...spread) - Math.min(...spread)).toBeGreaterThan(0.6);
+  });
+
   it('stands in order of light: the first row before the camera is lighter than those behind it', () => {
     const map = emptyMap(3, 24, 24, Terrain.Grass),
       p = { kind: 'oak' as const, variant: 0, ox: 0, oy: 0 },
@@ -145,7 +163,8 @@ describe('the woods', () => {
         for (const p of group) expect([Math.round(p.x) + 0, Math.round(p.y) + 0]).toEqual([x, y]);
       }
     expect(none / all).toBeGreaterThan(0.4);
-    expect(none / all).toBeLessThan(0.6);
+    // (and none at all in the calm stretches of a meadow)
+    expect(none / all).toBeLessThan(0.9);
   });
 
   it('has just the trees drawn at their painted size on the page read texel by texel', () => {

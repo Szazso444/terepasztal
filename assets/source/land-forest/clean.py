@@ -10,6 +10,8 @@ over a wood on `cut-old.png`, at the size they are drawn.
     python3 assets/source/land-forest/clean.py      (numpy, scipy, Pillow)
 """
 from pathlib import Path
+import json
+
 import numpy as np
 from PIL import Image
 from scipy import ndimage
@@ -406,6 +408,12 @@ STAND = {
     'beech_n': ('beech', True, dict(seed=115, lean=0.0, wide=0.8, high=1.0, bend=13), 'beech_stand', 1.04, 52),
     'beech_o': ('beech', False, dict(seed=117, lean=-0.1, wide=0.74, high=1.1, bend=17), 'beech_stand', 0.9, 50),
     'beech_p': ('beech', True, dict(seed=118, lean=0.09, wide=1.0, high=0.98, bend=18), 'beech_cool', 0.96, 60),
+    # the beeches of a wood's rim, in the full light
+    'beech_q': ('beech', False, dict(seed=181, lean=0.03, wide=0.78, high=1.08, bend=12), 'beech_stand', 1.08, 46),
+    'beech_r': ('beech', True, dict(seed=182, lean=-0.05, wide=0.9, high=0.8, bend=13), 'beech_stand', 1.12, 42),
+    'beech_s': ('beech', False, dict(seed=183, lean=0.06, wide=1.16, high=0.94, bend=14), 'beech_stand', 1.06, 62),
+    'beech_t': ('beech', True, dict(seed=184, lean=-0.03, wide=0.72, high=1.16, bend=12), 'beech_cool', 1.08, 48),
+    'beech_u': ('beech', False, dict(seed=185, lean=0.05, wide=1.0, high=0.9, bend=15), 'beech_stand', 1.1, 54),
     'oak_r': ('oak', False, dict(seed=141, lean=0.05, wide=0.84, high=0.96, bend=12), 'oak_stand_old', 1.02, 52),
     'oak_s': ('oak', True, dict(seed=142, lean=-0.06, wide=1.0, high=0.84, bend=13), 'oak_stand', 1.06, 58),
     'oak_t': ('oak', False, dict(seed=143, lean=0.0, wide=1.12, high=0.82, bend=14), 'oak_stand_old', 1.0, 64),
@@ -616,7 +624,7 @@ def sheet(list_, columns, name):
 young = np.zeros((s, s, 4), np.uint8)
 young[:] = clad(grown(BOLE['beech'], **SAPLING[2]), SAPLING[3], SAPLING[4], stand=True)
 Image.fromarray(young).save(HERE / 'cut-sapling.png', optimize=True)
-sheet(STAND.values(), 4, 'cut-stand.png')
+sheet(STAND.values(), 5, 'cut-stand.png')
 sheet(OLD.values(), 2, 'cut-old.png')
 sheet(GLADE.values(), 4, 'cut-glade.png')
 
@@ -641,3 +649,50 @@ at(0)[:] = clad(at(0), 'oak', 1.05)
 for i, ramp, cap in ((1, 'birch', 0.96), (3, 'maple', 1.0)):
     at(i)[:] = relit(at(i), ramp, cap)
 Image.fromarray(plants).save(HERE / 'cut-plants.png', optimize=True)
+
+# sawn stumps of four kinds, from the map's own two: tall and grey, low and fresh, sawn aslant, old with moss
+PROPS = HERE.parents[2] / 'public/assets'
+frames = json.loads((PROPS / 'props.json').read_text())['frames']
+sheet_ = np.asarray(Image.open(PROPS / 'props.png').convert('RGBA'))
+
+
+def stump(of, high, slant, paint, grey, green, flip):
+    f = frames[of]
+    one = sheet_[f['y']:f['y'] + f['h'], f['x']:f['x'] + f['w']].astype(float)
+    if flip:
+        one = one[:, ::-1]
+    c = one[..., :3]
+    lum = c.mean(-1)
+    # the cut is the pale top; what is under it is drawn out or pushed together
+    rows = np.nonzero((lum > 150).sum(1) > 4)[0]
+    top = rows.max() + 1
+    body = np.asarray(Image.fromarray(one[top:].astype(np.uint8)).resize((one.shape[1], max(4, round((one.shape[0] - top) * high))), Image.NEAREST)).astype(float)
+    one = np.concatenate([one[:top], body])
+    h, w = one.shape[:2]
+    out = np.zeros((h + 14, w, 4))
+    for x in range(w):
+        # aslant the cut and the body under it go down to one side, the foot stays
+        down = round(slant * (x / w))
+        col = one[:, x]
+        out[14 + down:14 + h, x] = np.concatenate([col[:top], col[top + down:]])[:h - down]
+    rgb = out[..., :3]
+    pale = rgb.mean(-1, keepdims=True) > 150
+    rgb[:] = np.where(pale, rgb * paint, rgb)
+    rgb[:] = rgb * (1 - grey) + rgb.mean(-1, keepdims=True) * grey
+    y = np.mgrid[0:h + 14, 0:w][0]
+    moss = np.random.default_rng(h * 7 + w).random((h + 14, w)) * 0.7 + 0.5 * y / h
+    on = (moss > 1.02 - green) & (green > 0)
+    rgb[on] = rgb[on].mean(-1, keepdims=True) * (0.95, 1.16, 0.5)
+    return np.clip(out, 0, 250).round().astype(np.uint8)
+
+
+made = [stump('props/stump_0', 1.75, 0, (0.84, 0.86, 0.9), 0.5, 0, False),
+        stump('props/stump_1', 0.55, 0, (1.0, 0.98, 0.92), 0, 0, True),
+        stump('props/stump_0', 1.15, 7, (0.95, 0.86, 0.74), 0.1, 0, True),
+        stump('props/stump_1', 1.0, 4, (0.66, 0.66, 0.6), 0.25, 0.42, False)]
+side = 72
+out = np.zeros((2 * side, 2 * side, 4), np.uint8)
+for i, m in enumerate(made):
+    y, x = i // 2 * side + side - 6 - m.shape[0], i % 2 * side + (side - m.shape[1]) // 2
+    out[y:y + m.shape[0], x:x + m.shape[1]] = m
+Image.fromarray(out).save(HERE / 'cut-stumps.png', optimize=True)
