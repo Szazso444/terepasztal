@@ -797,6 +797,8 @@ export class Fog {
 
 interface Puff {
   s: Sprite;
+  /** the train it left */
+  of: number;
   vx: number;
   vy: number;
   life: number;
@@ -813,6 +815,8 @@ interface Puff {
 
 /** The most puffs alive at once: thirty trains stay cheap. */
 const MAX_PUFFS = 720;
+/** The most pictures kept for one train's next puffs. */
+const MAX_SPARE = 24;
 /** Above this many trains each one smokes the thinner, so that the last ones smoke as well. */
 const FULL_SMOKE = 24;
 /** The share of a puff's life it keeps its body before it thins out. */
@@ -864,6 +868,14 @@ const SMOKE_LAYER = 60;
  */
 export class Smoke {
   private puffs: Puff[] = [];
+  /**
+   * By train: the pictures of its puffs that have gone, hidden where they were, for its next ones.
+   * Taking one out of the layer and putting it in again moves tens of thousands of children by one
+   * place each time; one that is used again by the same engine moves past its few neighbours.
+   */
+  private readonly spare = new Map<number, Sprite[]>();
+  /** how many those are, all trains together */
+  private spares = 0;
   /** By train: the puff it owes, its next picture, and where its chimney was a frame ago. */
   private stacks = new Map<
     number,
@@ -902,9 +914,10 @@ export class Smoke {
       const p = this.puffs[i];
       this.age(p, dt, wx, wy);
       if (p.life < p.max) continue;
-      p.s.destroy();
+      this.retire(p);
       this.puffs.splice(i, 1);
     }
+    this.clearSpare(trains);
     if (enabled && dt > 0) this.emit(trains, dt, wx, wy);
   }
 
@@ -959,6 +972,7 @@ export class Smoke {
           // the beat of the exhaust: a big puff, a small one
           beat = kind === 'steam' ? (stack.n % 2 ? 1.12 : 0.85) : 1,
           p = this.puff(stack.n++, stack.x + (x - stack.x) * f, stack.y + (y - stack.y) * f, {
+            of: t.id,
             vx: (Math.random() - 0.5) * 9 + wx * 0.25,
             vy: -out.rise * (0.8 + 0.5 * Math.random()),
             max: out.life * (0.7 + 0.6 * Math.random()),
@@ -987,6 +1001,7 @@ export class Smoke {
         q = tileToWorld(at.x + ox * 0.13, at.y + oy * 0.13),
         away = tileToWorld(ox, oy);
       this.puff(stack.n++, q.x, q.y - 3 + this.railDz(at.x, at.y, of), {
+        of: t.id,
         vx: away.x * 0.55,
         vy: away.y * 0.55 - 2,
         max: 0.7 + 0.3 * Math.random(),
@@ -1003,17 +1018,53 @@ export class Smoke {
     }
   }
 
+  private retire({ s, of }: Puff) {
+    let kept = this.spare.get(of);
+    if (!kept) this.spare.set(of, (kept = []));
+    if (kept.length >= MAX_SPARE) s.destroy();
+    else {
+      s.visible = false;
+      kept.push(s);
+      this.spares++;
+    }
+  }
+  /** The pictures kept for trains that are gone go too. */
+  private clearSpare(trains: readonly Train[]) {
+    if (!this.spare.size) return;
+    const here = new Set(trains.map((t) => t.id));
+    for (const [id, kept] of this.spare)
+      if (!here.has(id)) {
+        for (const s of kept) s.destroy();
+        this.spares -= kept.length;
+        this.spare.delete(id);
+      }
+  }
+
+  /** A picture kept for `id`; at the cap on all pictures, one kept for another train. */
+  private reuse(id: number): Sprite | undefined {
+    let kept = this.spare.get(id);
+    if (!kept?.length && this.spares && this.puffs.length + this.spares >= MAX_PUFFS)
+      kept = [...this.spare.values()].find((list) => list.length);
+    const s = kept?.pop();
+    if (s) this.spares--;
+    return s;
+  }
+
   private puff(n: number, x: number, y: number, how: Omit<Puff, 's' | 'life'>): Puff {
     const f = this.atlas.get(steamFrame(Math.abs(n * 5) % STEAM_PUFFS)),
-      s = new Sprite({ texture: f.texture, label: 'emissive', zIndex: how.z }),
+      kept = this.reuse(how.of),
+      s = kept ?? new Sprite({ label: 'emissive' }),
       p: Puff = { ...how, s, life: 0 };
+    s.texture = f.texture;
+    s.zIndex = how.z;
+    s.visible = true;
     s.anchor.set(0.5);
     s.position.set(x, y);
     s.scale.set(p.size);
     s.alpha = p.a0;
     s.tint = this.lit(p.tint);
     s.cullable = true;
-    this.layer.addChild(s);
+    if (!kept) this.layer.addChild(s);
     this.puffs.push(p);
     return p;
   }
