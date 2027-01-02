@@ -15,7 +15,7 @@ import {
 import { buildMap, type MapGenerator } from './chunks';
 import { tileLevels } from './elevation';
 import { generateMap, generateMapPlanes } from './mapgen';
-import { mesaRegion, type MesaSwitches } from './mesa';
+import { MESA_SWITCHES, mesaRegion, type MesaSwitches } from './mesa';
 import { Biome, Terrain, type GameMap } from './tiles';
 
 /** A mesa 120 x 70 tiles round (0, 0), and a river along it where `river` says so. */
@@ -408,29 +408,38 @@ describe('the canyons of a generated world', () => {
     }
   }, 90_000);
 
-  it('meet the chunks stored before them without a step over the limit', () => {
-    /** The generator as it was: the mesa with no canyons. */
-    const old: MapGenerator = (seed, params) =>
-      generateMapPlanes(seed, params, undefined, 'middle', false).map;
-    for (const seed of [185, 29]) {
-      const frame = { w: 160, h: 160, originX: -32, originY: -32 };
-      const first = buildMap(seed, frame, {}, old);
-      // an older save loads as it was: nothing made anew, no tile moved
-      const loaded = buildMap(seed, frame, first.chunks);
-      expect([loaded.added, loaded.unreadable]).toEqual([[], []]);
-      for (const k of ['terrain', 'biome', 'climate', 'generatedLevel'] as const)
-        expect(loaded.map[k], `seed ${seed} ${k}`).toEqual(first.map[k]);
-      const grown = buildMap(seed, SIZE, first.chunks);
-      for (const [key, text] of Object.entries(first.chunks)) expect(grown.chunks[key]).toBe(text);
-      const { w, h, generatedLevel } = grown.map;
-      let steep = 0;
-      for (let i = 0; i < w * h; i++) {
-        if ((i + 1) % w && Math.abs(generatedLevel![i] - generatedLevel![i + 1]) > 4) steep++;
-        if (i + w < w * h && Math.abs(generatedLevel![i] - generatedLevel![i + w]) > 4) steep++;
+  it.each([
+    ['with no canyons', false],
+    ['with canyons and neither switch', true],
+  ])(
+    'meet the chunks stored before them, %s, without a step over the limit',
+    (_, cut) => {
+      /** The generator as it was; the chunks made now have both switches on. */
+      const old: MapGenerator = (seed, params) =>
+        generateMapPlanes(seed, params, undefined, 'middle', cut, NONE).map;
+      expect(MESA_SWITCHES).toEqual(BOTH);
+      for (const seed of [185, 29, 24]) {
+        const frame = { w: 160, h: 160, originX: -32, originY: -32 };
+        const first = buildMap(seed, frame, {}, old);
+        // an older save loads as it was: nothing made anew, no tile moved
+        const loaded = buildMap(seed, frame, first.chunks);
+        expect([loaded.added, loaded.unreadable]).toEqual([[], []]);
+        for (const k of ['terrain', 'biome', 'climate', 'generatedLevel'] as const)
+          expect(loaded.map[k], `seed ${seed} ${k}`).toEqual(first.map[k]);
+        const grown = buildMap(seed, SIZE, first.chunks);
+        for (const [key, text] of Object.entries(first.chunks))
+          expect(grown.chunks[key]).toBe(text);
+        const { w, h, generatedLevel } = grown.map;
+        let steep = 0;
+        for (let i = 0; i < w * h; i++) {
+          if ((i + 1) % w && Math.abs(generatedLevel![i] - generatedLevel![i + 1]) > 4) steep++;
+          if (i + w < w * h && Math.abs(generatedLevel![i] - generatedLevel![i + w]) > 4) steep++;
+        }
+        expect(steep, `seed ${seed}`).toBe(0);
       }
-      expect(steep, `seed ${seed}`).toBe(0);
-    }
-  }, 90_000);
+    },
+    90_000,
+  );
 
   it('keep their walled stretch on the finished map', () => {
     // a map wide enough that its edge cuts none of these

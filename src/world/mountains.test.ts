@@ -419,7 +419,8 @@ describe('the mountains of generated worlds', () => {
       for (let y = 1; y < h - 1; y++)
         for (let x = 1; x < w - 1; x++) {
           const i = y * w + x;
-          if (terrain[i] === Terrain.Water) continue;
+          // (inside the mesa the hills stand in tables' steps, whatever shape their massif has)
+          if (terrain[i] === Terrain.Water || planes.map.climate![i] === Biome.Mesa) continue;
           const wx = x + originX;
           const wy = y + originY;
           if (massifAt(wx, wy, planes.massifSeed) <= MASSIF_LINE) continue;

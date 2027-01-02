@@ -31,12 +31,12 @@ export const MESA_STYLE: MesaStyle = 'middle';
 
 /** What the author may switch on beside the style, each on its own. Not saved. */
 export interface MesaSwitches {
-  /** smaller stepped tables of lobed outline, and slim buttes where room is left */
+  /** slimmer table mountains in three levels, and slim buttes where room is left */
   tiers: boolean;
   /** the massifs' hills inside the mesa stand in tables' steps, not as the ground made them */
   hills: boolean;
 }
-export const MESA_SWITCHES: Readonly<MesaSwitches> = { tiers: false, hills: false };
+export const MESA_SWITCHES: Readonly<MesaSwitches> = { tiers: true, hills: true };
 
 interface Style {
   /** the terraces of a table mountain, each a list of step heights from the foot up */
@@ -332,6 +332,8 @@ function terraces(
       const dx = Math.abs(wx + 0.5 - cx) / rx;
       const dy = Math.abs(wy + 0.5 - cy) / ry;
       const d = (dx ** 3 + dy ** 3) ** (1 / 3);
+      // so far out that no noise and no lobe brings it in
+      if ((1 - d) * radius + rough / 2 + 0.6 * lobes * radius < 0) continue;
       // tiles inside the outline
       let depth = (1 - d) * radius + rough * (fbm(wx / 3.3, wy / 3.3, seed, 2) - 0.5);
       if (lobes) {
@@ -413,9 +415,129 @@ function cellForms(
   return [];
 }
 
+/** The side of a cell's room in a lobed style, from `left + LOBED_GAP - FORM_INSET`. */
+const ROOM = FORM_CELL - LOBED_GAP;
+/** The tread of a slim table away from the viewer, and toward them where there is room. */
+const TREAD = 2;
+const TREAD_NEAR = 3;
+/** A slim table's top holds a square of this side, so there is room to build on it. */
+const TOP_LEAST = 5;
+
 /**
- * What a cell of a lobed style holds: `main`, of which the first that fits stands, at the place the
- * cell's form has in any style, and `more`, slim buttes that stand wherever room is left.
+ * The tiles of `mask`, a ROOM x ROOM square, moved by every step of a tread: up to `far` tiles up
+ * and left, up to `near` down and right, the four outermost corners left out. With `all`, instead
+ * the tiles whose every such step lands in `mask`.
+ */
+function tread(mask: Uint8Array, near: number, all = false) {
+  const out = new Uint8Array(ROOM * ROOM);
+  const sign = all ? 1 : -1;
+  for (let y = 0; y < ROOM; y++)
+    for (let x = 0; x < ROOM; x++) {
+      let v = all;
+      for (let b = -TREAD; v === all && b <= near; b++)
+        for (let a = -TREAD; v === all && a <= near; a++) {
+          if ((a === -TREAD || a === near) && (b === -TREAD || b === near)) continue;
+          const i = x + sign * a;
+          const j = y + sign * b;
+          const on = i >= 0 && j >= 0 && i < ROOM && j < ROOM && mask[j * ROOM + i] === 1;
+          if (on !== all) v = on;
+        }
+      if (v) out[y * ROOM + x] = 1;
+    }
+  return out;
+}
+
+/** Whether `mask` holds a square of side TOP_LEAST. */
+function roomy(mask: Uint8Array) {
+  for (let y = 0; y + TOP_LEAST <= ROOM; y++)
+    for (let x = 0; x + TOP_LEAST <= ROOM; x++) {
+      let all = true;
+      for (let b = 0; all && b < TOP_LEAST; b++)
+        for (let a = 0; all && a < TOP_LEAST; a++) all = mask[(y + b) * ROOM + x + a] === 1;
+      if (all) return true;
+    }
+  return false;
+}
+
+/**
+ * A slim table in three levels on the room whose first tile is world tile (`x0`, `y0`), `allowed`
+ * saying where rock may stand. The top comes first, a block with a lobe on one side, cut to where
+ * both treads fit; each level below it is the one above spread by a tread, so no tread is ever
+ * narrower than TREAD. Null where no top of TOP_LEAST is left.
+ */
+function slimTable(
+  x0: number,
+  y0: number,
+  allowed: Uint8Array,
+  roll: (k: number) => number,
+  steps: readonly number[],
+  seed: number,
+): Form | null {
+  for (const near of [TREAD_NEAR, TREAD]) {
+    const under = tread(allowed, near, true);
+    const inner = tread(under, near, true);
+    if (!roomy(inner)) continue;
+    // the most a top may be, and still leave its two treads on each side
+    const most = ROOM - 2 * (TREAD + near);
+    const side = (k: number) => TOP_LEAST + Math.floor(Math.min(3, most - TOP_LEAST + 1) * roll(k));
+    // tried where the dice say first, then wherever there is room
+    for (let turn = 0; turn < 9; turn++) {
+      const w = turn ? TOP_LEAST : side(3);
+      const h = turn ? TOP_LEAST : side(4);
+      const at = (k: number, long: number, t: number) =>
+        2 * TREAD + Math.floor((most - long + 1) * (turn ? t : roll(k)));
+      const x = at(1, w, (((turn - 1) % 3) + 0.5) / 3);
+      const y = at(2, h, (Math.floor((turn - 1) / 3) + 0.5) / 3);
+      const top = new Uint8Array(ROOM * ROOM);
+      const block = (bx: number, by: number, bw: number, bh: number) => {
+        for (let j = Math.max(0, by); j < Math.min(ROOM, by + bh); j++)
+          for (let i = Math.max(0, bx); i < Math.min(ROOM, bx + bw); i++)
+            if (inner[j * ROOM + i]) top[j * ROOM + i] = 1;
+      };
+      block(x, y, w, h);
+      // the lobe: 3 tiles along one side, 2 out from it
+      const face = Math.floor(4 * roll(5));
+      const along = Math.floor(roll(6) * 3);
+      if (face < 2) block(face ? x + w - 1 : x - 2, y + along, 3, 3);
+      else block(x + along, face > 2 ? y + h - 1 : y - 2, 3, 3);
+      if (w >= 7 && h >= 7)
+        for (const i of [y * ROOM + x, y * ROOM + x + w - 1, (y + h - 1) * ROOM + x]) top[i] = 0;
+      trim(top, ROOM);
+      largest(top, ROOM);
+      if (!roomy(top)) continue;
+      const mid = tread(top, near);
+      const foot = tread(mid, near);
+      // the foot runs out in blunt spurs
+      for (let j = 0; j < ROOM - 1; j++)
+        for (let i = 0; i < ROOM - 1; i++) {
+          const n = j * ROOM + i;
+          const quad = [n, n + 1, n + ROOM, n + ROOM + 1];
+          if (valueNoise((x0 + i) / 2.5, (y0 + j) / 2.5, seed) < 0.62) continue;
+          if (
+            !quad.some((k) => mid[k]) &&
+            quad.some((k) => foot[k]) &&
+            quad.every((k) => allowed[k])
+          )
+            for (const k of quad) foot[k] = 1;
+        }
+      const levels = new Uint8Array(ROOM * ROOM);
+      for (let i = 0; i < levels.length; i++)
+        levels[i] = top[i]
+          ? steps[0] + steps[1] + steps[2]
+          : mid[i]
+            ? steps[0] + steps[1]
+            : foot[i]
+              ? steps[0]
+              : 0;
+      return { x: x0, y: y0, size: ROOM, levels };
+    }
+  }
+  return null;
+}
+
+/**
+ * What a cell of a lobed style holds: a slim table where `table` is true, at most one, and `more`,
+ * slim buttes that stand wherever room is left.
  */
 function lobedForms(
   cx: number,
@@ -424,37 +546,19 @@ function lobedForms(
   y0: number,
   style: Style,
   seed: number,
-): { main: (() => Form)[]; more: (() => Form)[] } {
+): { table: boolean; more: (() => Form)[] } {
   const roll = (k: number) => hash2(cx * 16 + k, cy, seed + 11);
-  const form = (
-    r: number,
-    steps: readonly number[],
-    ledge: number,
-    tx: number,
-    ty: number,
-    lobes: number,
-  ): Form => {
+  const slim = (k: number, tx: number, ty: number) => () => {
+    const r = 2.4 + 0.8 * hash2(cx * 16 + k, cy, seed + 13);
     const low = FORM_INSET + r + 0.5;
     const along = (t: number) => low + t * Math.max(0, FORM_CELL - 2 * low);
-    return terraces(x0 + along(tx), y0 + along(ty), r, r, steps, ledge, 1, seed + 12, lobes);
-  };
-  const slim = (k: number, tx: number, ty: number) => () =>
-    form(2.4 + 0.8 * hash2(cx * 16 + k, cy, seed + 13), style.butte, 1, tx, ty, 0.05);
-  const table = (r: number) => () => {
-    // two steps of three where a third terrace would leave no top
-    const two = r <= 5.2 || roll(6) < 0.3;
-    const ledge = two ? 1.5 + 0.5 * roll(7) : Math.min(2, 0.28 * r);
-    return form(r, style.table[two ? 0 : 1], ledge, roll(1), roll(2), 0.13);
+    return terraces(x0 + along(tx), y0 + along(ty), r, r, style.butte, 1, 1, seed + 12, 0.05);
   };
   // tried all over the cell, corners first
   const more = [0, 1, 0.5, 0.25, 0.75].flatMap((ty, b) =>
     [0, 1, 0.5, 0.25, 0.75].map((tx, a) => slim(5 * b + a, tx, ty)),
   );
-  if (roll(0) >= TABLES) return { main: [], more };
-  // now and then a broad one, of the other styles' kind
-  const broad = () => form(7.5, style.table[0], 2, roll(1), roll(2), 0.04);
-  const main = [table(4.8 + 2.2 * roll(3)), table(4.8)];
-  return { main: roll(5) < 0.12 ? [broad, ...main] : main, more };
+  return { table: roll(0) < TABLES, more };
 }
 
 /**
@@ -462,6 +566,8 @@ function lobedForms(
  * 0 where the floor is. A form is cut to the tiles `free` allows, so a canyon wall runs along a
  * river or the mesa's edge, and stands where FORM_LEAST tiles of it are left; `free` is asked of
  * tiles up to FORM_CELL outside the rectangle, and so is `taken`, on whose tiles no form stands.
+ * With `tiers` a cell's table is a slim one of three levels (slimTable), shaped to what is free
+ * rather than cut, so its treads stay whole.
  */
 export function mesaForms(
   x0: number,
@@ -489,6 +595,14 @@ export function mesaForms(
         wy >= top + near &&
         wx < left + FORM_CELL - FORM_INSET &&
         wy < top + FORM_CELL - FORM_INSET;
+      // asked once a tile: a lobed style tries many forms over the same ground
+      const asked = new Int8Array(FORM_CELL * FORM_CELL);
+      const may = (wx: number, wy: number) => {
+        if (!inside(wx, wy)) return false;
+        const k = (wy - top) * FORM_CELL + wx - left;
+        if (!asked[k]) asked[k] = free(wx, wy) ? 1 : -1;
+        return asked[k] > 0;
+      };
       /** The cell's tiles that have a form, in world tiles. */
       const stood: (readonly [number, number])[] = [];
       /** Stands the form `make` gives where it fits, `gap` clear of the rest; says whether it did. */
@@ -497,7 +611,7 @@ export function mesaForms(
         for (let j = 0; j < size; j++)
           for (let i = 0; i < size; i++) {
             const k = j * size + i;
-            if (levels[k] && !(inside(x + i, y + j) && free(x + i, y + j))) levels[k] = 0;
+            if (levels[k] && !may(x + i, y + j)) levels[k] = 0;
           }
         trim(levels, size);
         // a lobe cut off from its form would stand as a crumb beside it
@@ -523,8 +637,19 @@ export function mesaForms(
         return true;
       };
       if (tiers) {
-        const { main, more } = lobedForms(cx, cy, left, top, s, seed);
-        main.some((make) => stand(make, 0));
+        const { table, more } = lobedForms(cx, cy, left, top, s, seed);
+        if (table) {
+          const allowed = new Uint8Array(ROOM * ROOM);
+          for (let j = 0; j < ROOM; j++)
+            for (let i = 0; i < ROOM; i++) {
+              const wx = left + near + i;
+              const wy = top + near + j;
+              if (may(wx, wy) && !taken(wx, wy)) allowed[j * ROOM + i] = 1;
+            }
+          const roll = (k: number) => hash2(cx * 16 + k, cy, seed + 14);
+          const form = slimTable(left + near, top + near, allowed, roll, s.table[1], seed + 15);
+          if (form) stand(() => form, 0);
+        }
         for (const make of more) stand(make, LOBED_GAP);
       } else cellForms(cx, cy, left, top, s, seed).some((make) => stand(make, 0));
     }
@@ -613,7 +738,13 @@ export function layMesa(f: MesaField, span: Span, g: MesaGround): CanyonPlan[] {
         if (terrain[(y + dy) * w + x + dx] === Terrain.Water) return true;
     return false;
   };
-  const massif = (wx: number, wy: number) => massifAt(wx, wy, g.massifSeed) > MASSIF_LINE;
+  // asked five times a tile by `free`, so kept
+  const lumps = new Int8Array(w * h);
+  const massif = (wx: number, wy: number) => {
+    const i = (wy - originY) * w + wx - originX;
+    if (!lumps[i]) lumps[i] = massifAt(wx, wy, g.massifSeed) > MASSIF_LINE ? 1 : -1;
+    return lumps[i] > 0;
+  };
   // the tile and its neighbours in the region and clear of the washes
   const clear = (wx: number, wy: number) => {
     const x = wx - originX;
@@ -803,10 +934,18 @@ export function layMesa(f: MesaField, span: Span, g: MesaGround): CanyonPlan[] {
         }
       }
   }
+  // a mountain stands in two rings of Rock (coverMountains), and a hill there stays rock
+  const skirt = (x: number, y: number) => {
+    for (let dy = -2; dy <= 2; dy++)
+      for (let dx = -2; dx <= 2; dx++)
+        if (terrain[(y + dy) * w + x + dx] === Terrain.Mountain) return true;
+    return false;
+  };
   for (let y = span.y0; y < span.y1; y++)
     for (let x = span.x0; x < span.x1; x++) {
       const i = y * w + x;
       if (!region[i]) continue;
+      const ring = onHill(x, y) && terrain[i] === Terrain.Rock && skirt(x, y);
       climate[i] = Biome.Mesa;
       // (a hill folded into a table is the mesa's rock, whatever its mountain made of it)
       if (biome[i] === Biome.Desert || onHill(x, y)) biome[i] = Biome.Mesa;
@@ -816,14 +955,14 @@ export function layMesa(f: MesaField, span: Span, g: MesaGround): CanyonPlan[] {
         let rim = false;
         for (let dy = -1; dy <= 1; dy++)
           for (let dx = -1; dx <= 1; dx++) if (forms[j + dy * fw + dx] < v) rim = true;
-        terrain[i] = rim ? Terrain.Rock : Terrain.Sand;
+        terrain[i] = rim || ring ? Terrain.Rock : Terrain.Sand;
         levels[i] = v;
         continue;
       }
       const t = terrain[i];
       if (t === Terrain.Water || t === Terrain.Mountain || t === Terrain.Ice) continue;
       if (biome[i] !== Biome.Mesa || (!tiered && g.raised[i]) || wet(x, y)) continue;
-      terrain[i] = Terrain.Sand;
+      terrain[i] = ring ? Terrain.Rock : Terrain.Sand;
       levels[i] = 0;
     }
   return plans;

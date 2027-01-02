@@ -232,6 +232,55 @@ describe('the mesa forms', () => {
     expect(tiers.forms).toBeGreaterThan(count(open('middle')).forms);
   });
 
+  it('in tiers, give a table three levels, treads of two tiles and a top to build on', () => {
+    const lv = mesaForms(-30, -50, SPAN, SPAN, 12, 'middle', () => true, undefined, true);
+    const at = (x: number, y: number) =>
+      x < 0 || y < 0 || x >= SPAN || y >= SPAN ? 0 : lv[y * SPAN + x];
+    /** Whether the tiles up to `far` up and left of (x, y) and `near` down and right reach `v`. */
+    const ringed = (x: number, y: number, v: number, far: number, near: number) => {
+      for (let b = -far; b <= near; b++)
+        for (let a = -far; a <= near; a++)
+          if ((a === -far || a === near) && (b === -far || b === near)) continue;
+          else if (at(x + a, y + b) < v) return false;
+      return true;
+    };
+    const seen = new Uint8Array(lv.length);
+    let tables = 0;
+    for (let i = 0; i < lv.length; i++) {
+      if (lv[i] !== 6 || seen[i]) continue;
+      const top = [i];
+      seen[i] = 1;
+      for (let head = 0; head < top.length; head++)
+        for (const d of [1, -1, SPAN, -SPAN])
+          if (lv[top[head] + d] === 6 && !seen[top[head] + d]) {
+            seen[top[head] + d] = 1;
+            top.push(top[head] + d);
+          }
+      const tiles = top.map((k) => [k % SPAN, Math.floor(k / SPAN)] as const);
+      // a butte's core is a level of six too, but its foot is three
+      const table = tiles.some(([x, y]) => at(x - 2, y) === 4 || at(x - 3, y) === 4);
+      if (!table || tiles.some(([x, y]) => Math.min(x, y, SPAN - 1 - x, SPAN - 1 - y) < FORM_CELL))
+        continue;
+      tables++;
+      const square = tiles.some(([x, y]) => {
+        for (let b = 0; b < 5; b++)
+          for (let a = 0; a < 5; a++) if (at(x + a, y + b) !== 6) return false;
+        return true;
+      });
+      expect(square, `a 5 x 5 top at ${tiles[0]}`).toBe(true);
+      // over open ground there is room for three tiles of tread toward the viewer
+      for (const [x, y] of tiles) {
+        expect(ringed(x, y, 4, 2, 3), `upper tread at ${x},${y}`).toBe(true);
+        for (let b = -2; b <= 3; b++)
+          for (let a = -2; a <= 3; a++)
+            if (!((a === -2 || a === 3) && (b === -2 || b === 3)))
+              expect(ringed(x + a, y + b, 2, 2, 3), `lower tread at ${x + a},${y + b}`).toBe(true);
+      }
+    }
+    expect(Math.max(...lv)).toBe(6);
+    expect(tables).toBeGreaterThan(30);
+  });
+
   it('leave a floor at least three tiles wide between two forms', () => {
     const lv = open('middle');
     const form = new Int32Array(lv.length);
