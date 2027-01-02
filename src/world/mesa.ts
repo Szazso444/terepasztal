@@ -31,7 +31,7 @@ export const MESA_STYLE: MesaStyle = 'middle';
 
 /** What the author may switch on beside the style, each on its own. Not saved. */
 export interface MesaSwitches {
-  /** slimmer table mountains in three levels, and slim buttes where room is left */
+  /** slimmer table mountains of lobed outline, and slim buttes where room is left */
   tiers: boolean;
   /** the massifs' hills inside the mesa stand in tables' steps, not as the ground made them */
   hills: boolean;
@@ -417,127 +417,199 @@ function cellForms(
 
 /** The side of a cell's room in a lobed style, from `left + LOBED_GAP - FORM_INSET`. */
 const ROOM = FORM_CELL - LOBED_GAP;
-/** The tread of a slim table away from the viewer, and toward them where there is room. */
-const TREAD = 2;
-const TREAD_NEAR = 3;
-/** A slim table's top holds a square of this side, so there is room to build on it. */
-const TOP_LEAST = 5;
+/** A third level stands only where its top has this many tiles, with a 3 x 3 square among them. */
+const TOP_LEAST = 9;
+/** The share of its outline a lobed table keeps to count as whole, and the least it may keep. */
+const WHOLE = 0.9;
+const KEEP_LEAST = 0.75;
 
-/**
- * The tiles of `mask`, a ROOM x ROOM square, moved by every step of a tread: up to `far` tiles up
- * and left, up to `near` down and right, the four outermost corners left out. With `all`, instead
- * the tiles whose every such step lands in `mask`.
- */
-function tread(mask: Uint8Array, near: number, all = false) {
+/** The tiles of `mask`, a ROOM x ROOM square, whose tread of `far` and `near` tiles lies in it. */
+function inset(mask: Uint8Array, far: number, near: number) {
   const out = new Uint8Array(ROOM * ROOM);
-  const sign = all ? 1 : -1;
   for (let y = 0; y < ROOM; y++)
     for (let x = 0; x < ROOM; x++) {
-      let v = all;
-      for (let b = -TREAD; v === all && b <= near; b++)
-        for (let a = -TREAD; v === all && a <= near; a++) {
-          if ((a === -TREAD || a === near) && (b === -TREAD || b === near)) continue;
-          const i = x + sign * a;
-          const j = y + sign * b;
-          const on = i >= 0 && j >= 0 && i < ROOM && j < ROOM && mask[j * ROOM + i] === 1;
-          if (on !== all) v = on;
+      let all = true;
+      for (let b = -far; all && b <= near; b++)
+        for (let a = -far; all && a <= near; a++) {
+          // the outermost corners are left out, which rounds the level above
+          if ((a === -far || a === near) && (b === -far || b === near)) continue;
+          const i = x + a;
+          const j = y + b;
+          all = i >= 0 && j >= 0 && i < ROOM && j < ROOM && mask[j * ROOM + i] === 1;
         }
-      if (v) out[y * ROOM + x] = 1;
+      if (all) out[y * ROOM + x] = 1;
     }
   return out;
 }
 
-/** Whether `mask` holds a square of side TOP_LEAST. */
-function roomy(mask: Uint8Array) {
-  for (let y = 0; y + TOP_LEAST <= ROOM; y++)
-    for (let x = 0; x + TOP_LEAST <= ROOM; x++) {
-      let all = true;
-      for (let b = 0; all && b < TOP_LEAST; b++)
-        for (let a = 0; all && a < TOP_LEAST; a++) all = mask[(y + b) * ROOM + x + a] === 1;
-      if (all) return true;
+/**
+ * `mask` with no spike and no notch one tile wide, in its largest piece; a notch is filled only
+ * from `within`.
+ */
+function smooth(mask: Uint8Array, within: Uint8Array) {
+  const out = mask.slice();
+  for (let pass = 0; pass < 4; pass++) {
+    trim(out, ROOM);
+    let filled = 0;
+    for (let i = 0; i < out.length; i++) {
+      if (out[i] || !within[i]) continue;
+      const x = i % ROOM;
+      const near =
+        (x > 0 ? out[i - 1] : 0) +
+        (x < ROOM - 1 ? out[i + 1] : 0) +
+        (out[i - ROOM] ?? 0) +
+        (out[i + ROOM] ?? 0);
+      if (near >= 3) {
+        out[i] = 1;
+        filled++;
+      }
     }
-  return false;
+    if (!filled) break;
+  }
+  trim(out, ROOM);
+  largest(out, ROOM);
+  return out;
+}
+
+const tiles = (mask: Uint8Array) => mask.reduce((n, v) => n + v, 0);
+
+/** Whether `mask` holds a 3 x 3 square. */
+function broadEnough(mask: Uint8Array) {
+  const core = inset(mask, 1, 1);
+  // (inset leaves the corners out: ask for them here)
+  return core.some(
+    (v, i) =>
+      !!v &&
+      !!(mask[i - ROOM - 1] && mask[i - ROOM + 1] && mask[i + ROOM - 1] && mask[i + ROOM + 1]),
+  );
 }
 
 /**
- * A slim table in three levels on the room whose first tile is world tile (`x0`, `y0`), `allowed`
- * saying where rock may stand. The top comes first, a block with a lobe on one side, cut to where
- * both treads fit; each level below it is the one above spread by a tread, so no tread is ever
- * narrower than TREAD. Null where no top of TOP_LEAST is left.
+ * The level above `below`: where `ring`, the outline's own ring, is set, and a tread inside
+ * `below`, two tiles wide where that still leaves what `fits` asks, else two toward the viewer
+ * alone, else one. Null where none does.
  */
-function slimTable(
-  x0: number,
-  y0: number,
-  allowed: Uint8Array,
-  roll: (k: number) => number,
-  steps: readonly number[],
-  seed: number,
-): Form | null {
-  for (const near of [TREAD_NEAR, TREAD]) {
-    const under = tread(allowed, near, true);
-    const inner = tread(under, near, true);
-    if (!roomy(inner)) continue;
-    // the most a top may be, and still leave its two treads on each side
-    const most = ROOM - 2 * (TREAD + near);
-    const side = (k: number) => TOP_LEAST + Math.floor(Math.min(3, most - TOP_LEAST + 1) * roll(k));
-    // tried where the dice say first, then wherever there is room
-    for (let turn = 0; turn < 9; turn++) {
-      const w = turn ? TOP_LEAST : side(3);
-      const h = turn ? TOP_LEAST : side(4);
-      const at = (k: number, long: number, t: number) =>
-        2 * TREAD + Math.floor((most - long + 1) * (turn ? t : roll(k)));
-      const x = at(1, w, (((turn - 1) % 3) + 0.5) / 3);
-      const y = at(2, h, (Math.floor((turn - 1) / 3) + 0.5) / 3);
-      const top = new Uint8Array(ROOM * ROOM);
-      const block = (bx: number, by: number, bw: number, bh: number) => {
-        for (let j = Math.max(0, by); j < Math.min(ROOM, by + bh); j++)
-          for (let i = Math.max(0, bx); i < Math.min(ROOM, bx + bw); i++)
-            if (inner[j * ROOM + i]) top[j * ROOM + i] = 1;
-      };
-      block(x, y, w, h);
-      // the lobe: 3 tiles along one side, 2 out from it
-      const face = Math.floor(4 * roll(5));
-      const along = Math.floor(roll(6) * 3);
-      if (face < 2) block(face ? x + w - 1 : x - 2, y + along, 3, 3);
-      else block(x + along, face > 2 ? y + h - 1 : y - 2, 3, 3);
-      if (w >= 7 && h >= 7)
-        for (const i of [y * ROOM + x, y * ROOM + x + w - 1, (y + h - 1) * ROOM + x]) top[i] = 0;
-      trim(top, ROOM);
-      largest(top, ROOM);
-      if (!roomy(top)) continue;
-      const mid = tread(top, near);
-      const foot = tread(mid, near);
-      // the foot runs out in blunt spurs
-      for (let j = 0; j < ROOM - 1; j++)
-        for (let i = 0; i < ROOM - 1; i++) {
-          const n = j * ROOM + i;
-          const quad = [n, n + 1, n + ROOM, n + ROOM + 1];
-          if (valueNoise((x0 + i) / 2.5, (y0 + j) / 2.5, seed) < 0.62) continue;
-          if (
-            !quad.some((k) => mid[k]) &&
-            quad.some((k) => foot[k]) &&
-            quad.every((k) => allowed[k])
-          )
-            for (const k of quad) foot[k] = 1;
-        }
-      const levels = new Uint8Array(ROOM * ROOM);
-      for (let i = 0; i < levels.length; i++)
-        levels[i] = top[i]
-          ? steps[0] + steps[1] + steps[2]
-          : mid[i]
-            ? steps[0] + steps[1]
-            : foot[i]
-              ? steps[0]
-              : 0;
-      return { x: x0, y: y0, size: ROOM, levels };
-    }
+function above(below: Uint8Array, ring: Uint8Array, fits: (top: Uint8Array) => boolean) {
+  for (const [far, near] of [
+    [2, 2],
+    [1, 2],
+    [1, 1],
+  ]) {
+    const within = inset(below, far, near);
+    const top = smooth(
+      within.map((v, i) => v & ring[i]),
+      within,
+    );
+    if (fits(top)) return top;
   }
   return null;
 }
 
 /**
- * What a cell of a lobed style holds: a slim table where `table` is true, at most one, and `more`,
- * slim buttes that stand wherever room is left.
+ * An outline a lobed table may take: `make` gives it with its rings, each `ledge` tiles in from
+ * the one before, as levels 1, 2 and 3. A `broad` one has two levels.
+ */
+interface Outline {
+  broad: boolean;
+  ledge: number;
+  make: (ledge: number) => Form;
+}
+
+/**
+ * A lobed table cut to the room whose first tile is world tile (`x0`, `y0`), `allowed` saying
+ * where rock may stand. The outlines `outlines` gives are tried in turn, each moved or smaller
+ * than the one before, and one that the free ground leaves whole is taken before one it cuts:
+ * three levels if any outline holds them, else two. Null where none keeps KEEP_LEAST of itself.
+ */
+function lobedTable(
+  x0: number,
+  y0: number,
+  allowed: Uint8Array,
+  outlines: readonly Outline[],
+  three: readonly number[],
+  two: readonly number[],
+): Form | null {
+  interface Cut {
+    foot: Uint8Array;
+    mid: Uint8Array;
+    top: Uint8Array | null;
+    keep: number;
+    steps: readonly number[];
+  }
+  let bestThree: Cut | null = null;
+  let bestTwo: Cut | null = null;
+  /** The ring of `form` from its level `k` up, in the room's tiles. */
+  const ringOf = (form: Form, k: number) => {
+    const ring = new Uint8Array(ROOM * ROOM);
+    for (let j = 0; j < form.size; j++)
+      for (let i = 0; i < form.size; i++) {
+        const a = form.x + i - x0;
+        const b = form.y + j - y0;
+        if (form.levels[j * form.size + i] >= k && a >= 0 && b >= 0 && a < ROOM && b < ROOM)
+          ring[b * ROOM + a] = 1;
+      }
+    return ring;
+  };
+  for (const { broad, ledge, make } of outlines) {
+    const form = make(ledge);
+    const raw = new Uint8Array(ROOM * ROOM);
+    let whole = 0;
+    for (let j = 0; j < form.size; j++)
+      for (let i = 0; i < form.size; i++) {
+        if (!form.levels[j * form.size + i]) continue;
+        whole++;
+        const a = form.x + i - x0;
+        const b = form.y + j - y0;
+        if (a >= 0 && b >= 0 && a < ROOM && b < ROOM && allowed[b * ROOM + a])
+          raw[b * ROOM + a] = 1;
+      }
+    // no table keeps KEEP_LEAST of an outline this cut
+    if (tiles(raw) < KEEP_LEAST * whole) continue;
+    const foot = smooth(raw, allowed);
+    const keep = tiles(foot) / whole;
+    if (keep < KEEP_LEAST) continue;
+    const score = Math.min(keep, WHOLE);
+    // (a foot that holds no third level with treads of one tile holds none at all)
+    if (
+      !broad &&
+      (!bestThree || score > bestThree.keep) &&
+      roomyTop(inset(inset(foot, 1, 1), 1, 1))
+    ) {
+      // the rings as the outline has them, then closer in where the top would be too small
+      for (const step of [ledge, 1.4, 1.1]) {
+        const rings = step === ledge ? form : make(step);
+        const mid = above(foot, ringOf(rings, 2), (t) => roomyTop(inset(t, 1, 1)));
+        const top = mid && above(mid, ringOf(rings, 3), roomyTop);
+        if (mid && top) {
+          bestThree = { foot, mid, top, keep: score, steps: three };
+          break;
+        }
+      }
+    }
+    if (bestThree?.keep === WHOLE) break;
+    if (!bestTwo || score > bestTwo.keep) {
+      const mid = above(foot, ringOf(form, 2), (t) => tiles(t) >= 4);
+      if (mid) bestTwo = { foot, mid, top: null, keep: score, steps: two };
+    }
+    // a broad one stands as it is, if the ground leaves it whole
+    if (broad && bestTwo?.keep === WHOLE) break;
+  }
+  const best = bestThree ?? bestTwo;
+  if (!best) return null;
+  const levels = new Uint8Array(ROOM * ROOM);
+  const { foot, mid, top, steps } = best;
+  for (let i = 0; i < levels.length; i++)
+    if (top?.[i]) levels[i] = steps[0] + steps[1] + steps[2];
+    else if (mid[i]) levels[i] = steps[0] + steps[1];
+    else if (foot[i]) levels[i] = steps[0];
+  return { x: x0, y: y0, size: ROOM, levels };
+}
+
+const roomyTop = (top: Uint8Array) => tiles(top) >= TOP_LEAST && broadEnough(top);
+
+/**
+ * What a cell of a lobed style holds: `outlines`, of which at most one table is made (lobedTable),
+ * and `more`, slim buttes that stand wherever room is left.
  */
 function lobedForms(
   cx: number,
@@ -546,7 +618,7 @@ function lobedForms(
   y0: number,
   style: Style,
   seed: number,
-): { table: boolean; more: (() => Form)[] } {
+): { outlines: Outline[]; more: (() => Form)[] } {
   const roll = (k: number) => hash2(cx * 16 + k, cy, seed + 11);
   const slim = (k: number, tx: number, ty: number) => () => {
     const r = 2.4 + 0.8 * hash2(cx * 16 + k, cy, seed + 13);
@@ -558,7 +630,38 @@ function lobedForms(
   const more = [0, 1, 0.5, 0.25, 0.75].flatMap((ty, b) =>
     [0, 1, 0.5, 0.25, 0.75].map((tx, a) => slim(5 * b + a, tx, ty)),
   );
-  return { table: roll(0) < TABLES, more };
+  if (roll(0) >= TABLES) return { outlines: [], more };
+  const outline = (r: number, tx: number, ty: number, lobes: number) => (ledge: number) => {
+    // in the room: LOBED_GAP - FORM_INSET from the first side, FORM_INSET from the last
+    const low = LOBED_GAP - FORM_INSET + r;
+    const span = Math.max(0, FORM_CELL - FORM_INSET - r - low);
+    const [px, py] = [x0 + low + tx * span, y0 + low + ty * span];
+    return terraces(px, py, r, r, [1, 1, 1], ledge, 1, seed + 12, lobes);
+  };
+  const spots = [
+    [roll(1), roll(2)],
+    [0.5, 0.5],
+    [0, 0],
+    [1, 0],
+    [0, 1],
+    [1, 1],
+    [0.5, 0],
+    [0, 0.5],
+    [1, 0.5],
+    [0.5, 1],
+  ];
+  const first = 6 + roll(3);
+  const outlines = [first, 5.4, 4.6, 3.8].flatMap((r) =>
+    spots.map(([tx, ty]) => ({
+      broad: false,
+      ledge: Math.min(2, 0.28 * r),
+      make: outline(r, tx, ty, 0.13),
+    })),
+  );
+  // now and then a broad one, of two levels
+  if (roll(5) < 0.12)
+    outlines.unshift({ broad: true, ledge: 2, make: outline(7.5, roll(1), roll(2), 0.04) });
+  return { outlines, more };
 }
 
 /**
@@ -566,8 +669,8 @@ function lobedForms(
  * 0 where the floor is. A form is cut to the tiles `free` allows, so a canyon wall runs along a
  * river or the mesa's edge, and stands where FORM_LEAST tiles of it are left; `free` is asked of
  * tiles up to FORM_CELL outside the rectangle, and so is `taken`, on whose tiles no form stands.
- * With `tiers` a cell's table is a slim one of three levels (slimTable), shaped to what is free
- * rather than cut, so its treads stay whole.
+ * With `tiers` a cell's table is a lobed one (lobedTable), moved or made smaller before it is
+ * cut, of three levels where the free ground holds them.
  */
 export function mesaForms(
   x0: number,
@@ -637,8 +740,8 @@ export function mesaForms(
         return true;
       };
       if (tiers) {
-        const { table, more } = lobedForms(cx, cy, left, top, s, seed);
-        if (table) {
+        const { outlines, more } = lobedForms(cx, cy, left, top, s, seed);
+        if (outlines.length) {
           const allowed = new Uint8Array(ROOM * ROOM);
           for (let j = 0; j < ROOM; j++)
             for (let i = 0; i < ROOM; i++) {
@@ -646,10 +749,12 @@ export function mesaForms(
               const wy = top + near + j;
               if (may(wx, wy) && !taken(wx, wy)) allowed[j * ROOM + i] = 1;
             }
-          const roll = (k: number) => hash2(cx * 16 + k, cy, seed + 14);
-          const form = slimTable(left + near, top + near, allowed, roll, s.table[1], seed + 15);
-          // where no slim table fits, the table the cell has without tiers stands, cut as ever:
-          // the open ground of a real mesa is seldom thirteen tiles square
+          const form =
+            tiles(allowed) < 16
+              ? null
+              : lobedTable(left + near, top + near, allowed, outlines, s.table[1], s.table[0]);
+          // where no lobed table fits at all, the table the cell has without tiers stands, cut as
+          // ever
           if (!form || !stand(() => form, 0))
             cellForms(cx, cy, left, top, s, seed)
               .slice(0, 2)
