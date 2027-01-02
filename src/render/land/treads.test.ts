@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HillForm, earthAt, edgeAt, slopeLight, stepLight, withinStep } from './treads';
+import { HillForm, earthAt, edgeAt, slopeLight, stepLight, waveAt, withinStep } from './treads';
 
 const W = 60,
   H = 12;
@@ -75,29 +75,31 @@ describe('the light of a slope where level follows level', () => {
 
   it('draws each level as one long line that runs straight on, whatever the tiles do', () => {
     const out = { light: 1, shade: 0, bare: 0, patch: 0, open: 0, rim: 0, blue: 0 };
-    // (the line of the ground itself: the blades that hang over it are of unequal length on purpose)
-    // along one level of the plane (2 down along x is 1 up along -y) the edge stays in one place
-    for (const at of [58.8, 61.8, 64.8]) {
-      const places: number[] = [];
+    const line = (x: number, y: number) => {
+        form.read(x, y);
+        return form.h + waveAt(form, x, y);
+      },
+      light = (x: number, y: number) => {
+        form.read(x, y);
+        // (without the blades that hang over it, of unequal length on purpose)
+        slopeLight(form, x, y, (x - y) * 32, (x + y) * 16 - form.h * 10, out, 0);
+        return out.light;
+      };
+    for (const at of [58.5, 61.5, 64.5]) {
+      let last = NaN;
       for (let y = 14; y < 26; y += 0.25) {
-        let best = 0,
-          where = NaN;
-        for (let d = -0.6; d <= 0.6; d += 0.02) {
-          const x = (118 - at - y) / 2 + d / 2;
-          form.read(x, y);
-          slopeLight(form, x, y, (x - y) * 32, (x + y) * 16 - form.h * 10, out, 0);
-          if (out.light > best) {
-            best = out.light;
-            where = d;
-          }
-        }
-        expect(best).toBeGreaterThan(1.08);
-        places.push(where);
-      }
-      for (let n = 1; n < places.length; n++) {
-        const jump = Math.abs(places[n] - places[n - 1]);
-        // (or it is the edge of the next level, a whole one on)
-        expect(Math.min(jump, Math.abs(1 - jump))).toBeLessThan(0.36);
+        // along one level of the plane, which falls two along x and one along y: where the line crosses
+        let x = (118 - at - y) / 2 - 0.6;
+        while (line(x, y) > at && x < 40) x += 0.01;
+        const off = x - (118 - at - y) / 2;
+        expect(Math.abs(off)).toBeLessThan(0.5);
+        // no step in it from tile to tile
+        if (!Number.isNaN(last)) expect(Math.abs(off - last)).toBeLessThan(0.12);
+        last = off;
+        // and it is the lit edge over the shade
+        const over = [0.03, 0.06, 0.09].map((d) => light(x - d, y)),
+          under = [0.03, 0.06, 0.09].map((d) => light(x + d, y));
+        expect(Math.max(...over) - Math.min(...under)).toBeGreaterThan(0.15);
       }
     }
   });
