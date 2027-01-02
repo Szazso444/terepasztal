@@ -111,8 +111,8 @@ and three hill/mountain/void variants present in the catalog.
   hills their lines go by the smooth hill through the levels (`land/treads.ts`), each within half a tile of
   its step. Where level follows level within a tile or two the slopes are as narrow as their room and not
   equal: every third or fourth is the brow of a shoulder, strong, the others quiet and never gone;
-  `land/hillSteps.test.ts` measures that a player can tell them, in summer and in winter. About a third of
-  the brows is rock: long runs of joined blocks (`facesAt` in `land/crags.ts`) are the face itself, their top
+  `land/hillSteps.test.ts` measures that a player can tell them, in summer and in winter. Part of
+  the brows is rock, about a third on a high mountain and less on a low hill: long runs of joined blocks (`facesAt` in `land/crags.ts`) are the face itself, their top
   the edge of the upper turf, their foot among fallen stones on the tread below. A low hill has its rock in
   one such run about its top. In winter snow lies on the treads and shoulders and the face is bare; a flank
   of many steps that falls away is white as a whole and its levels are told by blue shade. The treads are short turf, straw, gravel
