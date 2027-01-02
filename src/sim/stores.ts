@@ -816,12 +816,12 @@ export class StoreRegistry {
   }
   /**
    * Stores within `range` tiles (Chebyshev) of the tile, nearest first; the grid and the global
-   * stock stand nowhere, so they are not among them.
+   * stock stand nowhere, so they are not among them; nor is the Townhouse of a town not founded yet.
    */
   nearest(x: number, y: number, range = rules.buildReach): Store[] {
     const found: { s: Store; d: number }[] = [];
     for (const s of this.stores.values()) {
-      if (!hasPlace(s)) continue;
+      if (!hasPlace(s) || this.unfounded.has(s.key)) continue;
       const d = Math.max(Math.abs(s.anchor.x - x), Math.abs(s.anchor.y - y));
       if (d <= range) found.push({ s, d });
     }
@@ -836,12 +836,8 @@ export class StoreRegistry {
     const k = tileKey(x, y);
     const have = this.supplierAtTile.get(k);
     if (have !== undefined) return have;
-    const near = () => {
-      const all = this.nearest(x, y);
-      // the Townhouse of a town not founded yet serves only where there is nothing else
-      return all.find((s) => !this.unfounded.has(s.key)) ?? all[0] ?? null;
-    };
-    const out = gameMode() === 'easy' ? this.global : (this.townStore(x, y) ?? near());
+    const out =
+      gameMode() === 'easy' ? this.global : (this.townStore(x, y) ?? this.nearest(x, y)[0] ?? null);
     if (k >= 0) this.supplierAtTile.set(k, out);
     return out;
   }
@@ -872,11 +868,7 @@ export class StoreRegistry {
     if (reach <= 0 || gameMode() !== 'normal' || this.townStore(x, y)) return own;
     const depot = this.depotDistance(x, y);
     if (depot > reach) return own;
-    if (
-      own &&
-      !this.unfounded.has(own.key) &&
-      Math.max(Math.abs(own.anchor.x - x), Math.abs(own.anchor.y - y)) <= depot
-    )
+    if (own && Math.max(Math.abs(own.anchor.x - x), Math.abs(own.anchor.y - y)) <= depot)
       return own;
     return this.global;
   }

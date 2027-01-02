@@ -47,9 +47,11 @@ describe('a Townhouse without its town, on Normal', () => {
     expect(hall.roomFor('wood')).toBeGreaterThan(0);
   });
 
-  it('serves a works far from every depot, where there is no other store', () => {
-    const { w, key } = world('normal');
-    expect(w.stores.worksSupplier(8, 34)).toBe(w.stores.byKey(key));
+  it('is no store for a works far from every depot: that one needs a Warehouse', () => {
+    const { w } = world('normal');
+    expect(w.stores.worksSupplier(8, 34)).toBeNull();
+    const wh = warehouse(w);
+    expect(w.stores.worksSupplier(8, 34)).toBe(wh.dock);
   });
 
   it('takes over the land around it with the last of House and Warehouse, whichever that is', () => {
