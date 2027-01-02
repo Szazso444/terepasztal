@@ -107,7 +107,11 @@ and three hill/mountain/void variants present in the catalog.
   turf bank runs through the middle of the tiles' zigzag, inside the bank's width
   (`src/render/softBank.ts`), in the meadow's
   own tones (`land/bank.ts`): a lit rim and a dark foot that part a level on any meadow, which
-  `land/bank.test.ts` measures.
+  `land/bank.test.ts` measures. In a forest country (`LAWN_BANKS`) a step is a slope with a face
+  (`land/turfSlope.ts`): a lit shoulder with blades leaning down, a dark face of hanging grass with
+  bare earth, roots and stones in places, and a shaded foot with tall grass and old leaves. Its line
+  bends round the tiles' corners, no edge of it is cut, and in winter the shoulder keeps a cap of
+  snow over a bare face (`land/turfSlope.test.ts`).
   Preserve impassability and elevation anchors. Hillcut is flattened earth, not a second hill.
 - **Shore joins:** redesign with shared edge coordinates. Blend masks are a proposed renderer
   extension, not a reason to paint arbitrary coastlines into every water tile. Test all neighbour

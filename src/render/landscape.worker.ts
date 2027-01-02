@@ -616,16 +616,15 @@ self.onmessage = async (event: MessageEvent) => {
           takes = 1,
           // the light of the ground before a bank's, and what share that left of it
           unshaded = 0,
-          banked = 1;
+          banked = 1,
+          // how much of the ground has steps with a face (land/turfSlope.ts), whose light is theirs
+          lawn = 0;
         if (raised && !solid) takes = groundShade(color, terrain === Terrain.Forest, steep ?? 0);
         // a grassy bank has a light of its own (land/bank.ts), and little of the broad one
         const turned = raised && !solid && red < 1 && relief.tiles !== undefined;
         if (turned) {
           if (!block && nearEdge(tileIndex))
-            bankAt(
-              ...([map, relief, heightAt, tx, ty, land.breaks(), bank] as const),
-              ...([shareAt(SOFT_BANKS, tx, ty), shareAt(LAWN_BANKS, tx, ty)] as const),
-            );
+            bankAt(map, relief, heightAt, tx, ty, land.breaks(), bank, shareAt(SOFT_BANKS, tx, ty));
           else bank.on = bank.face = bank.crest = bank.foot = bank.soft = 0;
           unshaded = lumaOf(color);
           if (grown > 0) {
@@ -639,21 +638,17 @@ self.onmessage = async (event: MessageEvent) => {
               }
             }
           }
-          lightBank(
-            color,
-            bank,
-            (1 - red) * (1 - (steep ?? 0)) * (1 - Math.max(waterWeight, ice, rubble)),
-            sand,
-          );
+          const share = (1 - red) * (1 - (steep ?? 0)) * (1 - Math.max(waterWeight, ice, rubble));
+          lawn = shareAt(LAWN_BANKS, tx, ty);
+          if (lawn < 1) lightBank(color, bank, share * (1 - lawn), sand);
+          const lit = lumaOf(color);
+          if (lawn > 0) verdure.slopes.paint(py * width + px, color, share * lawn, winter);
           // the paving takes the broad light whole, and the ground does toward its edge
           takes *= BROAD + (1 - BROAD) * unit(1 + pave / PAVING_FRINGE);
           // a stone has the light of its sides in its own colour
           if (block) takes = 0;
           else if (blocks) takes *= 1 - 0.5 * (steep ?? 0);
-          banked =
-            bank.on > 0 || bank.foot > 0 || bank.soft > 0
-              ? lumaOf(color) / Math.max(1, unshaded)
-              : 1;
+          banked = bank.on > 0 || bank.foot > 0 || bank.soft > 0 ? lit / Math.max(1, unshaded) : 1;
           // the shade at the foot of the rock
           if (veg > 0) for (let c = 0; c < 3; c++) color[c] *= veg;
           if (grown > 0) verdure.lay(py * width + px, color, turf, 1);
@@ -681,6 +676,9 @@ self.onmessage = async (event: MessageEvent) => {
           shade = Math.max(0.83, Math.min(1.12, 1 + dx * 0.012 - dy * 0.015));
         }
         snowed = 0;
+        if (lawn > 0 && winter > 0)
+          fallen +=
+            (verdure.slopes.snowOn(py * width + px, fallen, winter) - fallen) * lawn * (1 - road);
         // The paving is lit by its level like the ground, the solid middle too, so the line from
         // which the ground under it is not painted shows no step; snow goes on painted ground only.
         if (raised && red < 1 && waterWeight < 1) {
@@ -728,7 +726,7 @@ self.onmessage = async (event: MessageEvent) => {
           // the shade of a soft bank is broad: the slope's own, a narrow dark line, is little of it
           if (turned && bank.soft > 0 && shade < 1)
             shade +=
-              (1 - shade) * (0.7 + 0.25 * bank.lawn) * bank.soft * (1 - Math.max(steep ?? 0, sand));
+              (1 - shade) * (0.7 + 0.28 * lawn) * bank.soft * (1 - Math.max(steep ?? 0, sand));
           // the bank's own shade, the slope's and what falls on it from above are one: together they
           // leave the ground readable
           if (turned && !block && banked * shade < 1)
@@ -779,7 +777,10 @@ self.onmessage = async (event: MessageEvent) => {
           // snow is blue where the ground turns from the light
           if (form < 0) for (let c = 0; c < 3; c++) color[c] *= 1 + SNOW_SHADE[c] * form * snowed;
         }
-        if (turned && snowed > 0) lightSnow(color, bank, snowed * (1 - (steep ?? 0)));
+        if (turned && snowed > 0) {
+          lightSnow(color, bank, snowed * (1 - (steep ?? 0)) * (1 - lawn));
+          if (lawn > 0) verdure.slopes.snow(py * width + px, color, snowed * lawn);
+        }
         if (edge > 0 && sand < 0.5)
           for (let c = 0; c < 3; c++) color[c] *= 1 - EDGE_SHADE[c] * edge * (1 - waterWeight);
         // A fall's cascade and an ice front go over the lit ground: they are water and ice, the

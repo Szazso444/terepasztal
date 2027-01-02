@@ -321,7 +321,7 @@ const near = (s: Spot) =>
   unit(
     Math.max(
       s.crown * 2.6 * within(s) - 0.85 + s.small * 0.4,
-      (s.shed + s.small * 0.16 * (1 - s.shed)) * 1.7,
+      (s.shed + s.small * 0.34 * (1 - s.shed)) * 1.7,
     ),
   );
 /** Where they lie thick enough to be a carpet: a single mat out on the grass looks like torn bark. */
@@ -395,7 +395,8 @@ export const forest: LandBook = (season) => {
     pale: Ramp = autumn ? HAY : LIGHT;
   /** The leaves under a tree in its own colour: close at the trunk, then single ones, a few far out in the grass. */
   const own = (s: Spot) => FALLEN[s.fallen] ?? oak,
-    heap = (s: Spot) => 0.85 * unit((s.drift + s.small * 0.12 - 0.58) / 0.22),
+    // (its rim runs out in tongues and single heaps, and is no line round the tree)
+    heap = (s: Spot) => 0.85 * unit((s.drift + s.small * 0.42 - 0.6) / 0.4),
     blown = (s: Spot) => (s.drift > 0 ? 0.75 * unit(s.drift / 0.5) + 0.05 : 0),
     under = (layer: Layer): Layer => ({
       ...layer,

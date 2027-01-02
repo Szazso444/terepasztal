@@ -8,9 +8,7 @@
  * On low dark ground, the moss and heath of the cold country, and in the glades of a forest, a fringe of grass and a dark line below it
  * read as a ditch. There a bank is `soft`: the edge above it is sunlit half a tile wide, fading inward, and
  * right below it a cool shade begins, which runs out softly. Its line wanders in wide waves.
- * In the bright grass of a forest's clearings that edge was a pale band beside a dark one, like a path. There a
- * bank is a `lawn`'s: its line runs in a bend round every corner, the light is a narrow crest with blades
- * hanging over it, and below is one shade that fades.
+ * The steps of a land in `LAWN_BANKS` are slopes with a face of their own (turfSlope.ts) instead.
  */
 import type { LandscapeMap } from '../landscapeModel';
 import type { TerrainRelief } from '../terrainRelief';
@@ -32,17 +30,15 @@ export interface Bank {
   /** how much of it is the broad kind, 0 to 1, and that kind's tone: 1 at the foot, -1 on the edge above */
   soft: number;
   tone: number;
-  /** how much of that is the kind of a lawn */
-  lawn: number;
 }
 /** No bank. */
 export const noBank = (): Bank => ({
   ...{ on: 0, face: 0, crest: 0, foot: 0, near: 0, up: 0 },
-  ...{ soft: 0, tone: 0, lawn: 0 },
+  ...{ soft: 0, tone: 0 },
 });
 /** The lands whose banks are soft, and how far (tiles) out of the tiles' own line theirs may lie. */
 export const SOFT_BANKS: ReadonlySet<number> = new Set([Biome.Taiga, Biome.Forest]);
-/** Those of them where it is a lawn's. */
+/** Those of them whose steps are slopes with a face (turfSlope.ts). */
 export const LAWN_BANKS: ReadonlySet<number> = new Set([Biome.Forest]);
 const WAVES = 0.8,
   MOST = 0.32;
@@ -125,64 +121,6 @@ const ROUND8 = Array.from({ length: 8 }, (_, k) => [
   Math.sin((k * Math.PI) / 4),
 ]);
 
-/** The rings a lawn's line is read by, as shares of its reach, and the points on each. */
-const DISC = [0.35, 0.7, 1].flatMap((r, k) =>
-  Array.from({ length: 12 }, (_, i) => {
-    const a = ((i + k * 0.37) * Math.PI) / 6;
-    // (an outer ring stands for more of the ground)
-    return [Math.cos(a) * r, Math.sin(a) * r, r] as const;
-  }),
-);
-const DISC_SUM = DISC.reduce((sum, [, , r]) => sum + r, 0);
-/** Tiles its shade runs out over, at the least and more where a place has it. */
-const LAWN_REACH = 0.42,
-  LAWN_MORE = 0.3;
-/** Points round one: where all of them lie as high as it, no step is near. */
-const CLEAR = [1.06, 0.55].flatMap((r) => [
-  ...[-r, 0, r].map((a) => [a, -r]),
-  ...[-r, r].map((a) => [a, 0]),
-  ...[-r, 0, r].map((a) => [a, r]),
-]);
-/**
- * Where map point (x, y) lies on the way from one level of a lawn to the next, 0 to 1: the line of the
- * step is at a half, and both levels away from it are 0. Read over a round of ground, so the line has no
- * corner however the tiles lie.
- */
-export function lawnRise(
-  map: LandscapeMap,
-  relief: TerrainRelief,
-  height: (x: number, y: number) => number,
-  x: number,
-  y: number,
-) {
-  // most of what is asked for is level as far as the line can stray and the shade run
-  const here = height(x, y);
-  if (CLEAR.every(([a, b]) => height(x + a, y + b) === here)) return 0;
-  const wx = x + map.originX,
-    wy = y + map.originY;
-  strayAt(wx, wy, 0, stray, 1);
-  const px = x + stray[0],
-    py = y + stray[1],
-    reach =
-      LAWN_REACH +
-      LAWN_MORE *
-        Math.max(0, Math.min(1, 2 * surfaceNoise(wx / 1.6 - 7, wy / 1.6 + 19, 5235) - 0.5));
-  let sum = 0;
-  for (const [a, b, r] of DISC) sum += height(px + a * reach, py + b * reach) * r;
-  const rise = sum / DISC_SUM / relief.style.step;
-  // (the sum of equal heights is not quite that height)
-  return Math.abs(rise - Math.round(rise)) < 1e-6 ? 0 : rise - Math.floor(rise);
-}
-/** The tone of a lawn's bank, as `Bank.tone`. */
-function lawnTone(rise: number, wx: number, wy: number) {
-  if (rise === 0) return 0;
-  // the grass of its edge breaks the line a little
-  const at =
-      rise + (surfaceNoise(wx * 6.5, wy * 6.5, 5237) - 0.5) * 0.09 * (1 - Math.abs(2 * rise - 1)),
-    begun = unit(Math.abs(at - 0.5) / 0.035);
-  return at < 0.5 ? begun * Math.max(0, 2 * at) ** 0.65 : -begun * Math.max(0, 2 * (1 - at)) ** 2.4;
-}
-
 /** Reads the bank at map point (x, y) of the surface `height`; `fray` (-0.5 to 0.5) breaks its edges as the ground's do. */
 export function bankAt(
   map: LandscapeMap,
@@ -194,16 +132,9 @@ export function bankAt(
   out: Bank,
   /** how much of the ground here has soft banks */
   soft = 0,
-  /** and how much of it has those of a lawn */
-  lawn = 0,
 ) {
   out.soft = soft;
-  out.lawn = soft > 0 ? Math.min(1, lawn / soft) : 0;
-  out.tone = soft > 0 && out.lawn < 1 ? softTone(map, relief, height, x, y, soft) : 0;
-  if (out.lawn > 0) {
-    const own = lawnTone(lawnRise(map, relief, height, x, y), x + map.originX, y + map.originY);
-    out.tone += (own - out.tone) * out.lawn;
-  }
+  out.tone = soft > 0 ? softTone(map, relief, height, x, y, soft) : 0;
   // level ground out of reach of every bank, most of what is asked for
   const { step } = relief.style,
     flat = height(x, y);
@@ -312,10 +243,8 @@ export function lightBank(color: number[], bank: Bank, share: number, sand: numb
       // and a pale stone or lichen on the edge is not lit to white
       k =
         tone > 0
-          ? tone * (0.92 - 0.12 * bank.face) * (1 - 0.22 * meadow * (1 - bank.lawn))
-          : -tone *
-            Math.max(0, Math.min(1, (200 - luma) / 60)) *
-            (1 - 0.52 * meadow * (1 - 0.3 * bank.lawn));
+          ? tone * (0.92 - 0.12 * bank.face) * (1 - 0.22 * meadow)
+          : -tone * Math.max(0, Math.min(1, (200 - luma) / 60)) * (1 - 0.52 * meadow);
     for (let c = 0; c < 3; c++)
       color[c] += share * soft * k * (tone > 0 ? SOFT_FOOT[c] * color[c] : SOFT_LIP[c] * luma);
   }

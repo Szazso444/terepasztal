@@ -163,56 +163,6 @@ describe('the light of a one-level bank', () => {
     }
   });
 
-  describe('the bank of a lawn, in a forest country', () => {
-    const wood = emptyMap(3, 24, 24);
-    wood.generatedLevel = map.generatedLevel;
-    wood.biome!.fill(Biome.Forest);
-    const rises = buildRelief(wood, new Set()),
-      grass = [124, 138, 52],
-      toneAt = (x: number, y: number) => {
-        const c = [...grass],
-          out = noBank();
-        bankAt(wood, rises, (p, q) => reliefHeight(wood, rises, p, q), x, y, 0, out, 1, 1);
-        lightBank(c, out, 1, 0);
-        return luma(c) / luma(grass);
-      };
-
-    it('leaves level ground as it was', () => {
-      for (const [x, y] of [
-        [12, 12],
-        [3, 3],
-        [20, 5],
-      ])
-        expect(toneAt(x, y)).toBe(1);
-    });
-
-    it('tells the two levels apart all along: a lit crest and one shade right below it', () => {
-      for (const side of SIDES)
-        for (let t = 9.5; t < 14.5; t += 0.1) {
-          const across = Array.from({ length: 81 }, (_, k) => toneAt(...side(t, k / 40 - 1)));
-          expect(Math.max(...across) / Math.min(...across)).toBeGreaterThan(1.5);
-          // from light to shade once, and no second band of either
-          const turns = across.map((v) => (v > 1.02 ? 1 : v < 0.98 ? -1 : 0)).filter((v) => v),
-            changes = turns.filter((v, k) => k && v !== turns[k - 1]).length;
-          expect(changes).toBe(1);
-        }
-    });
-
-    it('has a crest much narrower than its shade', () => {
-      let light = 0,
-        dark = 0;
-      for (const side of SIDES)
-        for (let t = 9.5; t < 14.5; t += 0.1)
-          for (let d = -1; d <= 1; d += 0.025) {
-            const v = toneAt(...side(t, d));
-            if (v > 1.05) light++;
-            if (v < 0.95) dark++;
-          }
-      expect(light / dark).toBeLessThan(0.75);
-      expect(light / dark).toBeGreaterThan(0.1);
-    });
-  });
-
   describe('a soft bank, on low dark ground', () => {
     const cold = emptyMap(3, 24, 24);
     cold.generatedLevel = map.generatedLevel;

@@ -402,17 +402,18 @@ export const FOREST_PLACES: PlaceBook = {
       where: (s) => (!s.bank && s.wood && s.wood < 6 && s.open ? 0.8 : s.wood && s.bank ? 0.7 : 0),
     },
     {
-      // over the steps of the ground a thicket here and there, with fern and a rock; between two of
+      // over the steps of the ground a thicket here and there, with a fallen trunk, a root plate and a rock in
+      // the face of it; between two of
       // them the step lies open
       of: [
         own('shrub_hazel'),
         own('bracken'),
-        own('shrub_haw'),
+        own('log_ivy'),
         own('maple_b'),
         own('moss_stones'),
         own('shrub_elder'),
         own('bracken_b'),
-        own('bracken'),
+        own('roots'),
         own('shrub_bramble'),
       ],
       mixed: true,

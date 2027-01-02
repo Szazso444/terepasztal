@@ -13,7 +13,8 @@ import { Biome, Terrain, climateAtIndex } from '../../world/tiles';
 import type { LandscapeMap } from '../landscapeModel';
 import { surfaceNoise } from '../terrainMaterials';
 import { reliefHeight, type TerrainRelief } from '../terrainRelief';
-import { bladeOf, LAWN_BANKS, lawnRise, SOFT_BANKS, strayAt } from './bank';
+import { bladeOf, LAWN_BANKS, SOFT_BANKS, strayAt } from './bank';
+import { greenOf, TurfSlopes } from './turfSlope';
 
 type Point = [number, number];
 
@@ -45,9 +46,7 @@ const FACE = 20,
   // and those in the gaps between them
   GAP = 54,
   // and the most cushions along a side of a soft bank
-  CUSHIONS = 6,
-  // and the most tufts along one of a lawn
-  HANGING = 8;
+  CUSHIONS = 6;
 /**
  * The outline of a blade that stands at (X, Y), `high` world px high and `wide` at its foot: it
  * narrows all the way up to its point, which leans out by `lean`.
@@ -94,6 +93,8 @@ export class Verdure {
   private left = 0;
   private top = 0;
   private readonly items: Item[] = [];
+  /** the slopes between the levels of a lawn */
+  readonly slopes = new TurfSlopes();
 
   /**
    * Lays the green of map rectangle (x, y, w, h) into a picture `width` x `height` with (left, top) at
@@ -123,6 +124,37 @@ export class Verdure {
     for (let y = Math.max(0, area.y - 2); y < Math.min(h - 1, area.y + area.h + 3); y++)
       for (let x = Math.max(0, area.x - 2); x < Math.min(w - 1, area.x + area.w + 3); x++)
         for (const axis of [0, 1] as const) this.verdure(map, relief, x, y, axis, free);
+    const tile = (px: number, py: number) => Math.round(py) * w + Math.round(px);
+    this.slopes.begin(
+      ...([
+        map,
+        relief.style.step,
+        (px: number, py: number) => reliefHeight(map, relief, px, py),
+      ] as const),
+      ...([area, picture] as const),
+      (px, py) => {
+        if (px < 0 || py < 0 || px > w - 1 || py > h - 1) return false;
+        const i = tile(px, py);
+        return TURFED.has(map.terrain[i]) && LAWN_BANKS.has(climateAtIndex(map, i));
+      },
+    );
+    if (this.slopes.any)
+      this.slopes.strokes(
+        {
+          dip: (px, py, cool) => {
+            if (this.look([0, 0, px, py]) <= 0.5) return false;
+            this.ink[0] = Math.max(
+              1,
+              Math.round(this.ink[0] * (1 - 0.2 * cool * greenOf(this.ink))),
+            );
+            return true;
+          },
+          ink: (...c) => this.ink.splice(0, 3, ...c),
+          blade: (points, k) => this.blade(points as readonly Point[], Math.round(k)),
+        },
+        (px, py) => free(tile(px, py)),
+        this.items,
+      );
     if (!this.items.length) return;
     this.any = true;
     const size = this.width * this.height;
@@ -153,13 +185,8 @@ export class Verdure {
       const climate = climateAtIndex(map, i);
       if (!TURFED.has(map.terrain[i]) || climate === Biome.Desert || climate === Biome.Mesa) return;
     }
-    if (LAWN_BANKS.has(climateAtIndex(map, k)) && LAWN_BANKS.has(climateAtIndex(map, n))) {
-      this.items.push({
-        depth: x + y,
-        draw: () => this.lawn(map, relief, x, y, axis, levels[k] > levels[n]),
-      });
-      return;
-    }
+    // that has a face of its own
+    if (LAWN_BANKS.has(climateAtIndex(map, k)) && LAWN_BANKS.has(climateAtIndex(map, n))) return;
     this.items.push({
       depth: x + y,
       draw: () =>
@@ -294,70 +321,6 @@ export class Verdure {
         const high = (3 + 4.5 * own(38) ** 1.6) * (0.7 + 0.4 * much);
         this.tuft(p[0], p[1] + 1.4, high, 5 + Math.floor(5 * own(39)), near ? LIT : FAR, much, own);
       } else if (grass >= 0) this.crumbs(p[0], p[1], much, own);
-    }
-  }
-
-  /**
-   * The edge of a lawn's step (land/bank.ts) between tile (x, y) and the next one: grass on its crest, in
-   * groups, long here and short there, some of its blades bent down over the shade below.
-   */
-  private lawn(
-    map: LandscapeMap,
-    relief: TerrainRelief,
-    x: number,
-    y: number,
-    axis: 0 | 1,
-    near: boolean,
-  ) {
-    const wx = x + map.originX,
-      wy = y + map.originY,
-      roll = (q: number) => hash2(wx * 2 + axis + q * 127, wy + q * 19, map.seed + 5337),
-      height = (px: number, py: number) => reliefHeight(map, relief, px, py),
-      at = (t: number, o: number): Point => (axis ? [x + t, y + 0.5 + o] : [x + 0.5 + o, y + t]),
-      rise = (t: number, o: number) => lawnRise(map, relief, height, ...at(t, near ? o : -o));
-    for (let q = 0; q < HANGING; q++) {
-      const t = (q + roll(100 + q)) / HANGING - 0.5,
-        [ex, ey] = at(t, 0),
-        thick =
-          surfaceNoise((ex + map.originX) * 0.9, (ey + map.originY) * 0.9, 5339) -
-          0.47 +
-          0.34 * (roll(200 + q) - 0.5);
-      if (thick < 0) continue;
-      // down from the upper level to where the line is
-      let o = -0.8,
-        was = 1;
-      for (; o <= 0.8; o += 0.08) {
-        const r = rise(t, o) || was;
-        if (was >= 0.5 && r < 0.5 && was - r < 0.6) {
-          o -= (0.08 * (0.5 - r)) / (was - r);
-          break;
-        }
-        was = r;
-      }
-      if (o > 0.8) continue;
-      const [px, py] = at(t, near ? o : -o),
-        p = this.place([px, py], height(px, py));
-      if (this.look(p) <= 0.5) continue;
-      const own = (i: number) => roll(1000 + q * 60 + i),
-        // a large one now and then among small ones, off the line by as much as it is wide
-        long = (1.6 + 4.6 * own(38) ** 2.4) * (0.75 + Math.min(0.6, thick * 1.6)),
-        light = 0.25 + 0.5 * own(56);
-      this.tuft(
-        p[0] + (own(57) - 0.5) * 5,
-        p[1] + 1 + (own(58) - 0.5) * 2.4,
-        ...([long, 3 + Math.floor(6 * own(39)), near ? LIT : FAR, light, own] as const),
-      );
-      for (let i = 0; near && i < 3; i++)
-        this.blade(
-          bladeAt(
-            p[0] + (own(40 + i) - 0.5) * 6,
-            p[1] + 0.4,
-            -(1.2 + 2 * own(44 + i)),
-            (own(48 + i) - 0.3) * 2.6,
-            0.9,
-          ),
-          Math.round(100 + (LIT[Math.floor(LIT.length * own(52 + i))] - 100) * light),
-        );
     }
   }
 

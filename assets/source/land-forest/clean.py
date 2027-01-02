@@ -240,7 +240,7 @@ def clad(cell, ramp, bright=1.0, up=1.0, stand=False, grain=None):
     t = np.where(light > 0.68, 0.9 + 0.09 * np.where(each < 0, 1.6 * each, each), t)
     rim = ndimage.distance_transform_edt(np.pad(solid, 1))[1:-1, 1:-1] < 1.5
     away = lambda d: solid & ~ndimage.shift(solid, (-round(d * up),) * 2, order=0)
-    dark = np.where(away(3), 0.6, 1) * (np.where(away(7) & (ball < 0.3), 0.72, 1) if stand else 1)
+    dark = np.where(away(3), 0.6, 1) * (np.where(away(9) & (ball < 0.3), 0.68, 1) if stand else 1)
     # its lit side has no dark line: there it stands bright before the crown behind
     line = np.where(rim & ~((ball > 0.35) & (light > 0.5)), 0.62, 1) if stand else np.where(rim, 0.62, 1)
     t = np.clip(t * line * dark * (1 + (bright - 1) * (1 - 0.5 * np.clip(ball, 0, 1))), 0.03, 0.98)
@@ -364,7 +364,7 @@ for i, of in enumerate((7, 10)):
     marks = part - ndimage.gaussian_filter(part, 3)
     marks = np.tanh(marks / np.percentile(np.abs(marks), 75) * 0.9)
     old[:big, i * big:(i + 1) * big] = clad(
-        grown(cell, up=UP, **how), ramp, bright, UP, stand=True, grain=np.pad(marks, ((0, big), (0, big)), 'symmetric')
+        grown(cell, up=UP, **how), ramp, 0.86 * bright, UP, stand=True, grain=np.pad(marks, ((0, big), (0, big)), 'symmetric')
     )
 Image.fromarray(old).save(HERE / 'cut-old.png', optimize=True)
 
