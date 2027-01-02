@@ -264,8 +264,8 @@ export function blockAt(sx: number, sy: number, wide: number, tall: number, out:
 export function cobble(sx: number, sy: number, size: number, out: number[]) {
   blockAt(sx, sy, size, size * 0.8, block);
   const { dx, dy, own } = block,
-    // earth lies where one has gone, and in the joints
-    joint = own < 0.16 ? 0 : smooth((block.joint - 0.05) / 0.09),
+    // single stones lie in the earth, no two touching
+    joint = own < 0.52 ? 0 : smooth((block.joint - 0.16) / 0.09),
     // (a lit top over two sides, the right one in shade: blocks, not paving)
     face = dy > 0.04 + 0.25 * Math.abs(dx) ? 1.17 : dx < 0.02 ? 0.66 : 0.86,
     tone = (0.84 + 0.24 * own) * face,
@@ -410,7 +410,7 @@ export function streamAt(p: StreamSite, o: Lay) {
         smooth((lump - 0.3) / 0.2);
     // grey gravel round the mouth of the glacier
     const grit =
-      smooth((milk - 0.6) / 0.2) * (1 - smooth((dry - 0.1 - 0.16 * n2(x * 5, y * 5 + 9)) / 0.08));
+      smooth((milk - 0.6) / 0.2) * (1 - smooth((dry - 0.04 - 0.12 * n2(x * 5, y * 5 + 9)) / 0.03));
     if (grit > 0.01) {
       p.gravel(rock);
       over(o, rock[0], rock[1], rock[2], grit * ground);
@@ -510,7 +510,8 @@ export function streamAt(p: StreamSite, o: Lay) {
       lip,
       run,
     );
-  if (p.winter > 0) frostAt(p, o, high, slope, down, q, run);
+  // (no shelf grows before the glacier, where the melt comes out)
+  if (p.winter > 0) frostAt(p, o, high * (1 - smooth((milk - 0.5) / 0.3)), slope, down, q, run);
 }
 
 /**

@@ -874,6 +874,7 @@ self.onmessage = async (event: MessageEvent) => {
                 ty,
                 z,
                 unit((levels - 1.1) / 1),
+                ice,
                 winter,
                 rubbleAt,
                 lay,

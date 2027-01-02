@@ -458,9 +458,16 @@ function iceEdge(c: Channels, map: LandscapeMap, of: number, x: number, y: numbe
   return d;
 }
 const serac: Block = { joint: 0, dx: 0, dy: 0, own: 0 };
-/** World px a block of ice is wide and tall on the screen. */
-const SERAC_W = 8,
-  SERAC_H = 8.6;
+/**
+ * World px the three sizes of ice are wide and tall on the screen: the great towers that lead, a third
+ * of the glacier's width each, the middle ones some of them have come apart into, and the crumbs at its
+ * sides and its foot.
+ */
+const SERACS = [
+  [13, 21],
+  [7.5, 11],
+  [5.2, 5.4],
+] as const;
 /**
  * The ice over tile `i`, ice or beside it: old ice broken into blocks as the crags are, each with a lit
  * top, a blue side and a shaded one and a deep joint round it. A block lies in the glacier or not as
@@ -476,6 +483,8 @@ export function iceSideAt(
   y: number,
   z: number,
   steep: number,
+  /** how much of the smooth ice of the ground's own painting is there */
+  under: number,
   winter: number,
   gravel: (out: number[]) => void,
   o: Lay,
@@ -494,64 +503,87 @@ export function iceSideAt(
         of = n;
       }
     }
-  if (d > 0.34) return;
+  if (d > 0.34 && under <= 0) return;
   const wx = x + map.originX,
     wy = y + map.originY,
     sx = (wx - wy) * 32,
     sy = (wx + wy) * 16 - z,
     lump = n2(wx * 6.1 + 3, wy * 6.1 + 5);
-  // great ones in the middle of the glacier, small ones where it breaks up along its rim
-  const size = d > -0.17 ? 0.68 : 1;
-  blockAt(sx, sy, SERAC_W * size, SERAC_H * size, serac);
-  // the middle of the block, on the level of the point
-  const px = serac.dx * SERAC_W * size,
-    py = serac.dy * SERAC_H * size,
-    mid = iceEdge(c, map, of, x + px / 64 + py / 32, y + py / 32 - px / 64),
-    rim = smooth((mid + 0.17) / 0.06);
-  if (mid > 0.05 * (serac.own - 0.4) || d > 0.14) {
-    const reach = (0.05 + 0.17 * lump) * (1 - 0.8 * steep),
-      out = 1 - smooth((d - reach) / 0.03),
-      heap = n2(wx * 12 + 8, wy * 12 + 1);
-    if (out <= 0 || (!own && map.terrain[i] === Terrain.Water)) return;
+  /** The block of size `n` at the point, and how far out of the ice its middle lies. */
+  const take = (n: number) => {
+    const [wide, tall] = SERACS[n];
+    // the fields of the sizes have nothing to do with each other
+    blockAt(sx + n * 91, sy + n * 57, wide, tall, serac);
+    const px = serac.dx * wide,
+      py = serac.dy * tall;
+    return iceEdge(c, map, of, x + px / 64 + py / 32, y + py / 32 - px / 64);
+  };
+  // ice hangs down the glacier's own steps and not down the walls of its bed
+  let fall = false;
+  for (const f of c.fronts.get(of) ?? [])
+    fall ||= Math.abs((x - f.mx) * f.dx + (y - f.my) * f.dy) < 0.36;
+  if (!fall && steep > 0.5) d = Math.max(d, 0.06);
+  let size = 0,
+    mid = take(0);
+  if (mid > -0.06 || d > -0.05) mid = take((size = 2));
+  else if (serac.own < 0.4) mid = take((size = 1));
+  if ((mid > -0.015 && d > -0.04) || d > 0.05) {
+    const reach = (0.05 + 0.13 * lump) * (1 - 0.8 * steep),
+      out = 1 - smooth((d - reach) / 0.03);
+    if (map.terrain[i] === Terrain.Water || (out <= 0 && under <= 0)) return;
     // turf comes up to the ice between the heaps
     const bare = own ? 1 : smooth((n2(wx * 8 + 31, wy * 8 + 3) - 0.34) / 0.06);
-    over(o, 74, 66, 50, out * 0.9 * bare);
-    const lies = out * smooth((heap - 0.36 + 0.25 * lump) / 0.05);
-    if (lies > 0) {
-      gravel(stones);
-      over(o, stones[0], stones[1], stones[2], lies);
-    }
+    gravel(stones);
+    // nothing of the smooth ice under all this is left to see
+    over(o, stones[0], stones[1], stones[2], Math.max(out * bare, under));
     return;
   }
   const { dx, dy } = serac,
-    // how far up the block its top begins
-    brow = -0.62 + 0.84 * steep + 0.5 * rim * (1 - steep) + 0.22 * Math.abs(dx),
-    // dirt has gathered on some of those at the rim
-    dirty =
-      (0.25 + 0.75 * rim) *
-      smooth((serac.own - 0.45) / 0.1) *
-      smooth((n2(sx * 0.55 + 7, sy * 0.8) - 0.5) / 0.08) *
-      0.6,
-    tone = 0.93 + 0.11 * ((serac.own * 7.7) % 1);
-  let r: number, g: number, b: number;
-  if (dy > brow) {
-    r = 226 * tone;
-    g = 236 * tone;
-    b = 242 * tone;
-  } else if (dx > 0.02) {
-    r = 168 * tone;
-    g = 198 * tone;
-    b = 217 * tone;
-  } else {
-    r = 104 * tone;
-    g = 142 * tone;
-    b = 170 * tone;
-  }
-  if (Math.abs(dy - brow) < 0.05) {
-    r = 240;
+    rim = size === 2 ? 1 : 0,
+    // the calm plates above and between the falls lie under snow
+    calm = (1 - rim) * (1 - smooth((steep - 0.12) / 0.2)),
+    brow = calm > 0.5 ? -9 : 0.3 - 0.2 * rim + 0.3 * dx + 0.14 * Math.abs(dx),
+    // the whole has one light side, to the upper left, and one in shade: ice that has none to its right
+    away = smooth((iceEdge(c, map, of, x + 12 / 64, y - 12 / 64) + 0.12) / 0.16),
+    tone = (0.98 + 0.05 * (n2(sx * 0.04, sy * 0.05) - 0.5)) * (1 - 0.15 * away);
+  let r = 222,
+    g = 232,
+    b = 239;
+  if (calm > 0.5) {
+    // broad soft drifts, and here and there the blue of the ice
+    const drift = smooth((n2(sx * 0.12 + 5, sy * 0.2) - 0.46) / 0.1);
+    r -= 14 * drift;
+    g -= 8 * drift;
+    b -= 3 * drift;
+  } else if (dy <= brow) {
+    const shaded = dx < -0.05 - 0.12 * dy;
+    r = shaded ? 98 : 166;
+    g = shaded ? 139 : 198;
+    b = shaded ? 170 : 218;
+    // long cracks run down it with the fall
+    if (!rim) {
+      const line = Math.abs(n2(sx * 0.3 + 0.9 * n2(sy * 0.09, 4), sy * 0.035 + 7) - 0.5);
+      if (line < 0.035) {
+        r -= 34;
+        g -= 28;
+        b -= 20;
+      } else if (line < 0.075) {
+        r += 20;
+        g += 15;
+        b += 10;
+      }
+    }
+  } else if (dy - brow < (rim ? 0.1 : 0.045)) {
+    r = 241;
     g = 246;
     b = 249;
   }
+  r *= tone;
+  g *= tone;
+  b *= tone;
+  // grit melts out of it toward its sides
+  const dirty =
+    smooth((d + 0.22) / 0.2) * smooth((n2(sx * 0.55 + 7, sy * 0.8) - 0.52) / 0.08) * 0.55;
   r += (150 - r) * dirty;
   g += (142 - g) * dirty;
   b += (124 - b) * dirty;
@@ -560,11 +592,14 @@ export function iceSideAt(
     r -= 26 * winter;
     g -= 8 * winter;
   }
-  const shows = Math.max(steep, 0.8 * rim, smooth((serac.own - 0.72) / 0.08) * 0.8),
-    joint = (1 - smooth((serac.joint - 0.035) / 0.05)) * (0.06 + 0.94 * shows);
-  r += (44 - r) * joint;
-  g += (74 - g) * joint;
-  b += (98 - b) * joint;
+  // most joints are only a bluer line; a cleft or two between the towers is deep
+  const cleft = size === 0 && calm < 0.5 && (serac.own * 13.1) % 1 > 0.6 ? 1 : 0,
+    joint =
+      (1 - smooth((serac.joint - 0.02 - 0.05 * cleft) / (size === 2 ? 0.1 : 0.06))) *
+      (calm > 0.5 ? 0 : 1);
+  r += ((cleft ? 30 : rim ? 104 : 72) - r) * joint * 0.9;
+  g += ((cleft ? 66 : rim ? 142 : 114) - g) * joint * 0.9;
+  b += ((cleft ? 94 : rim ? 170 : 148) - b) * joint * 0.9;
   over(o, r, g, b, 1);
 }
 
