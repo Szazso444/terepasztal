@@ -113,6 +113,8 @@ const BY_ROCK = 7;
 /** The canyon walls of a world: the tiles the mesa raised on a canyon's plateau. */
 function plateau(seed: number) {
   const { map: m, canyons } = generateMapPlanes(seed, SIZE);
+  // the ground before the mesa: its own hills are not the canyon's walls
+  const before = generateMap(seed, SIZE, undefined, null);
   const { w, h } = m;
   const level = new Uint8Array(w * h);
   const own = new Uint8Array(w * h);
@@ -132,7 +134,7 @@ function plateau(seed: number) {
       if (v) level[i] = ROCK;
       continue;
     }
-    if (v !== 3 && v !== 6) continue;
+    if ((v !== 3 && v !== 6) || v <= before.generatedLevel![i]) continue;
     const x = i % w;
     const y = (i - x) / w;
     let bank = false;
@@ -468,7 +470,7 @@ describe('the hills of the massifs inside a mesa', () => {
   it('stand in steps of three with treads of two tiles, and move nothing outside the mesa', () => {
     for (const seed of [9, 14, 19, 24, 44, 202]) {
       const before = generateMap(seed, SIZE, undefined, null);
-      const after = generateMap(seed, SIZE);
+      const after = generateMap(seed, SIZE, undefined, 'hills');
       const { w, h } = after;
       const lv = after.generatedLevel!;
       // a hill the ground had, on mesa ground that water and mountain do not hold
@@ -505,4 +507,8 @@ describe('the hills of the massifs inside a mesa', () => {
       expect(thin / hills, `seed ${seed} thin`).toBeLessThan(0.02);
     }
   }, 180_000);
+
+  // not yet: the biome the rule reads is relabelled on the map's own tiles only, so hills near a
+  // map's edge differ on a grown map (seed 24: 43 tiles); the style is not in use
+  it.todo('are the same on a grown map');
 });

@@ -181,7 +181,7 @@ describe('the mesa forms', () => {
   const open = (style: MesaStyle) => mesaForms(-30, -50, SPAN, SPAN, 12, style, () => true);
 
   it('stand at most 4, 6 and 9 levels, by steps no more than the variant names', () => {
-    const most = { calm: 4, middle: 6, bold: 9, tiers: 6 };
+    const most = { calm: 4, middle: 6, bold: 9, tiers: 6, hills: 6 };
     for (const style of STYLES) {
       const lv = open(style);
       expect(Math.max(...lv), style).toBe(most[style]);

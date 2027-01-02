@@ -18,9 +18,10 @@ import { Biome, Terrain } from './tiles';
 
 /**
  * How the rock stands: calm (A), middle (B) or bold (C), or tiers: the middle's height as smaller
- * stepped tables, more of them. A choice of the code, not saved.
+ * stepped tables, more of them, or hills: the middle, with the massifs' hills inside the mesa in
+ * tables' steps. A choice of the code, not saved.
  */
-export type MesaStyle = 'calm' | 'middle' | 'bold' | 'tiers';
+export type MesaStyle = 'calm' | 'middle' | 'bold' | 'tiers' | 'hills';
 export const MESA_STYLE: MesaStyle = 'middle';
 
 interface Style {
@@ -32,6 +33,8 @@ interface Style {
   step: number;
   /** small tables of lobes in two or three steps, filling what ground there is */
   lobed?: boolean;
+  /** the massifs' hills inside the mesa stand in steps of 3 levels, not as the ground made them */
+  hills?: boolean;
 }
 export const MESA_STYLES: Readonly<Record<MesaStyle, Style>> = {
   calm: {
@@ -66,6 +69,15 @@ export const MESA_STYLES: Readonly<Record<MesaStyle, Style>> = {
     butte: [3, 3],
     step: 3,
     lobed: true,
+  },
+  hills: {
+    table: [
+      [3, 3],
+      [2, 2, 2],
+    ],
+    butte: [3, 3],
+    step: 3,
+    hills: true,
   },
 };
 
@@ -666,16 +678,19 @@ export function layMesa(f: MesaField, span: Span, g: MesaGround): CanyonPlan[] {
   const fy = span.y0 - 1;
   // the ground's levels as they are before the mesa is laid over them
   const natural = levels.slice();
-  // what keeps its own level: whatever is not mesa, water and its banks, mountain and ice
+  // what keeps its own level: whatever is not mesa, water and its banks, mountain and ice.
+  // Unsolved: the biome is relabelled on the map's own tiles only, so the hills near a map's edge
+  // can come out differently on a grown map (the 'hills' style is not in use)
   const kept = (i: number) => {
     const t = terrain[i];
+    if (biome[i] !== Biome.Desert && biome[i] !== Biome.Mesa) return true;
     if (!region[i] || t === Terrain.Water || t === Terrain.Mountain || t === Terrain.Ice)
       return true;
-    if (biome[i] !== Biome.Desert && biome[i] !== Biome.Mesa) return true;
     return wet(i % w, Math.floor(i / w));
   };
   // a hill the massifs raised inside the mesa: it stands as a table does
-  const onHill = (x: number, y: number) => g.raised[y * w + x] > 0 && !kept(y * w + x);
+  const tiered = !!MESA_STYLES[g.style].hills;
+  const onHill = (x: number, y: number) => tiered && g.raised[y * w + x] > 0 && !kept(y * w + x);
   const taken = (wx: number, wy: number) => plans.some((p) => onCanyon(p, wx, wy, SHUT_GAP));
   const forms = mesaForms(fx + originX, fy + originY, fw, fh, seed, g.style, free, taken);
   const plateaus = canyonLevels(
@@ -744,6 +759,25 @@ export function layMesa(f: MesaField, span: Span, g: MesaGround): CanyonPlan[] {
       if (low > high || (v > forms[j] && v > floor)) v = natural[y * w + x];
       forms[j] = v;
     }
+  // and none is left more than 4 levels under a neighbour
+  if (tiered)
+    for (let y = fy; y < fy + fh; y++)
+      for (let x = fx; x < fx + fw; x++) {
+        if (!onHill(x, y)) continue;
+        const j = (y - fy) * fw + x - fx;
+        for (const [dx, dy] of [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+        ]) {
+          const n = (y + dy) * w + x + dx;
+          const k = (y + dy - fy) * fw + x + dx - fx;
+          const inWindow = x + dx >= fx && x + dx < fx + fw && y + dy >= fy && y + dy < fy + fh;
+          const level = kept(n) ? natural[n] : inWindow ? forms[k] : 0;
+          forms[j] = Math.max(forms[j], level - 4);
+        }
+      }
   for (let y = span.y0; y < span.y1; y++)
     for (let x = span.x0; x < span.x1; x++) {
       const i = y * w + x;
@@ -762,7 +796,7 @@ export function layMesa(f: MesaField, span: Span, g: MesaGround): CanyonPlan[] {
       }
       const t = terrain[i];
       if (t === Terrain.Water || t === Terrain.Mountain || t === Terrain.Ice) continue;
-      if (biome[i] !== Biome.Mesa || wet(x, y)) continue;
+      if (biome[i] !== Biome.Mesa || (!tiered && g.raised[i]) || wet(x, y)) continue;
       terrain[i] = Terrain.Sand;
       levels[i] = 0;
     }
