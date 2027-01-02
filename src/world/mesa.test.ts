@@ -181,7 +181,7 @@ describe('the mesa forms', () => {
   const open = (style: MesaStyle) => mesaForms(-30, -50, SPAN, SPAN, 12, style, () => true);
 
   it('stand at most 4, 6 and 9 levels, by steps no more than the variant names', () => {
-    const most = { calm: 4, middle: 6, bold: 9 };
+    const most = { calm: 4, middle: 6, bold: 9, tiers: 6, hills: 6 };
     for (const style of STYLES) {
       const lv = open(style);
       expect(Math.max(...lv), style).toBe(most[style]);
@@ -192,6 +192,44 @@ describe('the mesa forms', () => {
       }
       expect(steepest, style).toBeLessThanOrEqual(MESA_STYLES[style].step);
     }
+  });
+
+  it('in tiers, keep five clear tiles between two forms and stand more of them', () => {
+    const count = (lv: Uint8Array) => {
+      const form = new Int32Array(lv.length);
+      let forms = 0;
+      for (let i = 0; i < lv.length; i++) {
+        if (!lv[i] || form[i]) continue;
+        const queue = [i];
+        form[i] = ++forms;
+        for (let head = 0; head < queue.length; head++) {
+          const k = queue[head];
+          // by sides or corners: two steps of a lobed outline may meet at a corner
+          for (const d of [1, SPAN - 1, SPAN, SPAN + 1])
+            for (const n of [k - d, k + d])
+              if (lv[n] && !form[n]) {
+                form[n] = forms;
+                queue.push(n);
+              }
+        }
+      }
+      return { form, forms };
+    };
+    const tiers = count(open('tiers'));
+    let close = 0;
+    for (let i = 0; i < tiers.form.length; i++) {
+      // inside the window: its edge cuts a form into pieces that join outside it
+      const x = i % SPAN;
+      const y = (i - x) / SPAN;
+      if (!tiers.form[i] || Math.min(x, y, SPAN - 1 - x, SPAN - 1 - y) < FORM_CELL) continue;
+      for (let dy = -5; dy <= 5; dy++)
+        for (let dx = -5; dx <= 5; dx++) {
+          const n = tiers.form[i + dy * SPAN + dx];
+          if (n && n !== tiers.form[i]) close++;
+        }
+    }
+    expect(close).toBe(0);
+    expect(tiers.forms).toBeGreaterThan(count(open('middle')).forms);
   });
 
   it('leave a floor at least three tiles wide between two forms', () => {

@@ -1,4 +1,5 @@
 import { hash2 } from '../engine/rng';
+import { CANYON_READ, canyonLevels, canyonPlans, onCanyon, type CanyonPlan } from './canyon';
 import { MASSIF_LINE, massifAt } from './mountains';
 import { fbm, valueNoise } from './noise';
 import type { Rect as Span } from './rivers';
@@ -15,8 +16,12 @@ import { Biome, Terrain } from './tiles';
  * Only tiles of the mesa region change: nothing else of a world moves.
  */
 
-/** How tall the rock stands: calm (A), middle (B) or bold (C). A choice of the code, not saved. */
-export type MesaStyle = 'calm' | 'middle' | 'bold';
+/**
+ * How the rock stands: calm (A), middle (B) or bold (C), or tiers: the middle's height as smaller
+ * stepped tables, more of them, or hills: the middle, with the massifs' hills inside the mesa in
+ * tables' steps. A choice of the code, not saved.
+ */
+export type MesaStyle = 'calm' | 'middle' | 'bold' | 'tiers' | 'hills';
 export const MESA_STYLE: MesaStyle = 'middle';
 
 interface Style {
@@ -26,6 +31,10 @@ interface Style {
   butte: readonly [number, number];
   /** the most two neighbouring tiles of a form differ */
   step: number;
+  /** small tables of lobes in two or three steps, filling what ground there is */
+  lobed?: boolean;
+  /** the massifs' hills inside the mesa stand in steps of 3 levels, not as the ground made them */
+  hills?: boolean;
 }
 export const MESA_STYLES: Readonly<Record<MesaStyle, Style>> = {
   calm: {
@@ -51,6 +60,24 @@ export const MESA_STYLES: Readonly<Record<MesaStyle, Style>> = {
     ],
     butte: [4, 4],
     step: 4,
+  },
+  tiers: {
+    table: [
+      [3, 3],
+      [2, 2, 2],
+    ],
+    butte: [3, 3],
+    step: 3,
+    lobed: true,
+  },
+  hills: {
+    table: [
+      [3, 3],
+      [2, 2, 2],
+    ],
+    butte: [3, 3],
+    step: 3,
+    hills: true,
   },
 };
 
@@ -162,8 +189,23 @@ const WASH_GAP = 48;
 /** How far a wash swings to either side of its course, at most. */
 const WASH_SWING = 14;
 
+/** The rows washRow has answered for the seed last asked: a wash is asked for tile by tile. */
+const rows = new Map<number, number>();
+let rowsSeed = 0;
+
 /** The row wash `k` runs through at world column `wx`. */
 function washRow(k: number, wx: number, seed: number) {
+  if (seed !== rowsSeed || rows.size > 1e5) {
+    rows.clear();
+    rowsSeed = seed;
+  }
+  const key = k * 2 ** 22 + wx;
+  let row = rows.get(key);
+  if (row === undefined) rows.set(key, (row = courseRow(k, wx, seed)));
+  return row;
+}
+
+function courseRow(k: number, wx: number, seed: number) {
   const broad = fbm(wx / 26, k * 7.31, seed + 5, 3) - 0.5;
   const fine = valueNoise(wx / 5, k * 3.17, seed + 6) - 0.5;
   return Math.round(k * WASH_GAP + WASH_GAP / 2 + 2 * WASH_SWING * broad + 2.5 * fine);
@@ -188,6 +230,8 @@ export function washAt(wx: number, wy: number, seed: number): boolean {
 export const FORM_CELL = 22;
 /** A form keeps this far inside its cell, so the floor between two is twice this wide or more. */
 export const FORM_INSET = 2;
+/** The clear tiles between two forms of a lobed style. */
+const LOBED_GAP = 5;
 /** The fewest tiles a form stands on. */
 const FORM_LEAST = 4;
 
@@ -218,6 +262,31 @@ function trim(levels: Uint8Array, size: number) {
       );
       levels[i] = Math.min(levels[i], block);
     }
+}
+
+/** Keeps the largest piece of a form, its tiles joined by sides or corners. */
+function largest(levels: Uint8Array, size: number) {
+  const seen = new Uint8Array(levels.length);
+  let best: number[] = [];
+  for (let i = 0; i < levels.length; i++) {
+    if (!levels[i] || seen[i]) continue;
+    const piece = [i];
+    seen[i] = 1;
+    for (let head = 0; head < piece.length; head++) {
+      const x = piece[head] % size;
+      for (let dy = -size; dy <= size; dy += size)
+        for (let dx = x > 0 ? -1 : 0; dx <= (x < size - 1 ? 1 : 0); dx++) {
+          const n = piece[head] + dy + dx;
+          if (n >= 0 && n < levels.length && levels[n] && !seen[n]) {
+            seen[n] = 1;
+            piece.push(n);
+          }
+        }
+    }
+    if (piece.length > best.length) best = piece;
+  }
+  const keep = new Set(best);
+  for (let i = 0; i < levels.length; i++) if (!keep.has(i)) levels[i] = 0;
 }
 
 /** No tile more than `step` above a side of it, the outside of the form being 0. */
@@ -254,12 +323,16 @@ function terraces(
   ledge: number,
   rough: number,
   seed: number,
+  lobes = 0,
 ): Form {
   const x = Math.floor(cx - rx - 1);
   const y = Math.floor(cy - ry - 1);
   const size = Math.ceil(2 * Math.max(rx, ry)) + 3;
   const levels = new Uint8Array(size * size);
   const radius = Math.min(rx, ry);
+  // where the lobes of an outline point, and how many there are
+  const turn = 6.28 * hash2(x, y, seed + 7);
+  const many = 3 + Math.floor(2 * hash2(x, y, seed + 8));
   for (let j = 0; j < size; j++)
     for (let i = 0; i < size; i++) {
       const wx = x + i;
@@ -268,7 +341,11 @@ function terraces(
       const dy = Math.abs(wy + 0.5 - cy) / ry;
       const d = (dx ** 3 + dy ** 3) ** (1 / 3);
       // tiles inside the outline
-      const depth = (1 - d) * radius + rough * (fbm(wx / 3.3, wy / 3.3, seed, 2) - 0.5);
+      let depth = (1 - d) * radius + rough * (fbm(wx / 3.3, wy / 3.3, seed, 2) - 0.5);
+      if (lobes) {
+        const a = Math.atan2(wy + 0.5 - cy, wx + 0.5 - cx);
+        depth += lobes * radius * (Math.sin(many * a + turn) - 0.4);
+      }
       let level = 0;
       for (let k = 0; k < steps.length; k++) if (depth >= k * ledge) level += steps[k];
       levels[j * size + i] = level;
@@ -345,10 +422,54 @@ function cellForms(
 }
 
 /**
+ * What a cell of a lobed style holds: `main`, of which the first that fits stands, at the place the
+ * cell's form has in any style, and `more`, slim buttes that stand wherever room is left.
+ */
+function lobedForms(
+  cx: number,
+  cy: number,
+  x0: number,
+  y0: number,
+  style: Style,
+  seed: number,
+): { main: (() => Form)[]; more: (() => Form)[] } {
+  const roll = (k: number) => hash2(cx * 16 + k, cy, seed + 11);
+  const form = (
+    r: number,
+    steps: readonly number[],
+    ledge: number,
+    tx: number,
+    ty: number,
+    lobes: number,
+  ): Form => {
+    const low = FORM_INSET + r + 0.5;
+    const along = (t: number) => low + t * Math.max(0, FORM_CELL - 2 * low);
+    return terraces(x0 + along(tx), y0 + along(ty), r, r, steps, ledge, 1, seed + 12, lobes);
+  };
+  const slim = (k: number, tx: number, ty: number) => () =>
+    form(2.4 + 0.8 * hash2(cx * 16 + k, cy, seed + 13), style.butte, 1, tx, ty, 0.05);
+  const table = (r: number) => () => {
+    // two steps of three where a third terrace would leave no top
+    const two = r <= 5.2 || roll(6) < 0.3;
+    const ledge = two ? 1.5 + 0.5 * roll(7) : Math.min(2, 0.28 * r);
+    return form(r, style.table[two ? 0 : 1], ledge, roll(1), roll(2), 0.13);
+  };
+  // tried all over the cell, corners first
+  const more = [0, 1, 0.5, 0.25, 0.75].flatMap((ty, b) =>
+    [0, 1, 0.5, 0.25, 0.75].map((tx, a) => slim(5 * b + a, tx, ty)),
+  );
+  if (roll(0) >= TABLES) return { main: [], more };
+  // now and then a broad one, of the other styles' kind
+  const broad = () => form(7.5, style.table[0], 2, roll(1), roll(2), 0.04);
+  const main = [table(4.8 + 2.2 * roll(3)), table(4.8)];
+  return { main: roll(5) < 0.12 ? [broad, ...main] : main, more };
+}
+
+/**
  * The levels of the mesa forms on the world tiles of the `w` x `h` rectangle from (`x0`, `y0`):
  * 0 where the floor is. A form is cut to the tiles `free` allows, so a canyon wall runs along a
  * river or the mesa's edge, and stands where FORM_LEAST tiles of it are left; `free` is asked of
- * tiles up to FORM_CELL outside the rectangle.
+ * tiles up to FORM_CELL outside the rectangle, and so is `taken`, on whose tiles no form stands.
  */
 export function mesaForms(
   x0: number,
@@ -358,6 +479,7 @@ export function mesaForms(
   seed: number,
   style: MesaStyle,
   free: (wx: number, wy: number) => boolean,
+  taken: (wx: number, wy: number) => boolean = () => false,
 ): Uint8Array {
   const out = new Uint8Array(w * h);
   const s = MESA_STYLES[style];
@@ -366,25 +488,38 @@ export function mesaForms(
     for (let cx = Math.floor((x0 - shift) / FORM_CELL); cx * FORM_CELL + shift < x0 + w; cx++) {
       const left = cx * FORM_CELL + shift;
       const top = cy * FORM_CELL;
+      // a lobed style's forms stand LOBED_GAP apart, also from those of the cells beside
+      const near = s.lobed ? LOBED_GAP - FORM_INSET : FORM_INSET;
       // whether world tile (wx, wy) may rise, for this cell
       const inside = (wx: number, wy: number) =>
-        wx >= left + FORM_INSET &&
-        wy >= top + FORM_INSET &&
+        wx >= left + near &&
+        wy >= top + near &&
         wx < left + FORM_CELL - FORM_INSET &&
         wy < top + FORM_CELL - FORM_INSET;
-      for (const make of cellForms(cx, cy, left, top, s, seed)) {
-        const form = make();
-        const { x, y, size, levels } = form;
+      /** The cell's tiles that have a form, in world tiles. */
+      const stood: (readonly [number, number])[] = [];
+      /** Stands the form `make` gives where it fits, `gap` clear of the rest; says whether it did. */
+      const stand = (make: () => Form, gap: number) => {
+        const { x, y, size, levels } = make();
         for (let j = 0; j < size; j++)
           for (let i = 0; i < size; i++) {
             const k = j * size + i;
             if (levels[k] && !(inside(x + i, y + j) && free(x + i, y + j))) levels[k] = 0;
           }
         trim(levels, size);
+        // a lobe cut off from its form would stand as a crumb beside it
+        if (s.lobed) largest(levels, size);
         relax(levels, size, s.step);
-        let tiles = 0;
-        for (let k = 0; k < levels.length; k++) if (levels[k]) tiles++;
-        if (tiles < FORM_LEAST) continue;
+        const tiles: (readonly [number, number])[] = [];
+        for (let k = 0; k < levels.length; k++)
+          if (levels[k]) tiles.push([x + (k % size), y + Math.floor(k / size)]);
+        if (tiles.length < FORM_LEAST) return false;
+        // a form keeps off a canyon's plateau, whole: a smaller one may fit beside it
+        if (tiles.some(([wx, wy]) => taken(wx, wy))) return false;
+        const close = ([wx, wy]: readonly [number, number]) =>
+          stood.some(([a, b]) => Math.abs(a - wx) <= gap && Math.abs(b - wy) <= gap);
+        if (gap && tiles.some(close)) return false;
+        stood.push(...tiles);
         for (let j = 0; j < size; j++)
           for (let i = 0; i < size; i++) {
             const v = levels[j * size + i];
@@ -392,8 +527,13 @@ export function mesaForms(
             const oy = y + j - y0;
             if (v && ox >= 0 && oy >= 0 && ox < w && oy < h) out[oy * w + ox] = v;
           }
-        break;
-      }
+        return true;
+      };
+      if (s.lobed) {
+        const { main, more } = lobedForms(cx, cy, left, top, s, seed);
+        main.some((make) => stand(make, 0));
+        for (const make of more) stand(make, LOBED_GAP);
+      } else cellForms(cx, cy, left, top, s, seed).some((make) => stand(make, 0));
     }
   }
   return out;
@@ -422,6 +562,17 @@ export interface MesaGround {
   keepOut: Span;
   /** the desert climate, before anything here, known REGION_REACH and more around the span */
   desert: (x: number, y: number) => boolean;
+  /**
+   * The desert climate of world tile (`wx`, `wy`) from its noise alone, anywhere: the edges of
+   * `desert` differ a little, so only the choice of the canyons' places reads it.
+   */
+  hot: (wx: number, wy: number) => boolean;
+  /** whether world tile (`wx`, `wy`) is water of the world's river plan, anywhere */
+  planWet: (wx: number, wy: number) => boolean;
+  /** names the world whose answers `hot` and `planWet` give */
+  key: string;
+  /** false for the mesa with no canyons, as worlds were made before them */
+  canyons: boolean;
   /** the ground's height noise against the Rock line: above it no form stands */
   rocky: (x: number, y: number) => boolean;
   /** the seed of the world's massifs, whose ground keeps its shape */
@@ -444,20 +595,24 @@ export const MESA_DRY = 2;
  *
  * Tiles outside the region are not touched. The planes must be true FORM_CELL + MESA_DRY tiles
  * around `span`, and `desert` REGION_REACH tiles further.
+ *
+ * A broad region may be a plateau with a canyon cut into it instead (canyon.ts); returns the plans
+ * of those near the span.
  */
-export function layMesa(f: MesaField, span: Span, g: MesaGround) {
+export function layMesa(f: MesaField, span: Span, g: MesaGround): CanyonPlan[] {
   const { w, h, originX, originY, terrain, biome, climate, levels } = f;
   const seed = mesaSeed(g.seed);
-  const reach = grow(span, FORM_CELL);
-  const region = mesaRegion(w, h, grow(reach, MESA_DRY), (x, y) => {
+  const eligible = (x: number, y: number) => {
     const k = g.keepOut;
     if (x >= k.x0 && y >= k.y0 && x < k.x1 && y < k.y1) return false;
     return g.desert(x, y) && mesaNoise(x + originX, y + originY, seed);
-  });
+  };
+  const reach = grow(span, FORM_CELL);
+  const region = mesaRegion(w, h, grow(reach, MESA_DRY), eligible);
   let any = false;
   for (let y = span.y0; y < span.y1 && !any; y++)
     for (let x = span.x0; x < span.x1 && !any; x++) any = region[y * w + x] === 1;
-  if (!any) return;
+  if (!any) return [];
   const wet = (x: number, y: number) => {
     for (let dy = -MESA_DRY; dy <= MESA_DRY; dy++)
       for (let dx = -MESA_DRY; dx <= MESA_DRY; dx++)
@@ -465,7 +620,8 @@ export function layMesa(f: MesaField, span: Span, g: MesaGround) {
     return false;
   };
   const massif = (wx: number, wy: number) => massifAt(wx, wy, g.massifSeed) > MASSIF_LINE;
-  const free = (wx: number, wy: number) => {
+  // the tile and its neighbours in the region and clear of the washes
+  const clear = (wx: number, wy: number) => {
     const x = wx - originX;
     const y = wy - originY;
     // the tile and its neighbours in the region: floor lies between a form and the desert
@@ -474,7 +630,12 @@ export function layMesa(f: MesaField, span: Span, g: MesaGround) {
         if (!region[(y + dy) * w + x + dx]) return false;
         if (washAt(wx + dx, wy + dy, seed)) return false;
       }
-    if (wet(x, y) || g.rocky(x, y)) return false;
+    return true;
+  };
+  const free = (wx: number, wy: number) => {
+    const x = wx - originX;
+    const y = wy - originY;
+    if (!clear(wx, wy) || wet(x, y) || g.rocky(x, y)) return false;
     return !(
       massif(wx, wy) ||
       massif(wx - 2, wy) ||
@@ -483,12 +644,140 @@ export function layMesa(f: MesaField, span: Span, g: MesaGround) {
       massif(wx, wy + 2)
     );
   };
+  // the canyon regions near enough to shape a tile of the span or to keep a form off one
+  const near = grow(span, FORM_CELL + CANYON_READ);
+  const plans = g.canyons
+    ? canyonPlans(
+        near.x0 + originX,
+        near.y0 + originY,
+        near.x1 + originX,
+        near.y1 + originY,
+        seed,
+        g.key,
+        {
+          hot: g.hot,
+          mesa: (wx, wy) => mesaNoise(wx, wy, seed),
+          keepOut: (wx, wy) => {
+            const k = g.keepOut;
+            const x = wx - originX;
+            const y = wy - originY;
+            return x >= k.x0 && y >= k.y0 && x < k.x1 && y < k.y1;
+          },
+          // (the plan reads the broad noise of massif and climate on every other tile)
+          massif: (wx, wy) => massifAt(wx, wy, g.massifSeed) > MASSIF_LINE + MASSIF_HEART,
+          wash: (wx, wy) => washAt(wx, wy, seed),
+          wet: g.planWet,
+          region: (pw, ph, ok) => mesaRegion(pw, ph, { x0: 0, y0: 0, x1: pw, y1: ph }, ok),
+        },
+      )
+    : [];
   // the forms on the span and one tile around it, which the rims read
   const fw = span.x1 - span.x0 + 2;
   const fh = span.y1 - span.y0 + 2;
   const fx = span.x0 - 1;
   const fy = span.y0 - 1;
-  const forms = mesaForms(fx + originX, fy + originY, fw, fh, seed, g.style, free);
+  // the ground's levels as they are before the mesa is laid over them
+  const natural = levels.slice();
+  // what keeps its own level: whatever is not mesa, water and its banks, mountain and ice.
+  // Unsolved: the biome is relabelled on the map's own tiles only, so the hills near a map's edge
+  // can come out differently on a grown map (the 'hills' style is not in use)
+  const kept = (i: number) => {
+    const t = terrain[i];
+    if (biome[i] !== Biome.Desert && biome[i] !== Biome.Mesa) return true;
+    if (!region[i] || t === Terrain.Water || t === Terrain.Mountain || t === Terrain.Ice)
+      return true;
+    return wet(i % w, Math.floor(i / w));
+  };
+  // a hill the massifs raised inside the mesa: it stands as a table does
+  const tiered = !!MESA_STYLES[g.style].hills;
+  const onHill = (x: number, y: number) => tiered && g.raised[y * w + x] > 0 && !kept(y * w + x);
+  const taken = (wx: number, wy: number) => plans.some((p) => onCanyon(p, wx, wy, SHUT_GAP));
+  const forms = mesaForms(fx + originX, fy + originY, fw, fh, seed, g.style, free, taken);
+  const plateaus = canyonLevels(
+    fx + originX,
+    fy + originY,
+    fw,
+    fh,
+    plans,
+    MESA_STYLES[g.style].butte,
+    {
+      // the plateau stands back from the plain by 1 tile or 2
+      free: (wx, wy) => {
+        const x = wx - originX;
+        const y = wy - originY;
+        const back = valueNoise(wx / 7, wy / 7, seed + 21) > 0.5 ? 2 : 1;
+        for (let dy = -back; dy <= back; dy++)
+          for (let dx = -back; dx <= back; dx++) if (!region[(y + dy) * w + x + dx]) return false;
+        // the plateau goes round what the massifs raised, and stands on their flat ground
+        const i = y * w + x;
+        return !(
+          g.raised[i] ||
+          terrain[i] === Terrain.Mountain ||
+          washAt(wx, wy, seed) ||
+          washAt(wx, wy - 1, seed) ||
+          washAt(wx, wy + 1, seed)
+        );
+      },
+      water: (wx, wy) => terrain[(wy - originY) * w + wx - originX] === Terrain.Water,
+      hill: (wx, wy) => {
+        const x = wx - originX;
+        const y = wy - originY;
+        const v = natural[y * w + x];
+        return !onHill(x, y) ? 0 : v < HILL_TOP ? 1 : 2;
+      },
+    },
+  );
+  for (let i = 0; i < forms.length; i++) if (plateaus[i]) forms[i] = plateaus[i];
+  // a hill's tiles by ground that keeps its level come within a step of it, by steps of 3 levels
+  // and treads of 2 tiles
+  for (let y = fy; y < fy + fh; y++)
+    for (let x = fx; x < fx + fw; x++) {
+      const j = (y - fy) * fw + x - fx;
+      if (!onHill(x, y)) continue;
+      // what the ground that keeps its level asks, and the most the flat floor near by bears
+      let low = 0;
+      let high = 255;
+      let floor = 255;
+      for (let dy = -HILL_REACH; dy <= HILL_REACH; dy++) {
+        const across = HILL_REACH - Math.abs(dy);
+        for (let dx = -across; dx <= across; dx++) {
+          const n = (y + dy) * w + x + dx;
+          const d = Math.abs(dx) + Math.abs(dy);
+          if (!d) continue;
+          if (!kept(n)) {
+            if (!g.raised[n]) floor = Math.min(floor, 3 * d + 1);
+            continue;
+          }
+          const give = 3 + 3 * Math.floor((d - 1) / 2);
+          low = Math.max(low, 3 * Math.ceil((natural[n] - 1 - give) / 3));
+          high = Math.min(high, natural[n] + 1 + give);
+        }
+      }
+      let v = Math.max(low, Math.min(high, forms[j]));
+      // ground that cannot have all of it stays as it was: only a tile lifted past its table
+      // could stand too high over the floor
+      if (low > high || (v > forms[j] && v > floor)) v = natural[y * w + x];
+      forms[j] = v;
+    }
+  // and none is left more than 4 levels under a neighbour
+  if (tiered)
+    for (let y = fy; y < fy + fh; y++)
+      for (let x = fx; x < fx + fw; x++) {
+        if (!onHill(x, y)) continue;
+        const j = (y - fy) * fw + x - fx;
+        for (const [dx, dy] of [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+        ]) {
+          const n = (y + dy) * w + x + dx;
+          const k = (y + dy - fy) * fw + x + dx - fx;
+          const inWindow = x + dx >= fx && x + dx < fx + fw && y + dy >= fy && y + dy < fy + fh;
+          const level = kept(n) ? natural[n] : inWindow ? forms[k] : 0;
+          forms[j] = Math.max(forms[j], level - 4);
+        }
+      }
   for (let y = span.y0; y < span.y1; y++)
     for (let x = span.x0; x < span.x1; x++) {
       const i = y * w + x;
@@ -507,11 +796,23 @@ export function layMesa(f: MesaField, span: Span, g: MesaGround) {
       }
       const t = terrain[i];
       if (t === Terrain.Water || t === Terrain.Mountain || t === Terrain.Ice) continue;
-      if (biome[i] !== Biome.Mesa || g.raised[i] || wet(x, y)) continue;
+      if (biome[i] !== Biome.Mesa || (!tiered && g.raised[i]) || wet(x, y)) continue;
       terrain[i] = Terrain.Sand;
       levels[i] = 0;
     }
+  return plans;
 }
+
+/** The height from which a hill of the mesa has a table's upper step, not its foot alone. */
+const HILL_TOP = 5;
+/** How far a hill's tile looks for ground that keeps its level. */
+const HILL_REACH = 7;
+
+/** How far above MASSIF_LINE a massif counts as raised in a canyon's plan. */
+const MASSIF_HEART = 0.05;
+
+/** How far from a canyon's plateau the other forms stand. */
+const SHUT_GAP = 4;
 
 /** `s` grown by `d` tiles on every side. */
 const grow = (s: Span, d: number): Span => ({

@@ -24,6 +24,7 @@ import {
   massifWander,
   sculptMountains,
 } from './mountains';
+import type { CanyonPlan } from './canyon';
 import { MESA_STYLE, layMesa, type MesaStyle } from './mesa';
 
 export interface MapGenParams {
@@ -562,6 +563,22 @@ export interface MapPlanes {
   shore: Uint8Array;
   /** the seed of the world's massifs and shapes (massifAt, shapeAt) */
   massifSeed: number;
+  /** the plans of the mesa's canyons near the map (canyon.ts) */
+  canyons: CanyonPlan[];
+}
+
+/**
+ * Whether the climate noise makes world tile (`wx`, `wy`) desert: genRaw's rule for one tile,
+ * away from the start chunk and before the biomes are smoothed.
+ */
+function hotDry(wx: number, wy: number, seeds: FieldSeeds) {
+  const at = (scale: number, offset: number, seed: number, octaves: number) =>
+    fbm(wx / scale + offset, wy / scale + offset, seed, octaves);
+  return (
+    at(60, 300, seeds.temp, 3) > 0.6 &&
+    at(14, 100, seeds.moist, 4) * 0.55 + at(44, 500, seeds.biome, 3) * 0.45 < 0.5 &&
+    at(70, 1200, seeds.biome + 11, 3) >= 0.34
+  );
 }
 
 /** generateMap, with the planes of MapPlanes. */
@@ -570,6 +587,7 @@ export function generateMapPlanes(
   p: Partial<MapGenParams> = {},
   supply: SupplyMode = DEFAULT_SUPPLY,
   mesa: MesaStyle | null = MESA_STYLE,
+  cut = true,
 ): MapPlanes {
   const params = { ...DEFAULT_MAP_PARAMS, ...p };
   const map = emptyMap(seed, params.w, params.h, Terrain.Grass, params.originX, params.originY);
@@ -687,11 +705,28 @@ export function generateMapPlanes(
   field.biome = biomeRules(field, river, sea, inMap);
   // the ground before the mesa, which the oil below is laid on
   const before = mesa ? terrain.slice() : terrain;
+  let canyons: CanyonPlan[] = [];
   if (mesa)
-    layMesa({ ...field, climate, levels }, inMap, {
+    canyons = layMesa({ ...field, climate, levels }, inMap, {
       seed,
       style: mesa,
       keepOut: grow(start, rs),
+      hot: (wx, wy) => hotDry(wx, wy, seeds),
+      canyons: cut,
+      // the river plan hangs on the sliders and on where the start is
+      key: JSON.stringify([
+        seed,
+        { ...params, w: 0, h: 0, originX: 0, originY: 0 },
+        start.x0 + ox,
+        start.y0 + oy,
+      ]),
+      planWet: (wx, wy) => {
+        const x = wx - plan.x0;
+        const y = wy - plan.y0;
+        if (x < 0 || y < 0 || x >= plan.size || y >= plan.size) return false;
+        const k = plan.kind[y * plan.size + x];
+        return k === WaterKind.River || k === WaterKind.Lake || k === WaterKind.Sea;
+      },
       desert: (x, y) => f.biome[y * w + x] === Biome.Desert,
       rocky: (x, y) => {
         f.need(x, y, ELEV);
@@ -751,6 +786,7 @@ export function generateMapPlanes(
     lake: cropPlane(lake, w, mw, mh),
     shore,
     massifSeed: seeds.massif,
+    canyons,
   };
 }
 

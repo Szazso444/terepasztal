@@ -289,18 +289,19 @@ describe('what stands in the red country', () => {
   });
 
   it('tells who draws the cliffs where a mine is, and gives the mine room for its track', () => {
-    const [x0, y0] = [0, 0],
-      found = minesIn(map, MESA_SITES, x0, y0, map.w, map.h);
+    // not the file's own map: since the canyons seed 777 holds no mine at this size, 387 does
+    const mined = generateMap(387, { w: 160, h: 160 }),
+      found = minesIn(mined, MESA_SITES, 0, 0, mined.w, mined.h);
     expect(found.length).toBeGreaterThan(0);
     for (const { x, y, turned } of found) {
-      const back = wallsBehind(map, x, y);
+      const back = wallsBehind(mined, x, y);
       expect(turned ? back.x : back.y).toBe(true);
       const ahead = {
         ...open,
         occupied: (a: number, b: number) =>
           turned ? a === x + 1 && b === y : a === x && b === y + 1,
       };
-      expect(placesFor(map, x, y, ahead).some((p) => /adit/.test(p.id))).toBe(false);
+      expect(placesFor(mined, x, y, ahead).some((p) => /adit/.test(p.id))).toBe(false);
     }
   });
 
