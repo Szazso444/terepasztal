@@ -121,7 +121,12 @@ const SWITCHED = [
 const ROCK = 255;
 /** How far from a mountain's rock a hill or a wall still bends to it. */
 const BY_ROCK = 7;
-/** With the hills switched on, which settle round the rock themselves. */
+/**
+ * With the hills switched on, which settle round the rock themselves: 4 tiles, so less is skipped
+ * than without them. It counts a mountain's rock outside the mesa too, since a hill rises to meet
+ * high ground on either side of the mesa's edge: without that, seed 24 has one such place, a gap
+ * of floor two tiles wide where a hill meets the ground at the edge.
+ */
 const BY_ROCK_HILLS = 4;
 
 /** The canyon walls of a world: the tiles the mesa raised on a canyon's plateau. */
@@ -161,7 +166,6 @@ function plateau(seed: number, on: MesaSwitches) {
   // by a mountain's rock the ground has to meet it, and steps there are as the two leave them
   const byRock = new Uint8Array(w * h);
   for (let i = 0; i < w * h; i++) {
-    // (a hill also meets the rock of a mountain that stands just outside the mesa)
     if (m.biome[i] !== Biome.Mountain || (!on.hills && m.climate![i] !== Biome.Mesa)) continue;
     const x = i % w;
     const y = (i - x) / w;
