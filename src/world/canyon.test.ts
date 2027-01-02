@@ -102,14 +102,17 @@ describe('a planned canyon', () => {
 });
 
 /** Seeds whose 224 x 224 world has a canyon: every kind. */
-const SEEDS = [9, 14, 18, 19, 21, 24, 28, 42, 44, 52, 55, 56, 185, 243];
+const SEEDS = [9, 14, 18, 19, 21, 24, 28, 29, 44, 52, 55, 185, 243, 604];
 const SIZE = { w: 224, h: 224, originX: -64, originY: -64 };
+
+/** What a mountain's rock reads as among the walls. */
+const ROCK = 255;
+/** How far from a mountain's rock a hill or a wall still bends to it. */
+const BY_ROCK = 7;
 
 /** The canyon walls of a world: the tiles the mesa raised on a canyon's plateau. */
 function plateau(seed: number) {
   const { map: m, canyons } = generateMapPlanes(seed, SIZE);
-  // the ground before the mesa: its own hills are not the canyon's walls
-  const before = generateMap(seed, SIZE, undefined, null);
   const { w, h } = m;
   const level = new Uint8Array(w * h);
   const own = new Uint8Array(w * h);
@@ -122,10 +125,32 @@ function plateau(seed: number) {
       }
   for (let i = 0; i < w * h; i++) {
     const v = m.generatedLevel![i];
-    if (!own[i] || m.climate![i] !== Biome.Mesa || v <= before.generatedLevel![i]) continue;
-    if (v === 3 || v === 6) level[i] = v;
+    // walls and the hills folded into them alike: only the water's banks keep the ground's own
+    if (!own[i] || m.climate![i] !== Biome.Mesa) continue;
+    // a mountain's rock keeps its shape: it bounds floor, but its steps are its own
+    if (m.biome[i] !== Biome.Mesa) {
+      if (v) level[i] = ROCK;
+      continue;
+    }
+    if (v !== 3 && v !== 6) continue;
+    const x = i % w;
+    const y = (i - x) / w;
+    let bank = false;
+    for (let b = Math.max(0, y - 2); b <= Math.min(h - 1, y + 2); b++)
+      for (let a = Math.max(0, x - 2); a <= Math.min(w - 1, x + 2); a++)
+        bank ||= m.terrain[b * w + a] === Terrain.Water;
+    if (!bank) level[i] = v;
   }
-  return { m, canyons, level, own };
+  // by a mountain's rock the ground has to meet it, and steps there are as the two leave them
+  const byRock = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) {
+    if (m.biome[i] !== Biome.Mountain || m.climate![i] !== Biome.Mesa) continue;
+    const x = i % w;
+    const y = (i - x) / w;
+    for (let b = Math.max(0, y - BY_ROCK); b <= Math.min(h - 1, y + BY_ROCK); b++)
+      byRock.fill(1, b * w + Math.max(0, x - BY_ROCK), b * w + Math.min(w, x + BY_ROCK + 1));
+  }
+  return { m, canyons, level, own, byRock };
 }
 
 describe('the levels of a canyon stay apart in the picture', () => {
@@ -140,13 +165,13 @@ describe('the levels of a canyon stay apart in the picture', () => {
   };
 
   it('has no step one tile wide between two walls', () => {
-    each((seed, { m, level }) => {
+    each((seed, { m, level, byRock }) => {
       const { w, h } = m;
       let thin = 0;
       for (let y = 1; y < h - 1; y++)
         for (let x = 1; x < w - 1; x++) {
           const n = y * w + x;
-          if (level[n] !== 3) continue;
+          if (level[n] !== 3 || byRock[n]) continue;
           for (const d of [1, -1, w, -w]) if (level[n + d] === 6 && !level[n - d]) thin++;
         }
       expect(thin, `seed ${seed}`).toBe(0);
@@ -154,7 +179,7 @@ describe('the levels of a canyon stay apart in the picture', () => {
   }, 90_000);
 
   it('leaves three tiles of floor or more between two walls, along a row, column or screen', () => {
-    each((seed, { m, level }) => {
+    each((seed, { m, level, byRock }) => {
       const { w, h } = m;
       let narrow = 0;
       for (const [dx, dy] of [
@@ -164,13 +189,13 @@ describe('the levels of a canyon stay apart in the picture', () => {
       ])
         for (let y = 0; y < h; y++)
           for (let x = 0; x < w; x++) {
-            if (!level[y * w + x]) continue;
+            if (!level[y * w + x] || byRock[y * w + x]) continue;
             for (let d = 1; d <= GAP; d++) {
               const a = x + dx * d;
               const b = y + dy * d;
               if (a >= w || b >= h) break;
               if (!level[b * w + a]) continue;
-              if (d > 1) narrow++;
+              if (d > 1 && level[y * w + x] !== ROCK && level[b * w + a] !== ROCK) narrow++;
               break;
             }
           }
@@ -317,7 +342,9 @@ describe('the canyons of a generated world', () => {
       const { w, h } = after;
       // whether the mesa raised tile n
       const wall = (n: number) =>
-        after.climate![n] === Biome.Mesa && after.generatedLevel![n] > before.generatedLevel![n];
+        after.climate![n] === Biome.Mesa &&
+        !before.generatedLevel![n] &&
+        after.generatedLevel![n] > 0;
       const seen = new Uint8Array(w * h);
       const queue: number[] = [];
       for (let i = 0; i < w * h; i++) {
@@ -338,13 +365,14 @@ describe('the canyons of a generated world', () => {
       }
       let shut = 0;
       for (let i = 0; i < w * h; i++)
-        if (!seen[i] && !wall(i) && after.terrain[i] !== Terrain.Water) shut++;
+        // floor: dry, and at level 0
+        if (!seen[i] && !after.generatedLevel![i] && after.terrain[i] !== Terrain.Water) shut++;
       expect(shut, `seed ${seed}`).toBe(0);
     }
   }, 90_000);
 
   it('are the same on a grown map', () => {
-    for (const seed of [185, 44]) {
+    for (const seed of [185, 29]) {
       const [, small] = world(seed);
       const big = generateMap(seed, { w: 288, h: 288, originX: -96, originY: -96 });
       let moved = 0;
@@ -363,7 +391,7 @@ describe('the canyons of a generated world', () => {
     /** The generator as it was: the mesa with no canyons. */
     const old: MapGenerator = (seed, params) =>
       generateMapPlanes(seed, params, undefined, 'middle', false).map;
-    for (const seed of [185, 44]) {
+    for (const seed of [185, 29]) {
       const frame = { w: 160, h: 160, originX: -32, originY: -32 };
       const first = buildMap(seed, frame, {}, old);
       // an older save loads as it was: nothing made anew, no tile moved
@@ -383,6 +411,47 @@ describe('the canyons of a generated world', () => {
     }
   }, 90_000);
 
+  it('keep their walled stretch on the finished map', () => {
+    // a map wide enough that its edge cuts none of these
+    const wide = { w: 288, h: 288, originX: -96, originY: -96 };
+    for (const seed of [9, 18, 21, 24, 28, 52, 55]) {
+      const { map: m, canyons } = generateMapPlanes(seed, wide);
+      for (const p of canyons) {
+        if (p.kind === 'gorge') continue;
+        const inside = p.ends.every(([x, y]) => Math.max(Math.abs(x - 48), Math.abs(y - 48)) < 129);
+        if (!inside) continue;
+        const water = new Uint8Array(p.w * p.h);
+        const up = new Uint8Array(p.w * p.h);
+        for (let k = 0; k < water.length; k++) {
+          const x = p.x + (k % p.w) - m.originX;
+          const y = p.y + Math.floor(k / p.w) - m.originY;
+          if (x < 0 || y < 0 || x >= m.w || y >= m.h) continue;
+          const i = y * m.w + x;
+          if (m.terrain[i] === Terrain.Water) water[k] = 1;
+          if (m.climate![i] === Biome.Mesa && m.generatedLevel![i] >= 3) up[k] = 1;
+        }
+        const floor = riverFloor({ x: p.x, y: p.y, w: p.w, h: p.h, up: (k) => !!up[k] }, water);
+        expect(floor, `seed ${seed} canyon at ${p.at}`).not.toBeNull();
+      }
+    }
+  }, 120_000);
+
+  it('mix dry gorges in with the river canyons', () => {
+    const maps = { gorge: 0, other: 0 };
+    for (let seed = 1; seed <= 60; seed++) {
+      const { canyons } = generateMapPlanes(seed, SIZE);
+      for (const {
+        kind,
+        at: [x, y],
+      } of canyons)
+        if (x >= -64 && y >= -64 && x < 160 && y < 160)
+          maps[kind === 'gorge' ? 'gorge' : 'other']++;
+    }
+    expect(maps.gorge).toBeGreaterThanOrEqual(4);
+    expect(maps.gorge).toBeLessThanOrEqual(7);
+    expect(maps.gorge + maps.other).toBeLessThanOrEqual(22);
+  }, 180_000);
+
   it('are on some maps and some broad mesas, not all', () => {
     let maps = 0;
     for (let seed = 1; seed <= 24; seed++) {
@@ -393,4 +462,47 @@ describe('the canyons of a generated world', () => {
     expect(maps).toBeGreaterThan(1);
     expect(maps).toBeLessThan(16);
   }, 120_000);
+});
+
+describe('the hills of the massifs inside a mesa', () => {
+  it('stand in steps of three with treads of two tiles, and move nothing outside the mesa', () => {
+    for (const seed of [9, 14, 19, 24, 44, 202]) {
+      const before = generateMap(seed, SIZE, undefined, null);
+      const after = generateMap(seed, SIZE);
+      const { w, h } = after;
+      const lv = after.generatedLevel!;
+      // a hill the ground had, on mesa ground that water and mountain do not hold
+      const hill = (i: number) => {
+        if (after.climate![i] !== Biome.Mesa || after.biome[i] !== Biome.Mesa) return false;
+        if (!before.generatedLevel![i] || after.terrain[i] === Terrain.Mountain) return false;
+        const x = i % w;
+        const y = (i - x) / w;
+        for (let b = Math.max(0, y - 2); b <= Math.min(h - 1, y + 2); b++)
+          for (let a = Math.max(0, x - 2); a <= Math.min(w - 1, x + 2); a++)
+            if (after.terrain[b * w + a] === Terrain.Water) return false;
+        return true;
+      };
+      let hills = 0;
+      let odd = 0;
+      let thin = 0;
+      let moved = 0;
+      let steep = 0;
+      for (let i = 0; i < w * h; i++) {
+        if (after.climate![i] !== Biome.Mesa && lv[i] !== before.generatedLevel![i]) moved++;
+        if ((i + 1) % w && Math.abs(lv[i] - lv[i + 1]) > 4) steep++;
+        if (i + w < w * h && Math.abs(lv[i] - lv[i + w]) > 4) steep++;
+        if (!hill(i)) continue;
+        hills++;
+        if (lv[i] % 3) odd++;
+        for (const d of [1, -1, w, -w])
+          if (hill(i + d) && hill(i - d) && lv[i + d] === lv[i] + 3 && lv[i - d] === lv[i] - 3)
+            thin++;
+      }
+      expect([moved, steep], `seed ${seed}`).toEqual([0, 0]);
+      expect(hills, `seed ${seed}`).toBeGreaterThan(200);
+      // what cannot have both a step of 3 and the ground beside it keeps its level
+      expect(odd / hills, `seed ${seed} odd`).toBeLessThan(0.08);
+      expect(thin / hills, `seed ${seed} thin`).toBeLessThan(0.02);
+    }
+  }, 180_000);
 });

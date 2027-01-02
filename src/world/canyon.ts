@@ -84,6 +84,10 @@ const GORGE = [5, 9] as const;
 const BROAD = 25;
 /** Good water tiles this near each other are one stretch of river. */
 const PIECE = 4;
+/** A river this near the rim, or nearer, only touches its region. */
+const RIM_RIVER = 5;
+/** The courses tried for a gorge. */
+const GORGE_TRIES = 2;
 /** The dry tiles kept beside water, along either axis. */
 export const BANK = 2;
 /** And towards the camera, where high ground hides what lies behind it. */
@@ -367,30 +371,53 @@ function planCanyon(
 
   // a river through the plateau with walls on both its banks makes the canyon; a gorge is cut
   // where there is none
-  let kind: CanyonKind;
-  let at: readonly [number, number];
   // the plateau as it will stand, before the banks are asked
   noPockets(s, water, outside);
   // (only the region's own water)
   const own = water.map((v, i) => v & region[i]);
   const river = riverFloor(walls(s), own);
-  let ends: CanyonPlan['ends'];
-  if (river) {
-    at = river.at;
-    kind = sideGorges(s, water, own, outside, river, id) ? 'country' : 'river';
-    ends = farthest(river.points);
-  } else {
-    const course = dryCourse(s, id);
-    if (course) noPockets(s, water, outside);
-    const floor = course && longest(course.map((p) => gorgeWide(s, water, p)));
-    // the course's points are half a tile apart
-    if (!floor || floor.length < 2 * BOTH_BANKS) return null;
-    const middle = course[floor.from + (floor.length >> 1)];
-    kind = 'gorge';
-    at = [Math.round(middle.x), Math.round(middle.y)];
-    ends = farthest(course.slice(floor.from, floor.from + floor.length));
-  }
-  return { kind, at, ends, id, ...s };
+  // a gorge where there is no river, or where the river only runs along the region's rim
+  let gorge: ReturnType<typeof gorgeCut> = null;
+  if (!river || rimward(river, s, outside) <= RIM_RIVER)
+    for (let k = 0; !gorge && k < GORGE_TRIES; k++)
+      gorge = gorgeCut(s, water, outside, id + 7919 * k);
+  if (gorge) return { ...gorge, kind: 'gorge', id };
+  if (!river) return null;
+  const kind: CanyonKind = sideGorges(s, water, own, outside, river, id) ? 'country' : 'river';
+  return { kind, at: river.at, ends: farthest(river.points), id, ...s };
+}
+
+/** How far from the region's rim a river's walled floor lies, by its middle point. */
+function rimward(river: River, s: Sheet, outside: Uint8Array) {
+  const far = river.points.map((p) => {
+    const i = p.x - s.x;
+    const j = p.y - s.y;
+    for (let r = 1; r <= RIM_RIVER + 1; r++)
+      for (let b = Math.max(0, j - r); b <= Math.min(s.h - 1, j + r); b++)
+        for (let a = Math.max(0, i - r); a <= Math.min(s.w - 1, i + r); a++)
+          if (outside[b * s.w + a]) return r;
+    return RIM_RIVER + 2;
+  });
+  far.sort((a, b) => a - b);
+  return far[far.length >> 1];
+}
+
+/**
+ * The dry gorge of the plateau `s`, cut into planes of its own, or null where no stretch of
+ * BOTH_BANKS tiles is narrow, dry and walled.
+ */
+function gorgeCut(s: Sheet, water: Uint8Array, outside: Uint8Array, id: number) {
+  const own: Sheet = { ...s, ground: s.ground.slice(), cut: s.cut.slice(), butte: s.butte.slice() };
+  const course = dryCourse(own, id);
+  if (!course) return null;
+  noPockets(own, water, outside);
+  const floor = longest(course.map((p) => gorgeWide(own, water, p)));
+  // the course's points are half a tile apart
+  if (floor.length < 2 * BOTH_BANKS) return null;
+  const middle = course[floor.from + (floor.length >> 1)];
+  const at = [Math.round(middle.x), Math.round(middle.y)] as const;
+  const ends = farthest(course.slice(floor.from, floor.from + floor.length));
+  return { ...own, at, ends };
 }
 
 /** The two tiles of `points` about the farthest apart. */
@@ -809,6 +836,11 @@ export interface CanyonTiles {
   /** whether the plateau may rise on the tile: mesa, back from the edge, no hill, no wash */
   free(wx: number, wy: number): boolean;
   water(wx: number, wy: number): boolean;
+  /**
+   * The mesa's own hills, which stand as the walls do: 0 for none, 1 where the foot of a table
+   * may rise on one, 2 where its upper step may too.
+   */
+  hill?(wx: number, wy: number): 0 | 1 | 2;
 }
 
 /** How far round a tile its level reads the floor. */
@@ -837,11 +869,13 @@ export function canyonLevels(
   const near = plans.filter(
     (p) => p.x < x0 + w + m && p.y < y0 + h + m && p.x + p.w > x0 - m && p.y + p.h > y0 - m,
   );
-  if (!near.length) return out;
+  if (!near.length && !g.hill) return out;
   const bw = w + 2 * m;
   const bh = h + 2 * m;
   const up = new Uint8Array(bw * bh);
   const butte = new Uint8Array(bw * bh);
+  // tiles of a hill that stay at the lower step
+  const low1 = new Uint8Array(bw * bh);
   // the plan whose noise a tile's terrace is drawn from
   const owner = new Int32Array(bw * bh);
   const wet = new Map<number, boolean>();
@@ -868,8 +902,18 @@ export function canyonLevels(
         if (p.cut[n]) cut = true;
         if (p.butte[n]) on = true;
       }
-      if (!ground || (cut && !on) || !g.free(wx, wy) || banked(wx, wy, water)) continue;
       const n = j * bw + i;
+      // a canyon's floor is clear of the hills too, and so are its river's banks
+      if (ground && ((cut && !on) || banked(wx, wy, water))) continue;
+      if (!ground || !g.free(wx, wy)) {
+        const hill = g.hill?.(wx, wy);
+        if (!hill) continue;
+        up[n] = 1;
+        // one tile of terrace, as a butte has
+        butte[n] = 1;
+        if (hill === 1) low1[n] = 1;
+        continue;
+      }
       up[n] = 1;
       owner[n] = ground.id;
       if (on) butte[n] = 1;
@@ -888,7 +932,7 @@ export function canyonLevels(
       for (let b = -need; deep && b <= need; b++)
         for (let a = -need; deep && a <= need; a++)
           if (a * a + b * b <= need * need && !low[n + b * bw + a]) deep = false;
-      if (deep) tall[n] = 1;
+      if (deep && !low1[n]) tall[n] = 1;
     }
   const top = stepped(low, thick(tall, bw, bh), bw, bh);
   for (let y = 0; y < h; y++)

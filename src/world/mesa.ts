@@ -664,6 +664,18 @@ export function layMesa(f: MesaField, span: Span, g: MesaGround): CanyonPlan[] {
   const fh = span.y1 - span.y0 + 2;
   const fx = span.x0 - 1;
   const fy = span.y0 - 1;
+  // the ground's levels as they are before the mesa is laid over them
+  const natural = levels.slice();
+  // what keeps its own level: whatever is not mesa, water and its banks, mountain and ice
+  const kept = (i: number) => {
+    const t = terrain[i];
+    if (!region[i] || t === Terrain.Water || t === Terrain.Mountain || t === Terrain.Ice)
+      return true;
+    if (biome[i] !== Biome.Desert && biome[i] !== Biome.Mesa) return true;
+    return wet(i % w, Math.floor(i / w));
+  };
+  // a hill the massifs raised inside the mesa: it stands as a table does
+  const onHill = (x: number, y: number) => g.raised[y * w + x] > 0 && !kept(y * w + x);
   const taken = (wx: number, wy: number) => plans.some((p) => onCanyon(p, wx, wy, SHUT_GAP));
   const forms = mesaForms(fx + originX, fy + originY, fw, fh, seed, g.style, free, taken);
   const plateaus = canyonLevels(
@@ -692,9 +704,46 @@ export function layMesa(f: MesaField, span: Span, g: MesaGround): CanyonPlan[] {
         );
       },
       water: (wx, wy) => terrain[(wy - originY) * w + wx - originX] === Terrain.Water,
+      hill: (wx, wy) => {
+        const x = wx - originX;
+        const y = wy - originY;
+        const v = natural[y * w + x];
+        return !onHill(x, y) ? 0 : v < HILL_TOP ? 1 : 2;
+      },
     },
   );
   for (let i = 0; i < forms.length; i++) if (plateaus[i]) forms[i] = plateaus[i];
+  // a hill's tiles by ground that keeps its level come within a step of it, by steps of 3 levels
+  // and treads of 2 tiles
+  for (let y = fy; y < fy + fh; y++)
+    for (let x = fx; x < fx + fw; x++) {
+      const j = (y - fy) * fw + x - fx;
+      if (!onHill(x, y)) continue;
+      // what the ground that keeps its level asks, and the most the flat floor near by bears
+      let low = 0;
+      let high = 255;
+      let floor = 255;
+      for (let dy = -HILL_REACH; dy <= HILL_REACH; dy++) {
+        const across = HILL_REACH - Math.abs(dy);
+        for (let dx = -across; dx <= across; dx++) {
+          const n = (y + dy) * w + x + dx;
+          const d = Math.abs(dx) + Math.abs(dy);
+          if (!d) continue;
+          if (!kept(n)) {
+            if (!g.raised[n]) floor = Math.min(floor, 3 * d + 1);
+            continue;
+          }
+          const give = 3 + 3 * Math.floor((d - 1) / 2);
+          low = Math.max(low, 3 * Math.ceil((natural[n] - 1 - give) / 3));
+          high = Math.min(high, natural[n] + 1 + give);
+        }
+      }
+      let v = Math.max(low, Math.min(high, forms[j]));
+      // ground that cannot have all of it stays as it was: only a tile lifted past its table
+      // could stand too high over the floor
+      if (low > high || (v > forms[j] && v > floor)) v = natural[y * w + x];
+      forms[j] = v;
+    }
   for (let y = span.y0; y < span.y1; y++)
     for (let x = span.x0; x < span.x1; x++) {
       const i = y * w + x;
@@ -713,12 +762,17 @@ export function layMesa(f: MesaField, span: Span, g: MesaGround): CanyonPlan[] {
       }
       const t = terrain[i];
       if (t === Terrain.Water || t === Terrain.Mountain || t === Terrain.Ice) continue;
-      if (biome[i] !== Biome.Mesa || g.raised[i] || wet(x, y)) continue;
+      if (biome[i] !== Biome.Mesa || wet(x, y)) continue;
       terrain[i] = Terrain.Sand;
       levels[i] = 0;
     }
   return plans;
 }
+
+/** The height from which a hill of the mesa has a table's upper step, not its foot alone. */
+const HILL_TOP = 5;
+/** How far a hill's tile looks for ground that keeps its level. */
+const HILL_REACH = 7;
 
 /** How far above MASSIF_LINE a massif counts as raised in a canyon's plan. */
 const MASSIF_HEART = 0.05;
