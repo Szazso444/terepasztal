@@ -43,7 +43,7 @@ import {
   type Lay,
   type RiverPoint,
 } from './waterPaint';
-import { streamAt, type StreamSite } from './hillStream';
+import { cobble, streamAt, type StreamSite } from './hillStream';
 import { FRINGE_EARTH, PAVING_FAR, PAVING_FRINGE, PAVING_SOLID, TownPaving } from './townPaving';
 import { BuildingYards } from './buildingYard';
 import { pavingFade, RoadPaint } from './roadPaint';
@@ -140,27 +140,35 @@ const river: RiverPoint = { water: 0, still: 0, bank: 0 };
  * (water/waterMesh.ts); 0 where there is none and the painted water is what shows.
  */
 let sink = 0;
+const aside: RiverPoint = { water: 0, still: 0, bank: 0 };
 /** The point of a stream being painted (hillStream.ts). */
 const streamSite = {
+  /** the height there, world px */
+  z: 0,
   stone(out: number[]) {
-    const x = (this.x + map.originX) * 2.1,
-      y = (this.y + map.originY) * 2.1;
-    surfaceColor(sheet, Material.Bank, x, y, out);
-    // grey as the rocks of the hills
-    const l = lumaOf(out);
-    for (let c = 0; c < 3; c++) out[c] = (out[c] + (l * STREAM_STONE[c] - out[c]) * 0.7) * 1.05;
+    this.rock(3.6, out);
   },
   gravel(out: number[]) {
-    const x = (this.x + map.originX) * 1.7,
-      y = (this.y + map.originY) * 1.7;
-    surfaceColor(sheet, Material.Moraine, x, y, out);
-    const l = lumaOf(out);
-    for (let c = 0; c < 3; c++) out[c] += (l * STREAM_STONE[c] * 1.12 - out[c]) * 0.9;
+    this.rock(6.2, out);
+  },
+  rock(size: number, out: number[]) {
+    const wx = this.x + map.originX,
+      wy = this.y + map.originY;
+    cobble((wx - wy) * 32, (wx + wy) * 16 - this.z, size, out);
+  },
+  lineAt(dx: number, dy: number) {
+    const x = this.x + dx,
+      y = this.y + dy,
+      at = Math.round(y) * map.w + Math.round(x),
+      // over the edge of its tile the next one tells, if the stream runs there
+      tile = map.terrain[at] === Terrain.Water && isRiver(map, at) ? at : this.tile;
+    riverAt(channels, map, tile, x, y, aside);
+    return aside.line!;
   },
   fall(u: number, v: number, out: number[]) {
     wildTexel(sheet, Material.FallLit, u, v, out);
   },
-} as StreamSite;
+} as StreamSite & { z: number; rock(size: number, out: number[]): void };
 const rubbleAt = (out: number[]) => streamSite.gravel(out);
 const lay: Lay = { r: 0, g: 0, b: 0, a: 0, dark: 0 };
 self.onmessage = async (event: MessageEvent) => {
@@ -917,12 +925,13 @@ self.onmessage = async (event: MessageEvent) => {
             terrain === Terrain.Water &&
             !paved &&
             isRiver(map, tileIndex) &&
-            (falls || winter > 0 || channels.course.high[tileIndex] > 0);
+            (falls || channels.course.high[tileIndex] > 0);
           const icy = terrain === Terrain.Ice || channels.iced[tileIndex] > 0;
           if (flows || fronts || icy) {
             lay.a = lay.dark = 0;
             streamSite.x = tx;
             streamSite.y = ty;
+            streamSite.z = z;
             if (icy)
               iceSideAt(
                 channels,
@@ -948,6 +957,7 @@ self.onmessage = async (event: MessageEvent) => {
               s.winter = isArid(map.climate?.[tileIndex] ?? map.biome[tileIndex])
                 ? 0
                 : Math.min(1, winter * 1.6);
+              s.snow = s.winter > 0 ? s.winter * winterSnow(wx, wy, winter) : 0;
               streamAt(s, lay);
             }
             if (fronts) for (const f of fronts) frontAt(f, tx, ty, z, ice, rubbleAt, lay);
@@ -1465,7 +1475,6 @@ const SNOW_SHADE = [0.2, 0.14, 0.05],
  */
 const ICE_TONE = [0.76, 0.82, 0.78];
 /** The moraine's rubble: grey, under the same light. */
-const STREAM_STONE = [1.1, 1, 0.83];
 const RUBBLE_TONE = [0.72, 0.76, 0.74];
 /** What the face of a step takes of the light on snow. */
 const SNOW_FACE = [0.34, 0.22, 0.08];

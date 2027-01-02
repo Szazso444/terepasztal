@@ -139,6 +139,8 @@ function run(c: Case, map: GameMap, rest = false) {
     const lists = motion as unknown as Record<string, { n: number }[]>;
     for (const name of ['fine', 'broad', 'falling', 'wet', 'film'])
       rec.filled[name] = (rec.filled[name] ?? 0) + lists[name].reduce((n, b) => n + b.n, 0);
+    const { falls } = motion as unknown as { falls: { count: number } };
+    rec.filled.falls = (rec.filled.falls ?? 0) + falls.count;
   }
   return rec;
 }
@@ -199,9 +201,9 @@ const CASES: Case[] = [
  * Cases 0, 1 and 3 were taken again when the streaks of falls and of streams on hills were made to follow
  * the course of the water over its steps and round its bends (hillStream.ts). `REST` is the same with
  * those tiles left out: the code before that change and the code after it both gave these numbers, so
- * nothing else moved. (And again when the falls' streaks were made fainter.)
+ * nothing else moved. (And again when falls that face the view got water of their own, fallMesh.ts.)
  */
-const GOLDEN: number[] = [4233783835, 3501099038, 3634779968, 4270620872, 1486999712];
+const GOLDEN: number[] = [3881206518, 1436092084, 3634779968, 1590183574, 1486999712];
 const REST: number[] = [3571815414, 2332020419, 3634779968, 3650919766, 1486999712];
 
 describe('drawStreaks draws what it always drew (#559)', () => {
@@ -254,8 +256,11 @@ describe('drawStreaks draws what it always drew (#559)', () => {
       circles += rec.counts.circle ?? 0;
       rings += rec.counts.ellipse ?? 0;
     }
-    for (const k of ['fine', 'broad', 'falling', 'wet', 'film', 'edge', 'cap'])
+    for (const k of ['fine', 'broad', 'wet', 'film', 'edge', 'cap'])
       expect(total[k], k).toBeGreaterThan(100);
+    // the brink of a fall that faces away; one that faces the view has water of its own (fallMesh.ts)
+    expect(total.falling).toBeGreaterThan(0);
+    expect(total.falls).toBeGreaterThan(20);
     expect(circles).toBeGreaterThan(0);
     expect(rings).toBeGreaterThan(100);
   });

@@ -140,8 +140,8 @@ function foamTexture() {
   return texture;
 }
 
-/** The foam of a frame: `begin`, a quad per piece, `end`. */
-export class FoamMesh {
+/** Quads of one picture, laid anew each frame: `begin`, a quad per piece, `end`. One draw. */
+export class QuadMesh {
   /** quads of this frame, and of the last, whose places are cleared */
   count = 0;
   private last = 0;
@@ -149,9 +149,11 @@ export class FoamMesh {
   private vertices = new Float32Array(0);
   private uvs = new Float32Array(0);
   private mesh: MeshSimple | null = null;
-  private readonly texture = foamTexture();
 
-  constructor(private readonly parent: Container) {
+  constructor(
+    private readonly parent: Container,
+    private readonly texture: Texture | null,
+  ) {
     this.grow(256);
   }
 
@@ -179,7 +181,7 @@ export class FoamMesh {
   }
 
   /** A quad, corners in world px round from the tail's start; the tail's side of the band first. */
-  private quad(p: ArrayLike<number>, u0: number, u1: number, v0: number, v1: number) {
+  quad(p: ArrayLike<number>, u0: number, u1: number, v0: number, v1: number, skew = 0) {
     if (this.count === this.room) this.grow(this.room * 2);
     const o = this.count++ * 8,
       { vertices, uvs } = this;
@@ -188,6 +190,25 @@ export class FoamMesh {
     uvs[o + 2] = uvs[o + 4] = u1;
     uvs[o + 1] = uvs[o + 3] = v0;
     uvs[o + 5] = uvs[o + 7] = v1;
+    // what the far end reads may lie further across
+    uvs[o + 3] += skew;
+    uvs[o + 5] += skew;
+  }
+
+  end() {
+    if (this.last > this.count) this.vertices.fill(0, this.count * 8, this.last * 8);
+    const idle = !this.last && !this.count;
+    this.last = this.count;
+    if (!this.mesh || idle) return;
+    this.mesh.geometry.getBuffer('aPosition').update();
+    this.mesh.geometry.getBuffer('aUV').update();
+  }
+}
+
+/** The foam of a frame. */
+export class FoamMesh extends QuadMesh {
+  constructor(parent: Container) {
+    super(parent, foamTexture());
   }
 
   /** A piece of a wave's edge from `from` to `to` tiles along the shore, `band` 1 to BANDS. */
@@ -201,14 +222,5 @@ export class FoamMesh {
     const v = (BANDS * LACE_H + (band - 1) * CAP_H) / H,
       k = Math.min(CAPS - 1, Math.floor(kind * CAPS));
     this.quad(p, k / CAPS, (k + 1) / CAPS, v, v + CAP_H / H);
-  }
-
-  end() {
-    if (this.last > this.count) this.vertices.fill(0, this.count * 8, this.last * 8);
-    const idle = !this.last && !this.count;
-    this.last = this.count;
-    if (!this.mesh || idle) return;
-    this.mesh.geometry.getBuffer('aPosition').update();
-    this.mesh.geometry.getBuffer('aUV').update();
   }
 }

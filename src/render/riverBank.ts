@@ -10,7 +10,7 @@ import { Biome, isArid, Terrain, type GameMap } from '../world/tiles';
 import { onWall } from './scatter';
 import { onSea } from './seaRocks';
 import { paintedWater, surfaceNoise } from './terrainMaterials';
-import { iceStones, streamStones } from './streamStones';
+import { iceStones, snowByIce, streamStones } from './streamStones';
 import { channelsOf, isRiver } from './waterPaint';
 
 export interface BankContext {
@@ -34,6 +34,10 @@ export interface BankPiece {
   scale?: number;
   /** how much of it shows, of what lies below the water; 1 when left out */
   shows?: number;
+  /** it lies on the ground, under all that stands */
+  flat?: boolean;
+  /** it is turned about */
+  flip?: boolean;
   /** its picture is in this atlas group and not in `banks` */
   sheet?: 'searocks';
 }
@@ -177,6 +181,8 @@ export function bridgeFeet(x: number, y: number, ctx: Pick<BankContext, 'deck' |
 /** The pieces standing on tile (x, y). */
 export function bankFor(map: GameMap, x: number, y: number, ctx: BankContext): BankPiece[] {
   if (terrainOf(map, x, y) === Terrain.Ice) return iceStones(map, x, y);
+  const snow = ctx.occupied(x, y) || ctx.paved(x, y) || ctx.deck(x, y) ? [] : snowByIce(map, x, y);
+  if (snow.length) return snow;
   if (!inside(map, x, y) || !byWater(map, x, y)) return [];
   const i = y * map.w + x,
     terrain = map.terrain[i] as Terrain;
