@@ -648,7 +648,12 @@ export function mesaForms(
             }
           const roll = (k: number) => hash2(cx * 16 + k, cy, seed + 14);
           const form = slimTable(left + near, top + near, allowed, roll, s.table[1], seed + 15);
-          if (form) stand(() => form, 0);
+          // where no slim table fits, the table the cell has without tiers stands, cut as ever:
+          // the open ground of a real mesa is seldom thirteen tiles square
+          if (!form || !stand(() => form, 0))
+            cellForms(cx, cy, left, top, s, seed)
+              .slice(0, 2)
+              .some((make) => stand(make, 0));
         }
         for (const make of more) stand(make, LOBED_GAP);
       } else cellForms(cx, cy, left, top, s, seed).some((make) => stand(make, 0));
