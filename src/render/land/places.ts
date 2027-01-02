@@ -78,6 +78,8 @@ export interface Drift {
   apart?: true;
   /** with `apart`: they stand in clumps all the same */
   clumped?: true;
+  /** and how high the noise of the clumps must stand there, 0 to 1: the higher, the fewer and the denser */
+  clump?: number;
   /** all of them mixed instead of one kind to a stretch */
   mixed?: boolean;
   /** tiles across a stretch and the gap to the next */
@@ -150,6 +152,7 @@ const HIGH = 4;
 /** What stands tall in a drift. */
 const UPRIGHT = /saguaro|juniper|rockfall|red_boulders/;
 /** What the map sets there that is as tall. */
+const BROAD_LOW = /^land_mesa\/(prickly|pear|barrel|agave|yucca|sage|ocotillo)/;
 const TALL: ReadonlySet<PropKind> = new Set<PropKind>(['cactus', 'deadtree']);
 /** Whether something tall at (x, y) stands before or behind `o` in the picture, so that one covers the other. */
 const crosses = (o: { x: number; y: number }, x: number, y: number) =>
@@ -549,12 +552,19 @@ export function placesFor(map: GameMap, x: number, y: number, ctx: BankContext):
       // they stand in clumps within the stretch, not each as far from the next
       if (
         (!d.apart || d.clumped) &&
-        surfaceNoise((px + map.originX) / 1.25, (py + map.originY) / 1.25, own + 3) < 0.46
+        surfaceNoise((px + map.originX) / 1.25, (py + map.originY) / 1.25, own + 3) <
+          (d.clump ?? 0.46)
       )
         continue;
       if (hides(id) || (!flat && !clear(id, px, py, taken)) || !free(px, py, foot ? 0.02 : 0.08))
         continue;
       if (UPRIGHT.test(id) && tall.some((o) => crosses(o, px, py))) continue;
+      // a low cactus or shrub right behind or before a tall one would seem to grow on it
+      if (
+        BROAD_LOW.test(id) &&
+        [...tall, ...taken.filter((o) => UPRIGHT.test(o.id))].some((o) => crosses(o, px, py))
+      )
+        continue;
       if (shore && !dry(map, px, py, WIDELY.test(id) ? 0.36 : 0.06)) continue;
       const [lo, hi] = d.size ?? [0.8, 1.15],
         piece: IslePiece = { id, x: px, y: py, foam: false, scale: lo + (hi - lo) * roll(at + 4) };

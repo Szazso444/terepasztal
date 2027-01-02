@@ -51,6 +51,8 @@ export function mesaSnow(
   y: number,
   z: number,
   form: number,
+  /** how deep in the shadow of a wall it lies, 0 to 1 */
+  shade = 0,
 ) {
   const { w, h } = map,
     t = relief.tiles;
@@ -60,12 +62,13 @@ export function mesaSnow(
     k = j * w + i,
     wx = x + map.originX,
     wy = y + map.originY,
-    own = t[k];
+    // the rim wanders off the line between two tiles: what counts is the level the ground here has
+    own = Math.round(z / relief.style.step);
   // none on the rock between two levels
   const steep = Math.abs(z / relief.style.step - own);
   if (steep > 0.3) return 0;
   // on the open floor a trace, on a table a little more, both in the hollows
-  let lies = own > 0 ? 0.04 + 0.22 * hollowAt(wx, wy) - 0.12 * form : -0.2 * form;
+  let lies = own > 0 ? 0.04 + 0.22 * hollowAt(wx, wy) - 0.12 * form : 0;
   if ([-w, 0, w].some((r) => t[k + r - 1] > own || (i > 1 && t[k + r - 2] > own))) {
     // looked for along a fan, so that the shade has no edge where the wall ends
     let sum = 0;
@@ -87,14 +90,16 @@ export function mesaSnow(
     // clear of the lit edge itself
     if (d < RIM) lies = Math.max(lies, 0.5 * unit((d - 0.06) / 0.14) * (1 - (0.6 * d) / RIM));
   }
+  // where no sun comes it stays
+  lies = Math.max(lies, 0.8 * shade);
   if (lies <= 0) return 0;
   // blown out long across the picture, bent, so that no lattice shows
   const bend = (surfaceNoise(wx * 0.9 + 3.1, wy * 0.9, 3427) - 0.5) * 1.1,
     a = (wx - wy) * 0.7 + bend,
     b = (wx + wy) * 0.7 - bend * 0.6,
     n =
-      surfaceNoise(a * 0.5, b * 0.85, 3421) * 0.44 +
-      surfaceNoise(a * 1.7 + 5, b * 3.1, 3423) * 0.32 +
-      surfaceNoise(a * 6, b * 11, 3425) * 0.24;
-  return 0.9 * unit((lies - 0.02 - (n - 0.22) * 1.05) / 0.26);
+      surfaceNoise(a * 0.6, b * 0.75, 3421) * 0.44 +
+      surfaceNoise(a * 1.9 + 5, b * 2.3, 3423) * 0.36 +
+      surfaceNoise(a * 6, b * 7, 3425) * 0.2;
+  return 0.9 * unit((lies - 0.02 - (n - 0.22) * 1.05) / 0.2);
 }

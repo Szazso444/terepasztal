@@ -165,7 +165,7 @@ describe('the painted cliffs of the red country', () => {
     expect(cleared).toBeGreaterThan(20);
   });
 
-  it('give a single low step a ledge toward the eye and none behind', () => {
+  it('give a single low step a ledge toward the eye, and only the crust of its top behind', () => {
     const { walls, left, top, width, height } = lay(land(Biome.Mesa, 1), undefined, {
         ...{ x: 4, y: 4, w: 14, h: 14 },
       }),
@@ -188,7 +188,9 @@ describe('the painted cliffs of the red country', () => {
       back += column(t, 5.5) + column(5.5, t);
     }
     expect(front).toBeGreaterThan(20);
-    expect(back).toBe(0);
+    // a thin one, but there: which side is the higher must show from behind too
+    expect(back).toBeGreaterThan(5);
+    expect(back).toBeLessThan(front);
   });
 
   it('turn closed at every corner of three real maps', { timeout: 120_000 }, () => {

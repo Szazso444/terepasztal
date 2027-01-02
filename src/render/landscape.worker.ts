@@ -53,8 +53,9 @@ import { shoreOf, type Shore } from './water/shore';
 import { BED_SINK } from './water/bed';
 import { LandPainter } from './land/ground';
 import { LANDS } from './land';
-import { MesaRock, redShare } from './mesaRock';
+import { FLOOR_TOP, MesaRock, redShare } from './mesaRock';
 import { MesaWash } from './mesaWash';
+import { MesaReady } from './land/mesaReady';
 import { mesaSnow } from './land/mesaSnow';
 import { MesaWalls, type PieceSheet } from './land/mesaWalls';
 
@@ -99,7 +100,13 @@ const river: RiverPoint = { water: 0, still: 0, bank: 0 };
 let sink = 0;
 const lay: Lay = { r: 0, g: 0, b: 0, a: 0, dark: 0 };
 self.onmessage = async (event: MessageEvent) => {
-  const data = event.data;
+  await work(event.data);
+  // what the red country's first chunk would wait for is made ready while there is nothing else to do
+  ready.rest(relief, map, (area) => work({ ...area, version, scale: 1, dry: true }));
+};
+const ready = new MesaReady();
+/** Does one job: loads the surfaces, takes a map or paints a chunk; a `dry` one is painted for no one. */
+const work = async (data: MessageEvent['data']) => {
   try {
     if (data.url) {
       const response = await fetch(data.url);
@@ -195,6 +202,7 @@ self.onmessage = async (event: MessageEvent) => {
       (tx, ty) => !hilly || baseShows(map, relief, tx, ty),
     );
     cliffs.begin(x, y, w, h, width * height, scale);
+    cliffs.field = walls.rimField;
     wash.begin(x, y, w, h);
     walls.begin(
       map,
@@ -393,7 +401,7 @@ self.onmessage = async (event: MessageEvent) => {
         if (open > 0) {
           blade = land.strokes(py * width + px, color, open);
           form = land.lit(color, open);
-          if (z < 1.5) cliffs.floor(tx, ty, color, open, land.form());
+          if (z < FLOOR_TOP) cliffs.floor(tx, ty, color, open, land.form());
           if (wash.any && z < 1.5) wash.paint(tx, ty, color, open);
         }
         // The green of an island comes over its sand, and any green ground ends on the sand in a rim.
@@ -465,6 +473,7 @@ self.onmessage = async (event: MessageEvent) => {
         let fallen = 0,
           // the red country's thin snow: it looks blue where it is thinnest
           scant = 0,
+          brink = 0,
           edge = 0;
         if (winter > 0 && !solid) {
           const dryBeach = beach > 0 ? Math.min(beach, sand) * beachSnow(shore, tx, ty, wx, wy) : 0;
@@ -479,11 +488,16 @@ self.onmessage = async (event: MessageEvent) => {
             (1 - 0.7 * road) *
             (1 - 0.6 * unit((blade - 0.35) / 0.5));
           // the red country is sand and has its own: a little in the shade of its walls and on its rims
-          if (relief.mesa?.[tileIndex])
+          if (relief.mesa?.[tileIndex]) {
+            const shade = raised && cliffs.steps ? cliffs.cast(tx, ty, z) : 0;
             fallen = Math.max(
               fallen,
-              (scant = mesaSnow(map, relief, tx, ty, z, land.form())) * (1 - 0.7 * road),
+              (scant = mesaSnow(map, relief, tx, ty, z, land.form(), shade)) * (1 - 0.7 * road),
             );
+            // it has a thickness: its far side throws a shade, its near one meets the light
+            if (scant > 0 && scant < 0.85)
+              brink = mesaSnow(map, relief, tx - 0.045, ty + 0.01, z, land.form(), shade) - scant;
+          }
           const dry = 0.5 * (1 - Math.max(waterWeight, sand, ice)),
             luma = lumaOf(color);
           for (let c = 0; c < 3; c++) color[c] += (luma * WINTER_GRASS[c] - color[c]) * dry;
@@ -556,8 +570,9 @@ self.onmessage = async (event: MessageEvent) => {
           laySnow(fallen, wx, wy, shade, 1, color, waterWeight, source);
         // where the red country ends its rock gives way to the other land's bank
         if (red > 0 && red < 1) {
+          const own = red + (1 - red) * 0.9 * cliffs.faceAt(py * width + px);
           for (let c = 0; c < 3; c++)
-            color[c] = color[c] * (1 - red) + ((stone[c] * rock) / shade) * red;
+            color[c] = color[c] * (1 - own) + ((stone[c] * rock) / shade) * own;
         }
         if (walls.any && !solid) {
           const wall = walls.over(py * width + px, tx + ty, z, color, 1 - waterWeight);
@@ -597,6 +612,9 @@ self.onmessage = async (event: MessageEvent) => {
           const thin = 0.24 * snowed * (1 - 0.8 * scant);
           color[0] *= 1 - thin;
           color[1] *= 1 - 0.45 * thin;
+          for (let c = 0; c < 3; c++)
+            color[c] *=
+              1 - (brink > 0 ? 0.3 * SNOW_BRINK[c] : 0.08) * Math.max(-1, Math.min(1, brink * 2));
         }
         if (edge > 0 && sand < 0.5)
           for (let c = 0; c < 3; c++) color[c] *= 1 - EDGE_SHADE[c] * edge * (1 - waterWeight);
@@ -717,6 +735,7 @@ self.onmessage = async (event: MessageEvent) => {
         const up = reliefHeight(map, relief, b.x, b.y);
         drawBit(ctx, b, (b.x - b.y) * 32 - left, (b.x + b.y) * 16 - up - top, tinted);
       }
+    if (data.dry) return;
     const grass = new Float32Array(tufts);
     const output = ctx.getImageData(0, 0, width, height).data;
     self.postMessage(
@@ -736,6 +755,7 @@ self.onmessage = async (event: MessageEvent) => {
       { transfer: [output.buffer, grass.buffer] },
     );
   } catch (error) {
+    if (data.dry) return;
     // The stack goes separately: Firefox's does not repeat the message.
     self.postMessage({
       error: String(error),
@@ -1046,6 +1066,8 @@ function beachSnow(shore: Shore, tx: number, ty: number, wx: number, wy: number)
   );
   return k * k * (3 - 2 * k);
 }
+/** What the shade of a thin drift's far side takes from each channel. */
+const SNOW_BRINK = [1, 0.75, 0.45];
 /**
  * Snow over `color`, as much as `amount` says and none on `water`: a river stays open. See
  * `previewLooks` for how it is lit.

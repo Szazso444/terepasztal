@@ -415,8 +415,14 @@ export function insideOf(
     const out = nose(corner / 0.26);
     stands = (round < CORNER ? 0.1 : stands) * out - 0.1 * (1 - out);
   }
-  lobed += stands * (0.12 + 0.88 * front) * (0.45 + 0.55 * tall);
+  // (from behind the noses show less, the clefts still notch it)
+  lobed +=
+    stands * ((stands < 0 ? 0.5 : 0.25) + (stands < 0 ? 0.5 : 0.75) * front) * (0.45 + 0.55 * tall);
+  // a small top is one corner all round: its sides are no ruled lines either
+  if (round < CORNER)
+    lobed += 0.26 * unit(corner) * swell(borderAt.x, borderAt.y, 21, 4441) * (0.45 + 0.55 * tall);
   // however they add up, the middle of a tile keeps its level
+  if (lobed > HIGH) lobed = HIGH + HIGH_ROOM * (1 - Math.exp((HIGH - lobed) / HIGH_ROOM));
   if (lobed < DEEP) lobed = DEEP - DEEP_ROOM * (1 - Math.exp((lobed - DEEP) / DEEP_ROOM));
   return s + lobed * (tall + (1 - tall) * 0.75 * (1 - 0.6 * worn));
 }
@@ -496,7 +502,10 @@ export function plateAt(x: number, y: number) {
 
 /** From here on a line that goes back is held up, and how much further it may go, tiles. */
 const DEEP = -0.33,
-  DEEP_ROOM = 0.11;
+  DEEP_ROOM = 0.11,
+  /** and the same outward */
+  HIGH = 0.3,
+  HIGH_ROOM = 0.13;
 /** Where on the tiles' border the point lies that `insideOf` last asked for, for `buttressAt`. */
 export const borderAt = {
   x: 0,
@@ -555,11 +564,19 @@ function partAt(x: number, y: number) {
 function ribOf(x: number, y: number) {
   const b = partAt(x, y);
   // a great one runs out to a ridge between two planes, a narrow one is a fold
-  const out = b.broad ? Math.min(1, b.edge / 0.62) : nose(b.edge / 0.15),
-    stand = b.broad ? 0.2 : 0.07 * hash2(b.id, 6, 4431) - 0.02,
+  const out = b.broad ? nose(b.edge / 0.75) : nose(b.edge / 0.15),
+    // two or three on a side stand far before the rest
+    stand = b.broad
+      ? hash2(b.id, 7, 4433) < 0.34
+        ? 0.4
+        : 0.18 + 0.08 * hash2(b.id, 8, 4433)
+      : 0.07 * hash2(b.id, 6, 4431) - 0.02,
     // a deep cleft bites a notch, a shallow one only a crease
-    notch = 1 - nose(b.edge / (b.pair > 0.4 ? 0.2 : 0.12));
-  return out * stand - notch * (b.pair > 0.4 ? 0.2 + 0.28 * b.pair : 0.03) || 1e-6;
+    // and one gully here and there is as wide as a buttress
+    notch = 1 - nose(b.edge / (b.pair > 0.86 ? 0.3 : b.pair > 0.4 ? 0.2 : 0.12));
+  return (
+    out * stand - notch * (b.pair > 0.86 ? 0.5 : b.pair > 0.4 ? 0.2 + 0.28 * b.pair : 0.03) || 1e-6
+  );
 }
 const RIB_FINE = 32,
   RIB_SIDE = TILES * RIB_FINE;
