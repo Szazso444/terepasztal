@@ -600,6 +600,7 @@ export function iceSideAt(
   r *= (1 - 0.24 * shade) * streak;
   g *= (1 - 0.16 * shade) * streak;
   b *= (1 - 0.09 * shade) * streak;
+  let gate = 0;
   // the steps it breaks in where it goes over a level, and the gate at its end
   for (const f of c.fronts.get(of) ?? []) {
     if (!f.near || z > f.zHi - 0.15 || z < f.zLo - 0.3) continue;
@@ -640,6 +641,7 @@ export function iceSideAt(
         hF = z - f.zLo,
         hollow = smooth((H - hF) / 0.5 + 0.5),
         roof = 1 - smooth((H - hF - 1.2) / 0.7);
+      gate = hollow;
       r += (14 + 44 * roof - r) * hollow;
       g += (40 + 66 * roof - g) * hollow;
       b += (58 + 84 * roof - b) * hollow;
@@ -666,7 +668,7 @@ export function iceSideAt(
   }
   if (winter > 0) {
     // fresh snow on all that lies level, and the ice bluer where it is bare
-    const fresh = smooth((n2(sx * 0.14 + 9, sy * 0.17) - 0.3) / 0.06) * 0.8 * winter;
+    const fresh = smooth((n2(sx * 0.14 + 9, sy * 0.17) - 0.3) / 0.06) * 0.8 * winter * (1 - gate);
     r -= 14 * winter * (1 - snow);
     r += (222 - r) * fresh;
     g += (231 - g) * fresh;
