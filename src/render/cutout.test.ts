@@ -2,7 +2,9 @@ import { readFileSync } from 'node:fs';
 import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';
 import atlas from '../../public/assets/land_forest.json';
-import { stripOf } from './cutout';
+import { Mesh, Sprite, Texture } from 'pixi.js';
+import type { FrameInfo } from '../engine/atlas';
+import { WORTH_CUTTING, clearOf, standing, stripOf } from './cutout';
 
 type Frame = { x: number; y: number; w: number; h: number; ax: number; ay: number; cut?: number[] };
 
@@ -34,5 +36,21 @@ describe('a picture drawn along its outline', () => {
     }
     expect(whole).toBeGreaterThan(0);
     expect(drawn / whole).toBeLessThan(0.84);
+  });
+
+  it('cuts large pictures alone: a small one is a sprite, with its foot where the strip has it', () => {
+    const frame = (w: number, h: number): FrameInfo =>
+        ({
+          ...{ texture: Texture.WHITE, w, h, anchorX: 0.5, anchorY: 1 },
+          cut: [0.4, 0.6, 0.2, 0.8, 0, 1],
+        }) as unknown as FrameInfo,
+      large = frame(60, 80),
+      small = frame(12, 14);
+    expect(clearOf(large.cut!, 60, 80)).toBeGreaterThan(WORTH_CUTTING);
+    expect(clearOf([0, 1, 0, 1], 60, 80)).toBeCloseTo(0);
+    expect(standing(large)).toBeInstanceOf(Mesh);
+    const s = standing(small);
+    expect(s).toBeInstanceOf(Sprite);
+    expect([s.anchor.x, s.anchor.y]).toEqual([0.5, 1]);
   });
 });

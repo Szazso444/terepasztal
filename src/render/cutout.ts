@@ -4,11 +4,27 @@
  * for painted ones, tree over tree. The packer (tools/land-sprites.mjs) writes how far the paint
  * reaches left and right in a few bands from top to bottom (`cut`); the strip through them holds all of
  * the picture and leaves the empty corners out. It goes in the same batches as the sprites round it.
+ *
+ * Only a large picture is cut: a strip has four times the corners of a sprite, and the processor hands
+ * every one of them over each frame. A tuft's clear corners cost less than that.
  */
 import { Mesh, MeshGeometry, Sprite } from 'pixi.js';
 import type { FrameInfo } from '../engine/atlas';
 
-const shapes = new WeakMap<object, MeshGeometry>();
+/** Clear area, world px, from which leaving it out is worth a strip. */
+export const WORTH_CUTTING = 300;
+/** The shape of each picture that is cut, null for one that is drawn as a sprite. */
+const shapes = new WeakMap<object, MeshGeometry | null>();
+
+/** World px of a picture `w` x `h` that the strip through the bands of `cut` leaves out. */
+export function clearOf(cut: readonly number[], w: number, h: number) {
+  const { positions } = stripOf(cut, 1, 1, 0, 0),
+    bands = cut.length / 2;
+  let drawn = 0;
+  for (let j = 0; j <= bands; j++)
+    drawn += ((positions[j * 4 + 2] - positions[j * 4]) * (j && j < bands ? 1 : 0.5)) / bands;
+  return (1 - drawn) * w * h;
+}
 
 /** The strip through the bands of `cut` ([left, right] each, shares of the width): corners, texture places and triangles. */
 export function stripOf(cut: readonly number[], w: number, h: number, ax: number, ay: number) {
@@ -37,17 +53,20 @@ export function stripOf(cut: readonly number[], w: number, h: number, ax: number
   return { positions, uvs, indices };
 }
 
-/** The picture `f` with its foot at (0, 0), as a sprite is anchored: cut out where its bands are known. */
+/** The picture `f` with its foot at (0, 0), as a sprite is anchored: cut out where that is worth it. */
 export function standing(f: FrameInfo): Sprite {
-  if (!f.cut) {
+  let geometry = shapes.get(f);
+  if (geometry === undefined) {
+    geometry =
+      f.cut && clearOf(f.cut, f.w, f.h) >= WORTH_CUTTING
+        ? new MeshGeometry(stripOf(f.cut, f.w, f.h, f.anchorX, f.anchorY))
+        : null;
+    shapes.set(f, geometry);
+  }
+  if (!geometry) {
     const s = new Sprite(f.texture);
     s.anchor.set(f.anchorX, f.anchorY);
     return s;
-  }
-  let geometry = shapes.get(f);
-  if (!geometry) {
-    geometry = new MeshGeometry(stripOf(f.cut, f.w, f.h, f.anchorX, f.anchorY));
-    shapes.set(f, geometry);
   }
   // what draws on it (sway, tint, fading, depth) asks for no more than a sprite and a mesh both have
   return new Mesh({ geometry, texture: f.texture }) as unknown as Sprite;
