@@ -7,6 +7,8 @@ import { buildingRecipe, effectiveRate, type Building } from './buildings';
 import type { ResourceStore } from './stores';
 import type { Station } from './stations';
 import type { TownMembers } from './towns';
+import { Rng } from '../engine/rng';
+import { HOUSE_ID } from './houses';
 
 beforeEach(() => Object.assign(rules, DEFAULT_RULES));
 
@@ -180,5 +182,35 @@ describe("a town's works output", () => {
     expect(shown()[k]).toBeCloseTo(base / 2);
     w.towns.worksStoreOf = () => null;
     expect(shown()[k]).toBe(0);
+  });
+});
+
+describe('how many live in a town', () => {
+  it('is the same counted from its members or without them, where two towns overlap too', () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const rng = new Rng(seed),
+        w = simWorld({ terrain: 'grass', size: 48, seed });
+      line(w, 2, 21, 40);
+      const halls = [station(w, 'town', 14, 20), station(w, 'town', 40, 20)];
+      // placing keeps town stations far apart; a save or a level may still bring two this close
+      halls[1].x = 24;
+      w.builder.free = true;
+      for (let i = 0; i < 80; i++)
+        w.builder.placeDecor(rng.int(4, 36), rng.int(10, 30), i % 4 ? HOUSE_ID : 'pylon', 0);
+      w.houses.finishAll();
+      for (const h of w.houses.houses.values()) h.residents = rng.int(0, 9);
+      w.towns.refresh();
+      let both = 0;
+      for (const hall of halls) {
+        const t = w.towns.byStation(hall.id)!;
+        const n = w.towns.population(t);
+        expect(n, `seed ${seed}`).toBe(w.towns.population(t, w.towns.members(t)));
+        both += n;
+      }
+      // every house in a town's reach counts in one of them, and in one only
+      const reached = [...w.houses.houses.values()].filter((h) => w.towns.townAt(h.x, h.y));
+      expect(both, `seed ${seed}`).toBe(reached.reduce((n, h) => n + h.residents, 0));
+      expect(both, `seed ${seed}`).toBeGreaterThan(0);
+    }
   });
 });

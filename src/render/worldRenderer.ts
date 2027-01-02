@@ -98,6 +98,7 @@ import {
   WATER_TILES,
   WATERLINE,
   type BridgeSurfaces,
+  BRIDGE_SURFACE_FILES,
 } from './bridgeMeshes';
 import {
   bridgeJoins,
@@ -142,6 +143,7 @@ import { crossingAxis, levelCrossingFrame } from './levelCrossing';
 import { straightOf, type RailTile } from './linesideRules';
 import {
   AtmosphereTint,
+  keepTinted,
   setOwnTint,
   shareOf,
   steelNight,
@@ -189,6 +191,7 @@ import {
   type TubeSite,
 } from './hyperTube';
 import type { ShedRail } from './shedRails';
+import { pictureFile } from '../engine/pictureFile';
 
 /** The alpha of the veil over an uncharted chunk beside the land: the usual, and the see-through one. */
 const VEIL_DARK = 0.62;
@@ -230,8 +233,15 @@ const CHUNK = 8;
  * a notice or a warning: nothing is built under it, so no nature gives way to it.
  */
 const MARKER_LAYER = 45;
+/** How far (tiles) from a stretch's columns a road still changes how it is drawn. */
+const ROAD_REACH = 3;
 /** How far (world px) past the view's edge a water ripple is still drawn. */
 const RIPPLE_MARGIN = 20;
+
+/** Do two lists hold the same numbers in the same order? */
+function sameNumbers(a: readonly number[], b: readonly number[]) {
+  return a.length === b.length && a.every((v, i) => v === b[i]);
+}
 
 /**
  * The tiles of a `w` x `h` map whose centres can lie in `view` grown by `margin` world px on
@@ -336,6 +346,15 @@ function showWeeds(fit: GroundFitSprites, texture: Texture | null) {
   old?.destroy(true);
 }
 
+/** What a building's yard was worked out from, besides its footing's own site. */
+interface YardRead {
+  sandy: boolean;
+  /** the street doors of the places in its footprint */
+  doors: readonly PavingDoor[];
+  /** the tiles asked whether a path can run on to them, and the answers */
+  probes: { x: number; y: number; open: boolean }[];
+}
+
 /**
  * What fits one building to the ground under it beyond its ground fit (#436): its yard, which the
  * painter wears into the ground, and the plinth under its picture where the ground drops away.
@@ -351,6 +370,8 @@ interface Footing {
   tx: number;
   ty: number;
   yard: Yard;
+  /** what `yard` read of the world (`yardStands`) */
+  read?: YardRead;
   /** the colour of its walls' base (`baseColour`), which its plinth is built in */
   wall: RGB | null;
   /** how far (world px) its picture is lifted onto the highest ground under its foot */
@@ -525,7 +546,20 @@ export class WorldRenderer {
   private decks = new Map<number, Sprite>();
   private deckMeshes = new Map<number, Mesh>();
   private structures = new Map<string, Sprite>();
-  private groundSprites: Sprite[] = [];
+  /**
+   * The tile ground under the painted landscape. A built tile is its frame (`groundFrames`) and
+   * whether it shows (`groundShown`); it has a sprite only while it shows, made when its block is
+   * in view (`showTile`) and kept, in view or not, until the paint covers the tile. Under the
+   * painted landscape none shows, so none is held.
+   */
+  private groundSprites: (Sprite | undefined)[] = [];
+  private groundFrames: (FrameInfo | undefined)[] = [];
+  private groundShown = new Uint8Array(0);
+  /** The block each built tile's sprite goes in. */
+  private groundBlockOf: Container[] = [];
+  /** the tiles of each block of ground, and the blocks a season change has not yet tinted */
+  private readonly groundBlocks = new Map<Container, number[]>();
+  private readonly staleGround = new Set<Container>();
   private fogShapes = new Map<number, Graphics>();
   /**
    * The veil over what stands up past a chunk's upper edges where nothing beyond them is known. It
@@ -534,7 +568,10 @@ export class WorldRenderer {
   readonly fogHem = new Graphics({ visible: false });
   /** regions whose ground and props have been built */
   private builtRegions = new Set<number>();
-  private waterSprites: { s: Sprite; base: string }[] = [];
+  /** The built water tiles: the frame name each one's animation goes by. */
+  private readonly groundWater = new Map<number, string>();
+  /** The water tiles drawn anew since the last step of the animation: they show its first frame. */
+  private readonly freshWater = new Set<number>();
   private waterPhase = 0;
   private waterFrame = 0;
   /** number of void tiles drawn around the playable map */
@@ -941,7 +978,7 @@ export class WorldRenderer {
     this.coast.renderable = !this.water?.drawn;
     // Pixi's culler measured every child of these layers each frame; they are culled by chunk
     // instead (chunkCull.ts), keeping their children, and so the depth order, as they are
-    cullByChunk(this.root, [
+    const culls = cullByChunk(this.root, [
       this.border,
       this.stripBack,
       this.reefBack,
@@ -959,6 +996,15 @@ export class WorldRenderer {
       this.reefFront,
       this.overlay,
     ]);
+    // a new colour of the hour writes the objects that are shown; the others as they are uncovered
+    const cullOf = (layer: Container) => culls.find((c) => c.layer === layer)!;
+    this.atmosphere.follow(cullOf(this.objects));
+    // and so do a step of the night over the track, and a season over the ground
+    cullOf(this.track).onShown = cullOf(this.crossings).onShown = (s) => this.uncoverTrack(s);
+    cullOf(this.ground).onShown = (block) => {
+      for (const i of this.groundBlocks.get(block) ?? []) this.showTile(i);
+      this.tintGroundBlock(block);
+    };
     this.banks = new RiverBanks({
       atlas,
       map,
@@ -1046,18 +1092,23 @@ export class WorldRenderer {
   private city = new Set<number>();
   /** The doorsteps the painter lays (`pavingDoorsteps`), four numbers each. */
   private doorsteps: readonly number[] = [];
+  /** The doors of the last `setCity`, three numbers each: the tile and the side. */
+  private doorList: readonly number[] | undefined;
   /**
    * The towns' paved tiles (`cityTiles`, src/sim/city.ts) and the street doors of the places that
    * stand among them (src/sim/doors.ts): the painter paves the tiles and lays a doorstep in front
-   * of each door on a paved tile.
+   * of each door on a paved tile. The game calls this on a timer, so what a call does is bounded
+   * by what changed since the last one.
    */
   setCity(tiles: Set<number>, doors: Iterable<PavingDoor> = []) {
     const { w, h } = this.map;
-    const changed = new Set([...this.city, ...tiles]);
-    const old = this.city;
-    const list = [...doors];
-    const oldSteps = this.doorsteps,
+    const old = this.city,
+      list = [...doors],
+      oldSteps = this.doorsteps,
       steps = pavingDoorsteps(list, (k) => tiles.has(k), w, h);
+    let paved = old.size !== tiles.size;
+    if (!paved) for (const k of old) if (!tiles.has(k)) paved = true;
+    const changed = paved ? new Set([...old, ...tiles]) : [];
     this.city = tiles;
     this.doorsteps = steps;
     this.landscape.setCity(tiles, steps);
@@ -1072,11 +1123,31 @@ export class WorldRenderer {
         this.wheat.near(k % w, Math.floor(k / w));
       }
     // a doorstep laid or taken up is painted again where it reaches
-    for (const k of doorstepChanges(oldSteps, steps, w, h))
-      this.refreshGround(k % w, Math.floor(k / w));
-    // nothing grows at a building's foot on paving
+    if (!sameNumbers(oldSteps, steps))
+      for (const k of doorstepChanges(oldSteps, steps, w, h))
+        this.refreshGround(k % w, Math.floor(k / w));
+    // nothing grows at a building's foot on paving; a building whose ground (paving, material,
+    // season) is what its weeds were drawn for keeps them
     for (const fit of this.groundFits.values()) this.growWeeds(fit);
-    // a door's path follows the doors the places have now
+    const moved = this.setDoors(list);
+    // a building's yard also follows the ground, the roads and the rails at its paths' ends, which
+    // not every change reports: only the yards whose readings changed are worked out again
+    this.refreshYards(() => true);
+    // and a road on a door's reach runs an arm to it
+    this.updateRoads(moved);
+  }
+  /**
+   * A door's path follows the doors the places have now. Returns the tiles whose doors changed on
+   * their reach, the only road codes a new list of doors can change.
+   */
+  private setDoors(list: readonly PavingDoor[]): number[] {
+    const { w, h } = this.map,
+      flat: number[] = [];
+    for (const d of list) flat.push(d.tile.x, d.tile.y, d.side);
+    const before = this.doorList;
+    if (before && sameNumbers(before, flat)) return [];
+    this.doorList = flat;
+    const was = this.doorsByReach;
     this.doorsByTile = new Map();
     this.doorsByReach = new Map();
     for (const d of list) {
@@ -1091,9 +1162,13 @@ export class WorldRenderer {
       if (to) to.push(d);
       else this.doorsByReach.set(ry * w + rx, [d]);
     }
-    this.refreshYards(() => true);
-    // and a road on a door's reach runs an arm to it
-    this.updateRoads(this.roads);
+    // the sides the doors come from are all a road reads of them
+    const sides = (doors: readonly PavingDoor[] = []) =>
+      doors.reduce((bits, d) => bits | (1 << d.side), 0);
+    const moved: number[] = [];
+    for (const k of new Set([...was.keys(), ...this.doorsByReach.keys()]))
+      if (sides(was.get(k)) !== sides(this.doorsByReach.get(k))) moved.push(k);
+    return moved;
   }
   /**
    * A road was laid on tile (x, y) or taken off it (`roadAt` says which): the yards of the
@@ -1108,6 +1183,8 @@ export class WorldRenderer {
       const k = y * w + x;
       if (this.roadAt(x, y)) this.roads.add(k);
       else this.roads.delete(k);
+      // a road under a bridge moves its piers, one over the water darkens a line's light
+      if (this.nearStretch.has(k)) this.builtChanged();
       this.roadShown(x, y);
       const around = [k];
       for (const d of DIRS) {
@@ -1135,6 +1212,7 @@ export class WorldRenderer {
         this.roads.add(y * w + x);
     const touched = new Set([...old, ...this.roads]);
     for (const k of touched) {
+      if (this.nearStretch.has(k) && old.has(k) !== this.roads.has(k)) this.builtChanged();
       this.roadShown(k % w, Math.floor(k / w));
       this.wheat.near(k % w, Math.floor(k / w));
     }
@@ -1273,6 +1351,9 @@ export class WorldRenderer {
   private buildGround() {
     const { w, h } = this.map;
     this.groundSprites = new Array(w * h);
+    this.groundFrames = new Array(w * h);
+    this.groundShown = new Uint8Array(w * h);
+    this.groundBlockOf = new Array(w * h);
     this.ground.sortableChildren = true;
     for (let i = 0; i < this.regions.unlocked.length; i++)
       if (this.regions.isRevealed(i)) this.buildRegion(i);
@@ -1300,14 +1381,18 @@ export class WorldRenderer {
           minY = Infinity,
           maxX = -Infinity,
           maxY = -Infinity;
+        this.groundBlocks.set(
+          chunk,
+          tiles.map((t) => idx(this.map, t.x, t.y)),
+        );
         for (const t of tiles) {
-          const s = this.makeGroundSprite(t.x, t.y);
-          chunk.addChild(s);
-          this.groundSprites[idx(this.map, t.x, t.y)] = s;
-          minX = Math.min(minX, s.x - HALF_W);
-          maxX = Math.max(maxX, s.x + HALF_W);
-          minY = Math.min(minY, s.y - HALF_H - 2 * ELEV_PX);
-          maxY = Math.max(maxY, s.y + HALF_H);
+          this.groundBlockOf[idx(this.map, t.x, t.y)] = chunk;
+          this.makeGroundTile(t.x, t.y);
+          const p = tileToWorld(t.x, t.y);
+          minX = Math.min(minX, p.x - HALF_W);
+          maxX = Math.max(maxX, p.x + HALF_W);
+          minY = Math.min(minY, p.y - HALF_H - 2 * ELEV_PX);
+          maxY = Math.max(maxY, p.y + HALF_H);
         }
         chunk.cullArea = new Rectangle(minX, minY, maxX - minX, maxY - minY);
         // draw order: blocks with smaller (x+y) first so hill faces layer correctly
@@ -1331,18 +1416,63 @@ export class WorldRenderer {
     return this.builtRegions.has(this.regions.regionIndex(x, y));
   }
 
-  private makeGroundSprite(x: number, y: number): Sprite {
-    const frame = this.groundFrame(x, y);
-    const f = this.atlas.get(frame);
-    const s = new Sprite(f.texture);
-    s.anchor.set(f.anchorX, f.anchorY);
-    const p = tileToWorld(x, y);
-    s.position.set(p.x, p.y);
-    s.visible = !this.landscape.active || !this.landscape.covers(x, y);
-    if (this.map.terrain[idx(this.map, x, y)] === Terrain.Water) {
-      this.waterSprites.push({ s, base: frame.slice(0, -3) });
+  private makeGroundTile(x: number, y: number) {
+    const i = idx(this.map, x, y);
+    this.setGroundFrame(x, y);
+    this.groundShown[i] = !this.landscape.active || !this.landscape.covers(x, y) ? 1 : 0;
+    this.showTile(i);
+  }
+  /** What tile (x, y) shows now, on its sprite too where it has one. */
+  private setGroundFrame(x: number, y: number) {
+    const i = idx(this.map, x, y),
+      frame = this.groundFrame(x, y),
+      f = this.atlas.get(frame);
+    this.groundFrames[i] = f;
+    if (this.map.terrain[i] === Terrain.Water) {
+      this.groundWater.set(i, frame.slice(0, -3));
+      this.freshWater.add(i);
+    } else {
+      this.groundWater.delete(i);
+      this.freshWater.delete(i);
     }
-    return s;
+    const s = this.groundSprites[i];
+    if (!s) return;
+    s.texture = f.texture;
+    s.anchor.set(f.anchorX, f.anchorY);
+  }
+  /**
+   * Give built tile `i` the sprite it is to be drawn with, or drop the one it is not. A tile of a
+   * culled block gets its sprite when the block is uncovered (`onShown`), before it is drawn.
+   */
+  private showTile(i: number) {
+    let s = this.groundSprites[i];
+    if (!this.groundShown[i]) {
+      if (!s) return;
+      s.destroy();
+      this.groundSprites[i] = undefined;
+      return;
+    }
+    const block = this.groundBlockOf[i];
+    if (s || block.culled) return;
+    const f = this.groundFrames[i]!,
+      water = this.groundWater.get(i);
+    s = new Sprite(
+      water === undefined || this.freshWater.has(i)
+        ? f.texture
+        : this.atlas.get(`${water}_f${this.waterFrame}`).texture,
+    );
+    s.anchor.set(f.anchorX, f.anchorY);
+    const p = tileToWorld(i % this.map.w, Math.floor(i / this.map.w));
+    s.position.set(p.x, p.y);
+    s.tint = water !== undefined || this.city.has(i) ? 0xffffff : this.groundTint;
+    // in the block's draw order, among the tiles of it that have a sprite
+    let at = 0;
+    for (const k of this.groundBlocks.get(block)!) {
+      if (k === i) break;
+      if (this.groundSprites[k]) at++;
+    }
+    block.addChildAt(s, at);
+    this.groundSprites[i] = s;
   }
 
   /** Re-texture a ground tile (after flattening a hill, etc). */
@@ -1359,18 +1489,10 @@ export class WorldRenderer {
     // the water painted there may have moved under a bridge: it is drawn again (animate)
     if (!this.bridgeWaterChanged && this.nearTexturedBridge(x, y)) this.bridgeWaterChanged = true;
     const i = idx(this.map, x, y);
+    if (!this.groundFrames[i]) return;
+    this.makeGroundTile(x, y);
     const s = this.groundSprites[i];
-    if (!s) return;
-    const frame = this.groundFrame(x, y);
-    const f = this.atlas.get(frame);
-    s.texture = f.texture;
-    s.anchor.set(f.anchorX, f.anchorY);
-    s.visible = !this.landscape.active || !this.landscape.covers(x, y);
-    const isWater = this.map.terrain[i] === Terrain.Water;
-    const wi = this.waterSprites.findIndex((w) => w.s === s);
-    if (isWater && wi < 0) this.waterSprites.push({ s, base: frame.slice(0, -3) });
-    else if (!isWater && wi >= 0) this.waterSprites.splice(wi, 1);
-    s.tint = isWater || this.city.has(i) ? 0xffffff : this.groundTint;
+    if (s) s.tint = this.groundWater.has(i) || this.city.has(i) ? 0xffffff : this.groundTint;
   }
 
   /**
@@ -1825,7 +1947,8 @@ export class WorldRenderer {
       wholePixel(cam.viewH / 2 - cam.y * z),
     );
     // Same resolution cap as the renderer in game.ts.
-    this.landscape.focus(this.view, z * Math.min(window.devicePixelRatio || 1, 2));
+    const resolution = Math.min(window.devicePixelRatio || 1, 2);
+    this.landscape.focus(this.view, z * resolution, cam.targetZoom * resolution);
   }
   /** The tiles the landscape changed since the last call; null for the whole map. */
   private changedTiles(): ReadonlySet<number> | null {
@@ -1847,9 +1970,11 @@ export class WorldRenderer {
    */
   private showGround(tiles: ReadonlySet<number> | null) {
     const { w } = this.map;
-    for (const i of tiles ?? this.groundSprites.keys()) {
-      const s = this.groundSprites[i];
-      if (s) s.visible = !this.landscape.active || !this.landscape.covers(i % w, Math.floor(i / w));
+    for (const i of tiles ?? this.groundFrames.keys()) {
+      if (!this.groundFrames[i]) continue;
+      this.groundShown[i] =
+        !this.landscape.active || !this.landscape.covers(i % w, Math.floor(i / w)) ? 1 : 0;
+      this.showTile(i);
     }
     if (tiles) for (const i of tiles) this.refreshSummit(i % w, Math.floor(i / w));
     else this.refreshSummits();
@@ -1884,8 +2009,10 @@ export class WorldRenderer {
     for (const i of tiles ?? this.scatterSprites.keys()) {
       const x = i % w,
         y = Math.floor(i / w);
-      for (const { s, ox, oy } of this.scatterSprites.get(i) ?? [])
+      for (const { s, ox, oy } of this.scatterSprites.get(i) ?? []) {
         s.y = Math.round(tileToWorld(x + ox, y + oy).y + this.elevationOf(x + ox, y + oy));
+        this.treeSway.moved(s);
+      }
     }
     for (const i of tiles ?? this.propSprites.keys()) {
       const sprites = this.propSprites.get(i);
@@ -1894,10 +2021,9 @@ export class WorldRenderer {
         y = Math.floor(i / w);
       (this.map.props.get(i) ?? []).forEach((p, j) => {
         const s = sprites[j];
-        if (s)
-          s.y = Math.round(
-            tileToWorld(x + p.ox, y + p.oy).y + this.elevationOf(x + p.ox, y + p.oy),
-          );
+        if (!s) return;
+        s.y = Math.round(tileToWorld(x + p.ox, y + p.oy).y + this.elevationOf(x + p.ox, y + p.oy));
+        this.treeSway.moved(s);
       });
       // the ground moved: a bank may now cover a trunk's base, or no longer
       this.showProps(i);
@@ -1954,6 +2080,7 @@ export class WorldRenderer {
       this.setTexturedBridges(this.texturedTiles);
     this.landscape.root.visible = this.landscape.active;
     this.ground.visible = !this.landscape.active || !this.landscape.ready;
+    if (this.ground.visible) this.tintShownGround();
     if (
       this.landscape.active &&
       this.terrainVisibilityVersion !== this.landscape.visibilityVersion
@@ -2009,9 +2136,11 @@ export class WorldRenderer {
     if (this.waterPhase > 0.28 && this.waterLife > 0) {
       this.waterPhase = 0;
       this.waterFrame = (this.waterFrame + 1) % 4;
-      for (const w of this.waterSprites) {
-        w.s.texture = this.atlas.get(`${w.base}_f${this.waterFrame}`).texture;
+      for (const [i, base] of this.groundWater) {
+        const s = this.groundSprites[i];
+        if (s) s.texture = this.atlas.get(`${base}_f${this.waterFrame}`).texture;
       }
+      this.freshWater.clear();
     }
     this.updateFields();
   }
@@ -2383,15 +2512,27 @@ export class WorldRenderer {
     this.spans.setSnow(Math.min(1, snow * 1.5));
     this.banks.setTint(props);
     this.dressing.setTint(ground, props);
-    for (let i = 0; i < this.groundSprites.length; i++) {
-      const s = this.groundSprites[i];
-      if (!s) continue;
-      if (this.map.terrain[i] === Terrain.Water) continue;
-      s.tint = this.city.has(i) ? 0xffffff : ground;
-    }
+    for (const block of this.groundBlocks.keys()) this.staleGround.add(block);
+    this.tintShownGround();
     for (const list of this.propSprites.values()) for (const s of list) setOwnTint(s, props);
     for (const list of this.scatterSprites.values()) for (const { s } of list) setOwnTint(s, props);
     for (const fit of this.groundFits.values()) setOwnTint(fit.weeds, props);
+  }
+  /** Tint the blocks of ground that are drawn and still wear the season before. */
+  private tintShownGround() {
+    for (const block of this.staleGround) if (!block.culled) this.tintGroundBlock(block);
+  }
+  /**
+   * The season's tint over the ground sprites of `block`, if it waits for it and the ground is
+   * drawn: under the painted landscape it is not, and nothing is written until it is again.
+   */
+  private tintGroundBlock(block: Container) {
+    if (!this.ground.visible || !this.staleGround.delete(block)) return;
+    for (const i of this.groundBlocks.get(block)!) {
+      const s = this.groundSprites[i];
+      if (s && this.map.terrain[i] !== Terrain.Water)
+        s.tint = this.city.has(i) ? 0xffffff : this.groundTint;
+    }
   }
   /** Apply the current season tint to a freshly built region. */
   private applyTintTo(x0: number, y0: number, x1: number, y1: number) {
@@ -2467,7 +2608,7 @@ export class WorldRenderer {
     const f = this.atlas.get(this.wornOr(frame, x, y));
     s.texture = f.texture;
     s.anchor.set(f.anchorX, f.anchorY);
-    s.tint = this.trackColour(i);
+    this.paintTrack(s, this.trackColour(i));
     this.placeTrackSprite(s, x, y);
     this.refreshDeck(x, y);
   }
@@ -2544,7 +2685,30 @@ export class WorldRenderer {
       this.decks.get(i),
       this.deckMeshes.get(i),
     ])
-      if (s) s.tint = this.trackColour(i);
+      if (s) this.paintTrack(s, this.trackColour(i));
+  }
+  /**
+   * The colours a night step owes to culled pieces of track and crossings: each is what the step
+   * would have written, and is written as the piece is uncovered.
+   */
+  private readonly owedTrack = new Map<Container, number>();
+  /** Give a track piece the tint `colour` now; nothing older is owed to it then. */
+  private paintTrack(s: Sprite | Mesh, colour: number) {
+    if (this.owedTrack.size) this.owedTrack.delete(s);
+    s.tint = colour;
+  }
+  /** The tint a track piece has, or is owed. */
+  private trackTintOf(s: Sprite | Mesh) {
+    return this.owedTrack.get(s) ?? (s.tint as number);
+  }
+  /** `paintTrack` for a night step, which a culled piece does not have to take yet. */
+  private nightTrack(s: Sprite | Mesh, colour: number) {
+    if (s.culled && s.tint !== colour) this.owedTrack.set(s, colour);
+    else this.paintTrack(s, colour);
+  }
+  private uncoverTrack(s: Container) {
+    const colour = this.owedTrack.get(s);
+    if (colour !== undefined) this.paintTrack(s as Sprite, colour);
   }
   private trackColour(i: number) {
     const hl = this.trackHighlight.get(i);
@@ -2574,9 +2738,11 @@ export class WorldRenderer {
   setTrackNight(night: number) {
     if (Math.abs(night - this.trackNight) < 0.04) return;
     this.trackNight = night;
+    // every piece is told anew what it is owed; pieces gone since the last step are forgotten
+    this.owedTrack.clear();
     for (const pieces of [this.trackSprites, this.trackMeshes, this.decks, this.deckMeshes])
-      for (const [i, s] of pieces) s.tint = this.trackColour(i);
-    for (const [i, s] of this.shedSprites) s.tint = this.nightColour(i);
+      for (const [i, s] of pieces) this.nightTrack(s, this.trackColour(i));
+    for (const [i, s] of this.shedSprites) this.nightTrack(s, this.nightColour(i));
     this.tubes.setNight(night);
     this.bores.setNight(night);
     this.spans.setNight(night);
@@ -2725,17 +2891,19 @@ export class WorldRenderer {
     return 'procedural';
   }
   private bridgeSurfaces: BridgeSurfaces | null = null;
-  /** Loads the kit's repeating surfaces (public/assets/bridge-surface-*.png). */
+  /** Loads the kit's repeating surfaces (public/assets/bridge-surface-*). */
   async loadBridgeSurfaces() {
     if (this.bridgeSurfaces) return true;
-    const base = `${import.meta.env.BASE_URL}assets/bridge-surface-`;
+    const base = `${import.meta.env.BASE_URL}assets/`;
     try {
-      const [stoneTop, stoneWall, woodTop, woodGrain, stoneTrim] = await Promise.all(
-        ['stone-top', 'stone-wall', 'wood-top', 'wood-grain', 'stone-trim'].map((n) =>
-          Assets.load<Texture>(`${base}${n}.png`),
+      const surfaces = Object.fromEntries(
+        await Promise.all(
+          Object.entries(BRIDGE_SURFACE_FILES).map(async ([key, n]) => [
+            key,
+            await Assets.load<Texture>(`${base}${pictureFile(`bridge-surface-${n}`)}`),
+          ]),
         ),
-      );
-      const surfaces = { stoneTop, stoneWall, woodTop, woodGrain, stoneTrim };
+      ) as unknown as BridgeSurfaces;
       for (const t of Object.values(surfaces)) prepareSurface(t.source);
       this.bridgeSurfaces = surfaces;
       return true;
@@ -3305,7 +3473,7 @@ export class WorldRenderer {
     s.anchor.set(f.anchorX, f.anchorY);
     // nearer tiles later: a guideway beam stands over the tile behind it
     s.zIndex = x + y;
-    s.tint = this.trackColour(i);
+    this.paintTrack(s, this.trackColour(i));
     this.placeTrackSprite(s, x, y);
     this.showProps(i);
     this.refreshScatter(x, y, 0);
@@ -3337,7 +3505,7 @@ export class WorldRenderer {
       if (tubeDir(frame) !== undefined) this.shedTubes.set(i, frame);
       s.anchor.set(f.anchorX, f.anchorY);
       s.zIndex = x + y;
-      s.tint = this.nightColour(i);
+      this.paintTrack(s, this.nightColour(i));
       this.placeShedRail(s, x, y);
     }
     // the tube through a terminal, laid by the player or not, stands over the hall's picture, which
@@ -3641,7 +3809,7 @@ export class WorldRenderer {
       this.decks.set(i, s);
     } else s.texture = f.texture;
     s.anchor.set(f.anchorX, f.anchorY);
-    s.tint = this.trackColour(i);
+    this.paintTrack(s, this.trackColour(i));
     this.seat(s, x, y, this.deckMeshes, this.crossings);
   }
   /** The lines below the ground (`boreView.ts`). */
@@ -3662,6 +3830,11 @@ export class WorldRenderer {
   private spansOf: readonly Bore[] = [];
   /** Something was built or taken down under a bridge: its pieces are asked again. */
   private spansStale = false;
+  /**
+   * The tiles a stretch reads the roads of: those within ROAD_REACH of its columns. The pieces of a
+   * bridge look a tile or two round their own, the light of a line through water a tile past that.
+   */
+  private nearStretch = new Set<number>();
   /** Does a house, a works or a thing the player put stand on the tile? */
   builtOn: (x: number, y: number) => boolean = () => false;
   /** The network, for what runs along under a bridge. */
@@ -3689,6 +3862,12 @@ export class WorldRenderer {
     this.spans.sync(bores);
     const { w } = this.map,
       now = new Set([...tiers[0], ...tiers[1]]);
+    this.nearStretch = new Set();
+    for (const b of bores)
+      for (const t of boreColumns(b).flat())
+        for (let y = t.y - ROAD_REACH; y <= t.y + ROAD_REACH; y++)
+          for (let x = t.x - ROAD_REACH; x <= t.x + ROAD_REACH; x++)
+            if (inBounds(this.map, x, y)) this.nearStretch.add(y * w + x);
     // nothing that grows stands through a bridge
     for (const k of now)
       if (!was.has(k)) {
@@ -3978,7 +4157,8 @@ export class WorldRenderer {
       mesh.geometry = geometry;
       mesh.texture = s.texture;
     }
-    mesh.tint = s.tint;
+    // the sprite may be culled and owed a colour the mesh, which may be drawn, has to take
+    this.paintTrack(mesh, this.trackTintOf(s));
     mesh.zIndex = s.zIndex;
     mesh.position.set(p.x, p.y);
     mesh.renderable = !this.railUnder(i);
@@ -4129,8 +4309,11 @@ export class WorldRenderer {
     const marker = layer >= MARKER_LAYER;
     this.structureAnchors.set(id, { x, y, dx, dy, marker });
     let s = this.structures.get(id);
-    // (a pylon seen from far off shows another picture of itself: nothing round it gives way anew)
-    const stood = `${x},${y},${frame.replace('pylon_far_', 'pylon_')}`,
+    // (a pylon seen from far off shows another picture of itself, and a semaphore one for every
+    // step of its arms: the same thing stands there, and nothing round it gives way anew)
+    const stood = `${x},${y},${frame
+        .replace('pylon_far_', 'pylon_')
+        .replace(/semaphore_m\d+_d\d+$/, 'semaphore')}`,
       // stood again as it was, as every post is when one is added: nothing round it gives way anew
       again = !!s && stoodAs.get(s) === stood;
     if (!again && !marker) this.builtChanged();
@@ -4314,38 +4497,69 @@ export class WorldRenderer {
     const fit = this.groundFits.get(id);
     if (fit) placeGroundFit(fit, s);
   }
-  /** A building's yard as its footing, the doors and the roads round it stand now. */
+  /**
+   * A building's yard as its footing, the doors and the roads round it stand now; what it read of
+   * the world is kept on the footing (`yardStands`).
+   */
   private yardOf(f: Footing): Yard {
+    const read: YardRead = { ...this.yardSite(f), probes: [] };
+    f.read = read;
+    return buildingYard(
+      f.frame,
+      f.ground,
+      { x: f.x, y: f.y, scale: f.scale, sandy: read.sandy },
+      read.doors,
+      (rx, ry) => {
+        const open = this.yardRoad(rx, ry);
+        read.probes.push({ x: rx, y: ry, open });
+        return open;
+      },
+    );
+  }
+  /** What a yard reads of the ground and the doors under its footprint. */
+  private yardSite(f: Footing) {
     const { w, h } = this.map,
       material = materialAt(this.map, f.tx, f.ty),
       doors: PavingDoor[] = [];
     for (const t of footprintTiles(f.ground, f.x, f.y))
       if (t.x >= 0 && t.y >= 0 && t.x < w && t.y < h)
         doors.push(...(this.doorsByTile.get(t.y * w + t.x) ?? []));
-    return buildingYard(
-      f.frame,
-      f.ground,
-      {
-        x: f.x,
-        y: f.y,
-        scale: f.scale,
-        sandy: material === Material.Sand || material === Material.Desert,
-      },
-      doors,
-      // a path runs on to a road next door, not on to the rails of a level crossing
-      (rx, ry) =>
-        rx >= 0 &&
-        ry >= 0 &&
-        rx < w &&
-        ry < h &&
-        this.roadAt(rx, ry) &&
-        !this.trackSprites.has(idx(this.map, rx, ry)),
+    return { sandy: material === Material.Sand || material === Material.Desert, doors };
+  }
+  /** A path runs on to a road next door, not on to the rails of a level crossing. */
+  private yardRoad(x: number, y: number) {
+    const { w, h } = this.map;
+    return (
+      x >= 0 &&
+      y >= 0 &&
+      x < w &&
+      y < h &&
+      this.roadAt(x, y) &&
+      !this.trackSprites.has(idx(this.map, x, y))
+    );
+  }
+  /**
+   * Is everything `yardOf` read for the footing's yard the same now? The rest it reads is the
+   * footing's site, which changes only in `setFooting`, where the yard is worked out anyway.
+   */
+  private yardStands(f: Footing) {
+    const was = f.read;
+    if (!was) return false;
+    const now = this.yardSite(f);
+    return (
+      now.sandy === was.sandy &&
+      now.doors.length === was.doors.length &&
+      now.doors.every((d, i) => {
+        const o = was.doors[i];
+        return d.tile.x === o.tile.x && d.tile.y === o.tile.y && d.side === o.side;
+      }) &&
+      was.probes.every((p) => this.yardRoad(p.x, p.y) === p.open)
     );
   }
   /** Work out again the yards of the footings `which` picks; repaint those that changed. */
   private refreshYards(which: (f: Footing) => boolean) {
     for (const f of this.footings.values()) {
-      if (!which(f)) continue;
+      if (!which(f) || this.yardStands(f)) continue;
       const yard = this.yardOf(f);
       if (sameYard(f.yard, yard)) continue;
       const was = f.yard;
@@ -4719,6 +4933,8 @@ export class WorldRenderer {
       s.cullable = true;
       s.zIndex = depthKey(x, y, 9);
       this.objects.addChild(s);
+      // `followLines` sets its tint straight, as the track's is
+      keepTinted(s);
       return s;
     });
     this.structureLines.set(id, { tiles: tiles.map((t) => idx(this.map, t.x, t.y)), sprites });
@@ -4737,7 +4953,7 @@ export class WorldRenderer {
         s.anchor.copyFrom(from.anchor);
         s.position.copyFrom(from.position);
         s.scale.copyFrom(from.scale);
-        s.tint = from.tint;
+        s.tint = this.trackTintOf(from);
       }
   }
   removeStructure(id: string) {

@@ -51,6 +51,8 @@ import { hash2 } from '../engine/rng';
 import { Terrain } from '../world/tiles';
 import { shoreOf } from './water/shore';
 import { BED_SINK } from './water/bed';
+import { packPixels } from './groundCopy';
+import { pictureFile } from '../engine/pictureFile';
 
 let map: LandscapeMap,
   relief: TerrainRelief,
@@ -90,7 +92,8 @@ self.onmessage = async (event: MessageEvent) => {
     if (data.url) {
       const response = await fetch(data.url);
       if (!response.ok) throw Error(`Terrain surfaces: ${response.status}`);
-      const bitmap = await createImageBitmap(await response.blob());
+      // straight texels, premultiplied by the canvas: Chrome's WebP decoder rounds that otherwise
+      const bitmap = await createImageBitmap(await response.blob(), { premultiplyAlpha: 'none' });
       const canvas = new OffscreenCanvas(bitmap.width, bitmap.height),
         ctx = canvas.getContext('2d')!;
       ctx.drawImage(bitmap, 0, 0);
@@ -577,22 +580,23 @@ self.onmessage = async (event: MessageEvent) => {
       }
     const grass = new Float32Array(tufts);
     const output = ctx.getImageData(0, 0, width, height).data;
-    self.postMessage(
-      {
-        id,
-        version,
-        left,
-        top,
-        width,
-        height,
-        scale,
-        pixels: output,
-        grass,
-        tint,
-        ms: performance.now() - started,
-      },
-      { transfer: [output.buffer, grass.buffer] },
-    );
+    const reply = {
+      id,
+      version,
+      left,
+      top,
+      width,
+      height,
+      scale,
+      pixels: output,
+      grass,
+      tint,
+      ms: performance.now() - started,
+    };
+    // A packed copy brings the picture back to the card later; without one it is painted again.
+    // (Packing waits, and a newer map may come meanwhile: the reply was taken before.)
+    const copy = data.keep ? await packPixels(output).catch(() => undefined) : undefined;
+    self.postMessage({ ...reply, copy }, { transfer: [output.buffer, grass.buffer] });
   } catch (error) {
     // The stack goes separately: Firefox's does not repeat the message.
     self.postMessage({
@@ -607,9 +611,11 @@ self.onmessage = async (event: MessageEvent) => {
  */
 async function loadWild(url: string) {
   try {
-    const response = await fetch(url.replace('terrain-surfaces', 'wild-surfaces'));
+    const response = await fetch(
+      url.replace(/terrain-surfaces\.\w+$/, pictureFile('wild-surfaces')),
+    );
     if (!response.ok) return;
-    const bitmap = await createImageBitmap(await response.blob());
+    const bitmap = await createImageBitmap(await response.blob(), { premultiplyAlpha: 'none' });
     const canvas = new OffscreenCanvas(bitmap.width, bitmap.height),
       ctx = canvas.getContext('2d')!;
     ctx.drawImage(bitmap, 0, 0);

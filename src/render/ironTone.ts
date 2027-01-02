@@ -4,7 +4,6 @@ import {
   RendererType,
   RenderTexture,
   Shader,
-  type ImageSource,
   type Renderer,
   type TextureSource,
   UniformGroup,
@@ -31,7 +30,8 @@ import {
  * vents and the collectors' feet left clear.
  *
  * It is one pass over the sheet when it is loaded and when winter comes or goes, and nothing
- * between. The files keep the
+ * between; a vehicle's own sheet is also passed again when it is put back on the card in detail
+ * (`src/engine/vehicleTextures.ts`). The files keep the
  * renders as they came: to change the tone, change the numbers here.
  */
 export const SHARP = 1.7,
@@ -140,17 +140,28 @@ export function isStockPage(page: string) {
   return /^rolling(-|$)/.test(page) && !page.includes('-lit-');
 }
 
+/**
+ * Draws a sheet again from its image: into itself, or with `aside` into a new one, which is
+ * returned for the caller to put in its place.
+ */
+export type Redraw = (aside?: boolean) => TextureSource;
+
 export class IronTone {
   /** What each toned sheet was made from, to make it again when the graphics context is lost. */
-  private readonly made = new Map<RenderTexture, ImageSource>();
+  private readonly made = new Map<RenderTexture, TextureSource>();
   private readonly season = new UniformGroup({ uWinter: { value: 0, type: 'f32' } });
+  /**
+   * Takes over a sheet that is to be drawn again, to do it in its turn; false leaves it to be done
+   * now. `lost` says the graphics context is new, so the sheet holds nothing until it is drawn.
+   */
+  defer: ((target: TextureSource, draw: Redraw, lost: boolean) => boolean) | null = null;
 
   constructor(private readonly renderer: Renderer) {
     renderer.runners.contextChange.add(this);
   }
 
   /** The sheet to draw `page` from: toned when it holds vehicles, `source` itself when not. */
-  tone(page: string, source: ImageSource): TextureSource {
+  tone(page: string, source: TextureSource): TextureSource {
     if (!isStockPage(page) || this.renderer.type !== RendererType.WEBGL) return source;
     const target = RenderTexture.create({
       width: source.pixelWidth,
@@ -179,18 +190,41 @@ export class IronTone {
     if (this.season.uniforms.uWinter === value) return;
     this.season.uniforms.uWinter = value;
     this.season.update();
-    for (const [target, source] of this.made) this.draw(target, source);
+    this.redrawAll(false);
   }
 
   /** Called by the renderer when it has a new graphics context: the pictures drawn are gone. */
   contextChange() {
-    if (this.made.size)
-      requestAnimationFrame(() => {
-        for (const [target, source] of this.made) this.draw(target, source);
-      });
+    if (this.made.size) requestAnimationFrame(() => this.redrawAll(true));
   }
 
-  private draw(target: RenderTexture, source: ImageSource) {
+  private redrawAll(lost: boolean) {
+    for (const [target, source] of this.made) {
+      const draw: Redraw = (aside = false) => {
+        if (!this.made.has(target)) return target.source;
+        const into = aside ? this.blank(target.source) : target;
+        this.draw(into, source);
+        return into.source;
+      };
+      if (!this.defer?.(target.source, draw, lost)) draw();
+    }
+  }
+
+  /** A sheet like `of` to draw into aside, to be put in its place later. */
+  private blank(of: TextureSource) {
+    const next = RenderTexture.create({
+      width: of.pixelWidth,
+      height: of.pixelHeight,
+      resolution: 1,
+      scaleMode: of.scaleMode,
+      autoGenerateMipmaps: of.autoGenerateMipmaps,
+    });
+    next.source.autoGarbageCollect = false;
+    next.source.style.mipmapFilter = 'nearest';
+    return next;
+  }
+
+  private draw(target: RenderTexture, source: TextureSource) {
     const { width: w, height: h } = target;
     const shader = Shader.from({
       gl: { vertex: VERTEX, fragment: FRAGMENT, name: 'iron-tone' },

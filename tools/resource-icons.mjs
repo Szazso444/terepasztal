@@ -46,6 +46,7 @@ import { PNG } from 'pngjs';
 import { AMBER_STRENGTH, capPng, fromHsv, toHsv } from './atlas-cap.mjs';
 import { packFrames } from './illustrated-sprites.mjs';
 import { isMain } from './is-main.mjs';
+import { readSheet } from './sheet.mjs';
 
 export const SHEET_FILE = 'assets/source/resource-icons-2026-10-29/icons-3.png';
 /** Where the icons painted one to a file stand, as `FILES` names them. */
@@ -434,7 +435,7 @@ export function run({
 } = {}) {
   const pngPath = join(assets, 'icons.png');
   const jsonPath = join(assets, 'icons.json');
-  const shipped = PNG.sync.read(readFileSync(pngPath));
+  const shipped = readSheet(pngPath);
   const shippedText = readFileSync(jsonPath, 'utf8');
   const items = [
     ...finishIcons(PNG.sync.read(readFileSync(sheetFile))),

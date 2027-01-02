@@ -34,6 +34,7 @@ import { findRefugePath, stateKey, statesReaching } from './recovery';
 import { ENGLISH } from '../strings';
 import {
   poseConsist,
+  consistCentres,
   turnedSpec,
   vehicleSpec,
   consistLength,
@@ -50,6 +51,7 @@ import { savedTrainColour } from './trainColours';
 const trackData = content.track;
 import { sfx } from '../engine/audio';
 import { tractionOf, type HornMode, type SfxOpts } from '../engine/soundMath';
+import { hypot2 } from './hypot';
 
 export type TrainState =
   | 'moving'
@@ -121,6 +123,26 @@ export function consistPhysics(
   locos: readonly { def: LocoDef; level: number; mode: LocoMode; engaged: boolean }[],
   wagons: readonly { def: WagonDef; level: number; cargo: string | null; amount: number }[],
 ): ConsistPhysics {
+  return consistPhysicsInto(
+    {
+      effort: 0,
+      mass: 0,
+      acceleration: 0,
+      vMax: 0,
+      haul: 0,
+      doubleHeaded: false,
+      engaged: 0,
+    },
+    locos,
+    wagons,
+  );
+}
+/** `consistPhysics`, written into `out` (which is returned). */
+function consistPhysicsInto(
+  out: ConsistPhysics,
+  locos: readonly { def: LocoDef; level: number; mode: LocoMode; engaged: boolean }[],
+  wagons: readonly { def: WagonDef; level: number; cargo: string | null; amount: number }[],
+): ConsistPhysics {
   const leader = locos[0]?.def;
   let effort = 0;
   let haul = 0;
@@ -151,16 +173,17 @@ export function consistPhysics(
   const ceiling = leader?.accel ?? PHYS.maxAccel;
   const acceleration =
     effort > 0 ? Math.min(ceiling, Math.max(0.05, effort / Math.max(1, mass))) : 0;
-  return {
-    effort,
-    mass,
-    acceleration,
-    vMax: (vMax === Infinity ? 0 : vMax) * rules.trainSpeedMul,
-    haul,
-    doubleHeaded,
-    engaged,
-  };
+  out.effort = effort;
+  out.mass = mass;
+  out.acceleration = acceleration;
+  out.vMax = (vMax === Infinity ? 0 : vMax) * rules.trainSpeedMul;
+  out.haul = haul;
+  out.doubleHeaded = doubleHeaded;
+  out.engaged = engaged;
+  return out;
 }
+/** What the getters below read one number of at once, many times a tick; never handed out. */
+const PHYSICS_NOW = consistPhysics([], []);
 /**
  * Static: `schedule` follows the player's stop list to the letter. Dynamic: `freight` heads for
  * the fullest producer or warehouse and hauls its goods on (producer goods into the nearest
@@ -793,6 +816,47 @@ export function engineAsRun(l: LocoDef): LocoDef {
     waterCap: now.waterCap && now.waterCap * tender(),
     waterPerTile: now.waterPerTile && now.waterPerTile * feedwater(),
   };
+}
+
+/**
+ * A consist's segment and bogie poses, or what they follow from until somebody reads them. The
+ * poses handed out are never written to again; the copy of the trail is, once no train points here.
+ */
+class PosedBodies {
+  private made: VehiclePose[] | null = null;
+  private trail: TrailPoint[] = [];
+  private lens: number[] = [];
+  private specs: VehicleSpec[] = [];
+  private reversed = false;
+  /** the train whose record this is: a copy of a train (`Fleet.swap`) writes over none of them */
+  constructor(
+    readonly owner: Train | null,
+    made: VehiclePose[] | null = null,
+  ) {
+    this.made = made;
+  }
+  /** Take the trail as it stands, since the train's own arrays move on. */
+  hold(
+    trail: readonly TrailPoint[],
+    lens: readonly number[],
+    specs: VehicleSpec[],
+    reversed: boolean,
+  ) {
+    const n = trail.length;
+    this.trail.length = n;
+    this.lens.length = n;
+    for (let i = 0; i < n; i++) {
+      this.trail[i] = trail[i];
+      this.lens[i] = lens[i];
+    }
+    this.specs = specs;
+    this.reversed = reversed;
+    this.made = null;
+  }
+  read(): VehiclePose[] {
+    this.made ??= poseConsist(this.trail, this.lens, this.specs, this.reversed).vehiclePoses;
+    return this.made;
+  }
 }
 
 /** the point `Train.occupancyKeys` samples into, kept rather than made afresh */
@@ -1436,20 +1500,23 @@ export class Train {
   get physics(): ConsistPhysics {
     return consistPhysics(this.locos, this.wagons);
   }
+  private physicsNow(): Readonly<ConsistPhysics> {
+    return consistPhysicsInto(PHYSICS_NOW, this.locos, this.wagons);
+  }
   /** Slowest vehicle sets the pace. */
   get maxSpeed() {
-    return this.physics.vMax;
+    return this.physicsNow().vMax;
   }
   /** Tonnes the pulling engines can haul together (haul capacity). */
   get power() {
-    return this.physics.haul;
+    return this.physicsNow().haul;
   }
   get effort() {
-    return this.physics.effort;
+    return this.physicsNow().effort;
   }
   /** Every vehicle plus cargo, tonnes. */
   get mass() {
-    return this.physics.mass;
+    return this.physicsNow().mass;
   }
   /** Tiles/s² the pulling engines give the whole consist. */
   /** How hard it brakes, tiles per second per second: the leading engine's own, else every train's. */
@@ -1457,7 +1524,7 @@ export class Train {
     return this.locos[0]?.def.brake ?? DECEL;
   }
   get acceleration() {
-    return this.physics.acceleration;
+    return this.physicsNow().acceleration;
   }
   /**
    * Set a non-leading unit to standby (dead weight, no fuel, steps in when the pulling units lose
@@ -1557,8 +1624,18 @@ export class Train {
     this.bodiesOf = built;
     return built;
   }
-  /** Poses of every body segment and bogie, in car order (loco first). */
-  vehiclePoses: VehiclePose[] = [];
+  /**
+   * Poses of every body segment and bogie, in car order (loco first). Worked out on the first read
+   * after `updatePoses`, as they stood then: the simulation itself reads only `poses`, and between
+   * two drawn frames several steps may pass.
+   */
+  get vehiclePoses(): VehiclePose[] {
+    return this.bodiesNow.read();
+  }
+  set vehiclePoses(poses: VehiclePose[]) {
+    this.bodiesNow = new PosedBodies(null, poses);
+  }
+  private bodiesNow = new PosedBodies(null, []);
   private accessCache: { of: object; access: ConsistAccess; cls: TrainClass | null } | null = null;
   private consistInfo() {
     // kept with the bodies: the same record means the same vehicles
@@ -1614,7 +1691,15 @@ export class Train {
   ) {
     return findPath(track, start, isTarget, maxCost, avoid, this.canUse, this.tollOf);
   }
-  prevVehiclePoses: VehiclePose[] = [];
+  get prevVehiclePoses(): VehiclePose[] {
+    return this.bodiesBefore.read();
+  }
+  set prevVehiclePoses(poses: VehiclePose[]) {
+    this.bodiesBefore = new PosedBodies(null, poses);
+  }
+  private bodiesBefore = new PosedBodies(null, []);
+  /** the record `bodiesBefore` last let go of, for `updatePoses` to write over */
+  private bodiesSpare: PosedBodies | null = null;
   /** Points along the consist every half tile from head to tail: what the train stands on. */
   occupancyPoints(): Vec2[] {
     const out: Vec2[] = [];
@@ -2308,13 +2393,14 @@ export class Train {
   /** Take the current poses as the ones the renderer interpolates from. */
   capturePoses() {
     this.prevPoses = this.poses.map((p) => ({ ...p }));
-    this.prevVehiclePoses = this.vehiclePoses;
+    if (this.bodiesBefore !== this.bodiesNow) this.bodiesSpare = this.bodiesBefore;
+    this.bodiesBefore = this.bodiesNow;
   }
 
   private pushTrail(p: TrailPoint) {
     const last = this.trail[this.trail.length - 1];
     if (last) {
-      const d = Math.hypot(p.x - last.x, p.y - last.y);
+      const d = hypot2(p.x - last.x, p.y - last.y);
       if (d < 1e-6) {
         last.seg = p.seg;
         return;
@@ -2396,9 +2482,13 @@ export class Train {
       );
       this.trailLenOf = trail;
     }
-    const posed = poseConsist(trail, this.trailLen, specs, this.reversed);
-    this.vehiclePoses = posed.vehiclePoses;
-    this.poses = posed.poses;
+    this.poses = consistCentres(trail, this.trailLen, specs, this.reversed);
+    // written over the record nothing reads any more: the newest one, unless it is also the one
+    // before, else the one the last capture let go of
+    let next = this.bodiesNow !== this.bodiesBefore ? this.bodiesNow : this.bodiesSpare;
+    if (next?.owner !== this || next === this.bodiesBefore) next = new PosedBodies(this);
+    next.hold(trail, this.trailLen, specs, this.reversed);
+    this.bodiesNow = next;
     this.posedFor = {
       trail,
       n: trail.length,
@@ -4434,7 +4524,11 @@ export class Train {
    * `pathTileKeys(w, ahead)` entered into `into` for this train where no train has a tile yet,
    * without the set: how the fleet reserves the next stretch of every moving train's path.
    */
-  reservePathTiles(w: number, ahead: number, into: Map<number, number>) {
+  reservePathTiles(
+    w: number,
+    ahead: number,
+    into: { has(key: number): boolean; set(key: number, id: number): unknown },
+  ) {
     const id = this.id;
     this.visitPathTiles(w, ahead, (k) => {
       if (!into.has(k)) into.set(k, id);

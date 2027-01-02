@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
 import { trimSource, resample } from '../../../tools/illustrated-sprites.mjs';
 import { smoothPng } from '../../../tools/pixel-art.mjs';
+import { readSheet } from '../../../tools/sheet.mjs';
 
 const folder = dirname(fileURLToPath(import.meta.url));
 const root = resolve(folder, '../../..');
@@ -115,7 +116,7 @@ const packedAnchor = [
   ((anchor[0] - left) * packed.width) / trimmed.width,
   ((anchor[1] - top) * packed.height) / trimmed.height,
 ];
-const atlas = PNG.sync.read(readFileSync(join(root, 'public/assets/props.png')));
+const atlas = readSheet(join(root, 'public/assets/props.png'));
 const oakFrame = JSON.parse(readFileSync(join(root, 'public/assets/props.json'), 'utf8')).frames[
   'props/oak_2'
 ];

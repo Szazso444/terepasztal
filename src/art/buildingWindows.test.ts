@@ -1,16 +1,17 @@
-import { readFileSync } from 'node:fs';
-import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';
 import first from '../../public/assets/structures.json';
 import second from '../../public/assets/structures-2.json';
 import WINDOWS from './buildingWindows.json';
 import { windowPanes } from './buildingWindows';
+import type { PNG } from 'pngjs';
+// @ts-expect-error untyped node tool
+import { readSheet } from '../../tools/sheet.mjs';
 
 type Frames = Record<string, { x: number; y: number; w: number; h: number }>;
 const sheets = [
   { frames: first.frames as Frames, png: 'public/assets/structures.png' },
   { frames: second.frames as Frames, png: 'public/assets/structures-2.png' },
-].map(({ frames, png }) => ({ frames, image: PNG.sync.read(readFileSync(png)) }));
+].map(({ frames, png }) => ({ frames, image: readSheet(png) as PNG }));
 
 /** Is the point (x, y) inside the polygon? */
 function inside(p: readonly number[], x: number, y: number) {

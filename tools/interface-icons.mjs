@@ -20,6 +20,7 @@ import { capPng } from './atlas-cap.mjs';
 import { packFrames } from './illustrated-sprites.mjs';
 import { isMain } from './is-main.mjs';
 import { EDGE, SOLID, cutIcon, easeGold, lanczos, sharpen, wholeIcon } from './resource-icons.mjs';
+import { readSheet } from './sheet.mjs';
 
 export const SOURCE_DIR = 'assets/source/interface-icons-2026-12-21';
 const DEFAULT_ASSETS = 'public/assets';
@@ -141,7 +142,7 @@ export function run({ source = SOURCE_DIR, assets = DEFAULT_ASSETS, check = fals
   const pngPath = join(assets, 'signs.png');
   const jsonPath = join(assets, 'signs.json');
   if (check) {
-    const shipped = PNG.sync.read(readFileSync(pngPath));
+    const shipped = readSheet(pngPath);
     const same =
       readFileSync(jsonPath, 'utf8').replaceAll('\r\n', '\n') === text &&
       shipped.width === sheet.width &&

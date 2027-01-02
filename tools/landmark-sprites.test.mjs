@@ -11,6 +11,7 @@ import {
   shrink,
   verdictOf,
 } from './landmark-sprites.mjs';
+import { readSheet, sheetFile } from './sheet.mjs';
 
 const FINAL = 'assets/source/rare-landmarks-v1/final';
 const readJson = (p) => JSON.parse(readFileSync(p, 'utf8'));
@@ -94,7 +95,7 @@ describe('shrink', () => {
 });
 
 const shipped =
-  existsSync(`${FINAL}/calibration.json`) && existsSync('public/assets/landmarks.png');
+  existsSync(`${FINAL}/calibration.json`) && existsSync(sheetFile('public/assets/landmarks.png'));
 
 describe.runIf(shipped)('the exported landmarks', () => {
   const calibration = shipped ? readJson(`${FINAL}/calibration.json`) : null;
@@ -137,7 +138,7 @@ describe.runIf(shipped)('the exported landmarks', () => {
   });
 
   it('passes the cap', () => {
-    const png = PNG.sync.read(readFileSync('public/assets/landmarks.png'));
+    const png = readSheet('public/assets/landmarks.png');
     expect(capViolations(png)).toEqual({ haze: 0, solid: 0, white: 0, amber: 0 });
   });
 });

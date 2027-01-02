@@ -134,10 +134,18 @@ const FOAM_EVERY = 0.15;
 
 export class RiverBanks {
   private readonly tiles = new Map<number, Placed[]>();
+  /** the tiles with something that stands in water, and those with something that moves: each in
+   * the order of `tiles`, so that the lists made from them are as from all of it */
+  private readonly stony = new Map<number, Placed[]>();
+  private readonly lively = new Map<number, Placed[]>();
+  /** tiles built since the pieces were last hidden for the lanes */
+  private readonly fresh = new Set<number>();
   private shown = true;
   private since = 0;
   /** the lanes of the harbours' boats the pieces were last hidden for */
   private lanes: ReadonlySet<number> | null = null;
+  /** the boats' plan they were last hidden after */
+  private plans = 0;
   private night = 0;
 
   /** what goes about on the water */
@@ -228,7 +236,7 @@ export class RiverBanks {
     this.piles = piles;
     this.standing.length = 0;
     const rocks: { x: number; y: number; high: number }[] = [];
-    for (const list of this.tiles.values())
+    for (const list of this.stony.values())
       for (const p of list) {
         if (p.stands) this.standing.push(p.stands);
         const high = SPRAYED[p.id] ?? ISLE_SPRAYED[p.id];
@@ -249,7 +257,9 @@ export class RiverBanks {
   }
 
   drop(i: number) {
-    if (this.tiles.has(i)) this.stands = false;
+    if (this.stony.delete(i)) this.stands = false;
+    this.lively.delete(i);
+    this.fresh.delete(i);
     for (const p of this.tiles.get(i) ?? []) for (const s of spritesOf(p)) s?.destroy();
     this.tiles.delete(i);
     this.floaters.drop(i);
@@ -280,10 +290,14 @@ export class RiverBanks {
       if (floats(piece.id)) this.floaters.add(i, piece);
       else if (!this.floaters.held.holds(piece.x, piece.y)) placed.push(this.place(piece));
     }
-    if (placed.length) {
-      this.tiles.set(i, placed);
+    if (!placed.length) return;
+    this.tiles.set(i, placed);
+    this.fresh.add(i);
+    if (placed.some((p) => p.stands)) {
+      this.stony.set(i, placed);
       this.stands = false;
     }
+    if (placed.some((p) => p.foam || p.rides !== null)) this.lively.set(i, placed);
   }
 
   private sprite(key: string, at: { x: number; y: number }, parent: Container, scale = 1) {
@@ -433,20 +447,32 @@ export class RiverBanks {
     this.makeRoom();
     this.listStanding();
     this.spray.update(moving ? dt : 0, near && moving ? view : null);
-    const turned = near !== this.shown || this.lanes !== this.floaters.lanes;
+    // after a plan of the boats the pieces built since the last one give way to them, and all of
+    // the pieces when the view changed its distance or the boats their water
+    const all = near !== this.shown || this.lanes !== this.floaters.lanes,
+      turned = all || this.plans !== this.floaters.plans;
     this.shown = near;
     this.lanes = this.floaters.lanes;
+    this.plans = this.floaters.plans;
     this.since += dt;
-    if (!turned && (!near || this.since < FOAM_EVERY)) return;
+    if (turned) {
+      for (const i of all ? this.tiles.keys() : this.fresh) this.hide(i, near);
+      this.fresh.clear();
+    } else if (!near || this.since < FOAM_EVERY) return;
     this.since = 0;
-    for (const [i, list] of this.tiles)
+    for (const list of this.lively.values())
       for (const p of list) {
-        if (turned)
-          for (const s of spritesOf(p))
-            if (s) s.visible = (near || (p.far && s !== p.foam)) && !(p.loose && this.lanes.has(i));
         if (p.foam) p.foam.alpha = moving ? 0.8 + 0.2 * Math.sin(clock * 1.1 + p.phase) : 0.9;
         if (p.rides !== null && p.body)
           p.body.y = p.rides + (moving ? 0.7 * Math.sin(clock * 1.4 + p.phase) : 0);
       }
+  }
+
+  /** Shows of tile `i` what the distance and the boats' water leave. */
+  private hide(i: number, near: boolean) {
+    for (const p of this.tiles.get(i) ?? [])
+      for (const s of spritesOf(p))
+        if (s)
+          s.visible = (near || (p.far && s !== p.foam)) && !(p.loose && this.floaters.lanes.has(i));
   }
 }

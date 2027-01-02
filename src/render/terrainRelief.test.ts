@@ -35,10 +35,11 @@ import {
   surfaceLocation,
   grassDetail,
 } from './terrainMaterials';
-import { readFileSync } from 'node:fs';
 import { lineSpans, type RailBed } from '../world/railProfile';
 import { SEEDS, forAll, shrinkArray } from '../testing/property';
-import { PNG } from 'pngjs';
+import type { PNG } from 'pngjs';
+// @ts-expect-error untyped node tool
+import { readSheet } from '../../tools/sheet.mjs';
 
 /** The corner-slope style these geometry tests were written for (still selectable). */
 const CORNERS: ReliefStyle = { step: TILE_SIDE_PX / 4, maxRise: 2, faces: true };
@@ -213,7 +214,7 @@ describe('connected illustrated terrain', () => {
   it('reads only the opaque painted part of every packed surface', () => {
     // Alpha copied into the colour channels: any sample reaching a transparent tile corner or the
     // packed cell edge comes out below full coverage.
-    const sheet = PNG.sync.read(readFileSync('public/assets/terrain-surfaces.png')),
+    const sheet: PNG = readSheet('public/assets/terrain-surfaces.png'),
       alpha = new Uint8ClampedArray(sheet.data.length);
     for (let i = 0; i < alpha.length; i += 4)
       alpha[i] = alpha[i + 1] = alpha[i + 2] = alpha[i + 3] = sheet.data[i + 3];

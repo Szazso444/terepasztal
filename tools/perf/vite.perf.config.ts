@@ -1,5 +1,5 @@
 // The game's vite config for measuring: the base config, plus
-// - `/__perf/<name>.mjs` served from tools/perf/page/ (the in-page harness), on the dev server and
+// - `/__perf/<name>.mjs` and `.html` served from tools/perf/page/ (the in-page harness), on the dev server and
 //   on `vite preview`, so nothing for the measurement goes under src/ or public/;
 // - the `Document-Policy: js-profiling` header, which the in-page JS Self-Profiling API needs.
 // The build itself is the base config's: `npx vite build`, then
@@ -14,11 +14,12 @@ const PAGE = new URL('./page/', import.meta.url);
 function perfPage(): Plugin {
   const serve: Connect.NextHandleFunction = (req, res, next) => {
     // the mount point is stripped: req.url is `/harness.mjs`; only plain names, no paths
-    const m = /^\/([\w-]+\.mjs)(?:\?.*)?$/.exec(req.url ?? '');
+    const m = /^\/([\w-]+\.(mjs|html))(?:\?.*)?$/.exec(req.url ?? '');
     if (!m) return next();
     readFile(new URL(m[1], PAGE)).then(
       (body) => {
-        res.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+        const type = m[2] === 'html' ? 'text/html' : 'text/javascript';
+        res.setHeader('Content-Type', `${type}; charset=utf-8`);
         res.setHeader('Cache-Control', 'no-store');
         res.end(body);
       },

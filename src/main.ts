@@ -36,6 +36,8 @@ import {
   groundFraction,
   type BootPlan,
   type BootStage,
+  VEHICLE_WAIT_MS,
+  waitWhile,
 } from './engine/boot';
 
 declare global {
@@ -132,6 +134,15 @@ async function groundInView(game: Game, report: (fraction: number) => void) {
 }
 
 /**
+ * The vehicles in view are in before the screen lifts, or the wait is given up: the trains have
+ * been drawn once by then, so it is known which those are.
+ */
+async function vehiclesInView(game: Game) {
+  await waitWhile(() => game.vehiclesPending(), VEHICLE_WAIT_MS, afterPaint);
+  game.hurryVehicles(false);
+}
+
+/**
  * The music starts now. The player clicked on the way here, and a browser that carries that click
  * over the reload it led to plays the music at once; one that does not plays it at the next click.
  */
@@ -176,7 +187,9 @@ async function continueFromTitle(game: Game) {
   const progress = new BootProgress();
   for (const stage of BOOT_STAGES)
     if (stage !== 'ground') screen.setProgress(progress.report(stage, 1));
+  game.hurryVehicles(true);
   await groundInView(game, (f) => screen.setProgress(progress.report('ground', f)));
+  await vehiclesInView(game);
   await endLoading(screen, plan, () => game.clock.stopAtStart());
 }
 
@@ -331,7 +344,9 @@ async function boot() {
       traffic: game.traffic.report(game.fleet.trains),
     }));
   if (screen) {
+    game.hurryVehicles(true);
     await groundInView(game, (f) => report('ground', f));
+    await vehiclesInView(game);
     await endLoading(screen, plan, () => game.clock.setSpeed(speed));
   } else if (start !== 'menu') audio.startMusic();
   toasts.release();

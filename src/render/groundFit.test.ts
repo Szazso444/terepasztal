@@ -1,5 +1,4 @@
 import { readFileSync } from 'node:fs';
-import { PNG } from 'pngjs';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { generateStructuresAtlas } from '../art/structures';
 import type { FrameDef } from '../engine/atlas';
@@ -36,6 +35,9 @@ import {
   type Placement,
 } from './groundFit';
 import { Material } from './landscapeModel';
+import type { PNG } from 'pngjs';
+// @ts-expect-error untyped node tool
+import { readSheet } from '../../tools/sheet.mjs';
 
 /**
  * A generated test building: a wall standing on two ground lines that meet at its front corner
@@ -827,7 +829,7 @@ describe('the building pictures the game draws', () => {
           resolution?: number;
           partial?: boolean;
         }),
-        sheet: PNG.sync.read(readFileSync(`public/assets/${name}.png`)),
+        sheet: readSheet(`public/assets/${name}.png`) as PNG,
       })),
       shipped = (k: string) => files.some((file) => k in file.frames),
       names = { has: (k: string) => shipped(k) || k in generated.frames };
