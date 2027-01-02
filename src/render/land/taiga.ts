@@ -741,7 +741,7 @@ interface Heart {
 }
 /** Tiles to a square of the land that may hold one, the half depth of its pool, and how far it keeps others off. */
 const HEART = 12,
-  WIDE = 1.02,
+  WIDE = 1.14,
   OWN = 4.8,
   // and how far off its last hummock ends
   LAST = 6.4,
@@ -858,13 +858,17 @@ const pool = (s: Point, more = 0) => {
     // longer along the screen than up it
     away = (p: { x: number; y: number }) =>
       Math.hypot((s.wx - p.x - s.wy + p.y) * 0.6, (s.wx - p.x + s.wy - p.y) * 0.95),
-    // every edge of it is ragged: where the hollow or the level ends it, it would run straight
+    // every edge of it is ragged: where the hollow or the level ends it, it would run straight (the large
+    // one's less, so that it keeps its size)
     ragged =
       (surfaceNoise(s.wx / 1.35, s.wy / 1.35, 2921) - 0.5) * 0.7 +
       (surfaceNoise(s.wx / 0.6, s.wy / 0.6, 2923) - 0.5) * 1.1 +
       (surfaceNoise(s.wx / 0.25, s.wy / 0.25, 2925) - 0.5) * 0.45;
   return Math.min(
-    (Math.max(own.r - away(own), heart ? WIDE - away(heart) : -9) + more + ragged) * 2.4,
+    (Math.max(own.r - away(own) - 0.22 * ragged, heart ? WIDE - away(heart) - 0.45 * ragged : -9) +
+      more +
+      ragged) *
+      2.4,
     (deep - 0.22 + 0.3 * ragged) * 4,
     (s.calm - 0.86 + 0.16 * ragged) * 5,
     // none where the river's own water is near, nor where a tree has its roots
