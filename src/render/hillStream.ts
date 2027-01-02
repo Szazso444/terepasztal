@@ -220,22 +220,26 @@ const FOAM: RGB = [221, 230, 227],
 const ACROSS = 0.8,
   DOWN = 0.62;
 
-/**
- * Broken rock as the crags' pictures have it: blocks fitted side by side, each of one tone with a lit
- * top, a shaded right side and a dark joint round it. (sx, sy) is a place on the screen, world px, so
- * a slope draws none of them out; `size` is how large a block is, px.
- */
-export function cobble(sx: number, sy: number, size: number, out: number[]) {
+/** Where a point lies in a field of blocks fitted side by side: out of `blockAt`. */
+export interface Block {
+  /** how far the joint to the next block is, in blocks: 0 in it */
+  joint: number;
+  /** the point from the block's middle, in blocks: to the left and up are positive */
+  dx: number;
+  dy: number;
+  /** a number of the block's own, 0 to 1 */
+  own: number;
+}
+const block: Block = { joint: 0, dx: 0, dy: 0, own: 0 };
+/** The block at (sx, sy) on the screen, world px, so that no slope draws one out; `wide` by `tall` px. */
+export function blockAt(sx: number, sy: number, wide: number, tall: number, out: Block) {
   // no two alike in size: the field they are cut from is drawn together here and apart there
-  const u = sx / size + 1.5 * n2(sx / size / 2.7, sy / size / 2.7),
-    v = sy / (size * 0.8) + 1.3 * n2(sx / size / 2.3 + 40, sy / size / 2.3),
+  const u = sx / wide + 1.5 * n2(sx / wide / 2.7, sy / wide / 2.7),
+    v = sy / tall + 1.3 * n2(sx / wide / 2.3 + 40, sy / wide / 2.3),
     cu = Math.floor(u),
     cv = Math.floor(v);
   let near = 9,
-    next = 9,
-    dx = 0,
-    dy = 0,
-    own = 0;
+    next = 9;
   for (let j = cv - 1; j <= cv + 1; j++)
     for (let i = cu - 1; i <= cu + 1; i++) {
       const roll = hash2(i, j, 1301),
@@ -246,21 +250,29 @@ export function cobble(sx: number, sy: number, size: number, out: number[]) {
       if (d < near) {
         next = near;
         near = d;
-        dx = a;
-        dy = b;
-        own = (roll * 91.3) % 1;
+        out.dx = a;
+        out.dy = b;
+        out.own = (roll * 91.3) % 1;
       } else if (d < next) next = d;
     }
-  // earth lies where one has gone, and in the joints
-  const joint = own < 0.16 ? 0 : smooth((next - near - 0.05) / 0.09),
-    // the light comes from the upper left
+  out.joint = next - near;
+}
+/**
+ * Broken rock as the crags' pictures have it: blocks of one tone each with a lit top, a shaded right
+ * side and a dark joint round them, `size` px large.
+ */
+export function cobble(sx: number, sy: number, size: number, out: number[]) {
+  blockAt(sx, sy, size, size * 0.8, block);
+  const { dx, dy, own } = block,
+    // earth lies where one has gone, and in the joints
+    joint = own < 0.16 ? 0 : smooth((block.joint - 0.05) / 0.09),
     // (a lit top over two sides, the right one in shade: blocks, not paving)
     face = dy > 0.04 + 0.25 * Math.abs(dx) ? 1.17 : dx < 0.02 ? 0.66 : 0.86,
     tone = (0.84 + 0.24 * own) * face,
     dirt = 0.8 + 0.5 * n2(sx * 0.7, sy * 0.9);
-  out[0] = 74 * dirt + (184 * tone - 74 * dirt) * joint;
-  out[1] = 64 * dirt + (174 * tone - 64 * dirt) * joint;
-  out[2] = 46 * dirt + ((154 + 8 * own) * tone - 46 * dirt) * joint;
+  out[0] = 74 * dirt + (178 * tone - 74 * dirt) * joint;
+  out[1] = 64 * dirt + (168 * tone - 64 * dirt) * joint;
+  out[2] = 46 * dirt + ((149 + 8 * own) * tone - 46 * dirt) * joint;
 }
 
 /** A step of the stream as the painter needs it (`Fall` of waterPaint.ts). */
@@ -435,6 +447,7 @@ export function streamAt(p: StreamSite, o: Lay) {
     lay(o, MILKY, Math.min(0.56, milk * 0.85) * (1 - gate) * inside);
     lay(o, GATE, gate * 0.72 * inside);
   }
+  if (milk > 0.8) threads(p, o, at.s, q, milk);
   // a pale shallow rim, deeper down the middle
   if (high > 0) {
     const rim = (1 - smooth((line - 0.01) / 0.06)) * smooth((n2(run * 6, q * 4) - 0.25) / 0.3);
@@ -498,6 +511,30 @@ export function streamAt(p: StreamSite, o: Lay) {
       run,
     );
   if (p.winter > 0) frostAt(p, o, high, slope, down, q, run);
+}
+
+/**
+ * How the melt leaves the ice: in three thin threads between stones and broken ice, which draw together
+ * to the one stream before its first fall. Over the bed between them lies rubble.
+ */
+function threads(p: StreamSite, o: Lay, s: number, q: number, milk: number) {
+  const near = smooth((milk - 0.8) / 0.2),
+    joined = smooth((s - 0.3) / 0.36);
+  let open = -1;
+  for (let k = -1; k <= 1; k++) {
+    const way =
+        k * 0.15 * (1 - joined) + 0.06 * (n2(s * 7 + k * 5, p.tile * 0.37) - 0.5) * (1 - joined),
+      half = 0.02 + 0.012 * n2(s * 11, k * 3.7) + 0.24 * joined * joined;
+    open = Math.max(open, half - Math.abs(q - way));
+  }
+  const dry = (1 - smooth((open + 0.006) / 0.012)) * near * p.water;
+  if (dry > 0) {
+    p.stone(rock);
+    over(o, rock[0] * 0.92, rock[1] * 0.94, rock[2] * 0.98, dry);
+    // each thread has cut itself in a little
+    lay(o, SHADE, dry * (1 - smooth((-open - 0.004) / 0.018)) * 0.5);
+  } else
+    lay(o, FOAM, near * (1 - joined) * smooth((n2(q * 60, s * 9) - 0.45) / 0.15) * 0.6 * p.water);
 }
 
 /** A few blocks that have come off the glacier, aground in the melt: white on top, blue below. */

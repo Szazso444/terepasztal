@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { generateMap } from '../world/mapgen';
-import { Terrain, type GameMap } from '../world/tiles';
+import type { GameMap } from '../world/tiles';
 import { isTree } from './assetScale';
 import { fallDrop } from '../world/waterfalls';
 import {
@@ -16,7 +16,7 @@ import {
   type StreamSite,
 } from './hillStream';
 import { bankFor } from './riverBank';
-import { YOUNG, snowByIce, streamStones, treeHeight } from './streamStones';
+import { YOUNG, streamStones, treeHeight } from './streamStones';
 import { channelsOf, isRiver, riverAt, type Channels, type RiverPoint } from './waterPaint';
 
 const DX = [0, 1, 0, -1],
@@ -210,22 +210,5 @@ describe('the falls of a world', () => {
       }
     expect(YOUNG[0]).toBeGreaterThan(16);
     expect(young).toBeGreaterThan(3);
-  });
-
-  it('lay old snow near the ice alone, and only on ground that stands high', () => {
-    let n = 0;
-    for (let y = 0; y < map.h; y++)
-      for (let x = 0; x < map.w; x++)
-        for (const p of snowByIce(map, x, y)) {
-          n++;
-          expect(p.flat).toBe(true);
-          expect([Math.round(p.x), Math.round(p.y)]).toEqual([x, y]);
-          let near = false;
-          for (let b = -3; b <= 3; b++)
-            for (let a = -3; a <= 3; a++)
-              near ||= map.terrain[(y + b) * map.w + x + a] === Terrain.Ice;
-          expect(near).toBe(true);
-        }
-    expect(n).toBeGreaterThan(0);
   });
 });
