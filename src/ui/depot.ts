@@ -748,7 +748,10 @@ export class DepotScreen implements Screen {
     const depot = this.chosen() ?? goalDepot(this.draft(), this.loop.deps);
     const far = (g: RailGap) =>
       depot ? Math.abs(g.at.x - depot.x) + Math.abs(g.at.y - depot.y) : 0;
-    return railGaps(this.builder).sort((a, b) => far(a) - far(b))[0] ?? null;
+    // a draft of one gauge can only be helped by mending rails of that gauge
+    const gauge = consistGauge(this.draft().locos.map(itemDef));
+    const gaps = railGaps(this.builder, gauge && gauge !== 'mixed' ? gauge : undefined);
+    return gaps.sort((a, b) => far(a) - far(b))[0] ?? null;
   }
 
   /** Why it cannot go; what the dock already says is not said twice. */

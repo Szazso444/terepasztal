@@ -45,6 +45,20 @@ describe('a station whose rails do not reach the depot', () => {
     ]);
   });
 
+  it('of another gauge is not one the depot of a gauge could mend', () => {
+    const { w, gate } = world(() => 'lay');
+    // a regular line of its own, with a farm on it, that no narrow rail can ever join
+    const branch = { kind: 'straight', cls: 'branch' } as const;
+    w.builder.free = true;
+    for (let x = gate.x; x <= gate.x + 8; x++)
+      if (!w.builder.placeTrack(x, gate.y + 8, branch, 1)) throw new Error(`no track at ${x}`);
+    w.builder.free = false;
+    const farm = station(w, 'farm', gate.x + 6, gate.y + 7);
+    expect(railGaps(w.builder).map((g) => g.station)).toEqual([farm]);
+    expect(railGaps(w.builder, 'narrow')).toEqual([]);
+    expect(railGaps(w.builder, 'regular')).toEqual([]);
+  });
+
   it('is a notice with its place on the map, and goes when the piece is turned', () => {
     const { w, gate } = world((n) => (n === 1 ? 'turn' : 'lay'));
     const notices = new Notices();
