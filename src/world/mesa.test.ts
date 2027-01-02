@@ -181,7 +181,7 @@ describe('the mesa forms', () => {
   const open = (style: MesaStyle) => mesaForms(-30, -50, SPAN, SPAN, 12, style, () => true);
 
   it('stand at most 4, 6 and 9 levels, by steps no more than the variant names', () => {
-    const most = { calm: 4, middle: 6, bold: 9, tiers: 6, hills: 6 };
+    const most = { calm: 4, middle: 6, bold: 9 };
     for (const style of STYLES) {
       const lv = open(style);
       expect(Math.max(...lv), style).toBe(most[style]);
@@ -215,7 +215,7 @@ describe('the mesa forms', () => {
       }
       return { form, forms };
     };
-    const tiers = count(open('tiers'));
+    const tiers = count(mesaForms(-30, -50, SPAN, SPAN, 12, 'middle', () => true, undefined, true));
     let close = 0;
     for (let i = 0; i < tiers.form.length; i++) {
       // inside the window: its edge cuts a form into pieces that join outside it

@@ -836,11 +836,6 @@ export interface CanyonTiles {
   /** whether the plateau may rise on the tile: mesa, back from the edge, no hill, no wash */
   free(wx: number, wy: number): boolean;
   water(wx: number, wy: number): boolean;
-  /**
-   * The mesa's own hills, which stand as the walls do: 0 for none, 1 where the foot of a table
-   * may rise on one, 2 where its upper step may too.
-   */
-  hill?(wx: number, wy: number): 0 | 1 | 2;
 }
 
 /** How far round a tile its level reads the floor. */
@@ -869,13 +864,11 @@ export function canyonLevels(
   const near = plans.filter(
     (p) => p.x < x0 + w + m && p.y < y0 + h + m && p.x + p.w > x0 - m && p.y + p.h > y0 - m,
   );
-  if (!near.length && !g.hill) return out;
+  if (!near.length) return out;
   const bw = w + 2 * m;
   const bh = h + 2 * m;
   const up = new Uint8Array(bw * bh);
   const butte = new Uint8Array(bw * bh);
-  // tiles of a hill that stay at the lower step
-  const low1 = new Uint8Array(bw * bh);
   // the plan whose noise a tile's terrace is drawn from
   const owner = new Int32Array(bw * bh);
   const wet = new Map<number, boolean>();
@@ -903,17 +896,7 @@ export function canyonLevels(
         if (p.butte[n]) on = true;
       }
       const n = j * bw + i;
-      // a canyon's floor is clear of the hills too, and so are its river's banks
-      if (ground && ((cut && !on) || banked(wx, wy, water))) continue;
-      if (!ground || !g.free(wx, wy)) {
-        const hill = g.hill?.(wx, wy);
-        if (!hill) continue;
-        up[n] = 1;
-        // one tile of terrace, as a butte has
-        butte[n] = 1;
-        if (hill === 1) low1[n] = 1;
-        continue;
-      }
+      if (!ground || (cut && !on) || banked(wx, wy, water) || !g.free(wx, wy)) continue;
       up[n] = 1;
       owner[n] = ground.id;
       if (on) butte[n] = 1;
@@ -932,7 +915,7 @@ export function canyonLevels(
       for (let b = -need; deep && b <= need; b++)
         for (let a = -need; deep && a <= need; a++)
           if (a * a + b * b <= need * need && !low[n + b * bw + a]) deep = false;
-      if (deep && !low1[n]) tall[n] = 1;
+      if (deep) tall[n] = 1;
     }
   const top = stepped(low, thick(tall, bw, bh), bw, bh);
   for (let y = 0; y < h; y++)
@@ -943,6 +926,95 @@ export function canyonLevels(
   return out;
 }
 
+/** How far round its window hillLevels reads. */
+const HILL_READ = 10;
+
+/**
+ * The levels of the mesa's own hills on the world tiles of the window, in tables' steps: `hill` is
+ * 0 off a hill, 1 where the foot of a table may rise, 2 where its upper step may too. As the
+ * canyons' walls, and giving way to them (`wall`), but every rule is applied once, not until nothing changes: a hill may run on
+ * for ever, and a tile's level must not hang on how much of it the window holds.
+ */
+export function hillLevels(
+  x0: number,
+  y0: number,
+  w: number,
+  h: number,
+  walls: readonly [number, number],
+  hill: (wx: number, wy: number) => 0 | 1 | 2,
+  wall: (wx: number, wy: number) => boolean,
+): Uint8Array {
+  const m = HILL_READ;
+  const bw = w + 2 * m;
+  const bh = h + 2 * m;
+  const of = new Uint8Array(bw * bh);
+  for (let j = 0; j < bh; j++)
+    for (let i = 0; i < bw; i++) of[j * bw + i] = hill(x0 - m + i, y0 - m + j);
+  const mask = thick(
+    of.map((v) => (v ? 1 : 0)),
+    bw,
+    bh,
+  );
+  // a hill gives way where floor under GAP wide would lie between it and a canyon's wall
+  const walls2 = new Uint8Array(bw * bh);
+  for (let j = 0; j < bh; j++)
+    for (let i = 0; i < bw; i++) walls2[j * bw + i] = wall(x0 - m + i, y0 - m + j) ? 1 : 0;
+  const single = apart(mask, bw, bh);
+  for (const s of [1, -1, bw, -bw, bw + 1, -bw - 1])
+    for (let n = 0; n < mask.length; n++) {
+      if (!single[n] || walls2[n] || walls2[n + s]) continue;
+      for (let d = 2; d <= GAP; d++)
+        if (walls2[n + d * s]) {
+          single[n] = 0;
+          break;
+        }
+    }
+  const low = thick(single, bw, bh);
+  const tall = new Uint8Array(bw * bh);
+  for (let j = 2; j < bh - 2; j++)
+    for (let i = 2; i < bw - 2; i++) {
+      const n = j * bw + i;
+      if (!low[n] || of[n] !== 2) continue;
+      // one tile of terrace, as a butte has
+      let deep = true;
+      for (let b = -2; deep && b <= 2; b++)
+        for (let a = -2; deep && a <= 2; a++)
+          if (a * a + b * b <= 4 && !low[n + b * bw + a]) deep = false;
+      if (deep) tall[n] = 1;
+    }
+  const top = thick(tall, bw, bh);
+  const cut = thick(treads(low, top, bw, bh), bw, bh);
+  const out = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const n = (y + m) * bw + x + m;
+      if (low[n]) out[y * w + x] = cut[n] ? walls[0] + walls[1] : walls[0];
+    }
+  return out;
+}
+
+/** Whether a canyon's floor or its river's bank lies on the tile: no hill rises there. */
+export function onFloor(
+  plans: readonly CanyonPlan[],
+  wx: number,
+  wy: number,
+  water: (x: number, y: number) => boolean,
+) {
+  let ground = false;
+  let cut = false;
+  let on = false;
+  for (const p of plans) {
+    const a = wx - p.x;
+    const b = wy - p.y;
+    if (a < 0 || b < 0 || a >= p.w || b >= p.h) continue;
+    const n = b * p.w + a;
+    if (p.ground[n]) ground = true;
+    if (p.cut[n]) cut = true;
+    if (p.butte[n]) on = true;
+  }
+  return ground && ((cut && !on) || banked(wx, wy, water));
+}
+
 /**
  * The high ground of `mask`, nothing of it one tile thin, and no gap of floor narrower than GAP
  * between two walls of it, along a row, a column or down the screen: such walls would run into one
@@ -951,33 +1023,35 @@ export function canyonLevels(
  */
 function widened(mask: Uint8Array, w: number, h: number) {
   let out = thick(mask, w, h);
-  for (let changed = true; changed;) {
-    changed = false;
-    const next = out.slice();
-    for (const [dx, dy] of [
-      [1, 0],
-      [0, 1],
-      [1, 1],
-    ])
-      for (let y = 0; y < h; y++)
-        for (let x = 0; x < w; x++) {
-          if (!out[y * w + x]) continue;
-          for (let d = 1; d <= GAP; d++) {
-            const a = x + dx * d;
-            const b = y + dy * d;
-            if (a >= w || b >= h) break;
-            if (!out[b * w + a]) continue;
-            // a wall again, and floor between: the far end of the gap gives way
-            if (d > 1) {
-              next[b * w + a] = 0;
-              changed = true;
-            }
-            break;
-          }
-        }
-    if (changed) out = thick(next, w, h);
+  for (;;) {
+    const next = apart(out, w, h);
+    if (next.every((v, i) => v === out[i])) return out;
+    out = thick(next, w, h);
   }
-  return out;
+}
+
+/** `mask` with the far wall of every gap of floor narrower than GAP taken away. */
+function apart(mask: Uint8Array, w: number, h: number) {
+  const next = mask.slice();
+  for (const [dx, dy] of [
+    [1, 0],
+    [0, 1],
+    [1, 1],
+  ])
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        if (!mask[y * w + x]) continue;
+        for (let d = 1; d <= GAP; d++) {
+          const a = x + dx * d;
+          const b = y + dy * d;
+          if (a >= w || b >= h) break;
+          if (!mask[b * w + a]) continue;
+          // a wall again, and floor between: the far end of the gap gives way
+          if (d > 1) next[b * w + a] = 0;
+          break;
+        }
+      }
+  return next;
 }
 
 /**
@@ -986,22 +1060,23 @@ function widened(mask: Uint8Array, w: number, h: number) {
  */
 function stepped(low: Uint8Array, top: Uint8Array, w: number, h: number) {
   let out = top;
-  for (let changed = true; changed;) {
-    changed = false;
-    const next = out.slice();
-    for (let y = 1; y < h - 1; y++)
-      for (let x = 1; x < w - 1; x++) {
-        const n = y * w + x;
-        if (!low[n] || out[n]) continue;
-        for (const d of [1, -1, w, -w])
-          if (out[n + d] && !low[n - d]) {
-            next[n + d] = 0;
-            changed = true;
-          }
-      }
-    if (changed) out = thick(next, w, h);
+  for (;;) {
+    const next = treads(low, out, w, h);
+    if (next.every((v, i) => v === out[i])) return out;
+    out = thick(next, w, h);
   }
-  return out;
+}
+
+/** `top` with the upper tile taken away wherever the step below it is one tile wide. */
+function treads(low: Uint8Array, top: Uint8Array, w: number, h: number) {
+  const next = top.slice();
+  for (let y = 1; y < h - 1; y++)
+    for (let x = 1; x < w - 1; x++) {
+      const n = y * w + x;
+      if (!low[n] || top[n]) continue;
+      for (const d of [1, -1, w, -w]) if (top[n + d] && !low[n - d]) next[n + d] = 0;
+    }
+  return next;
 }
 
 /** The tiles of `mask` that lie in a 2 x 2 block of it: nothing one tile thin. */
