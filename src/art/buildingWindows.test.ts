@@ -58,7 +58,15 @@ describe('the panes of the pictures of works', () => {
   });
 
   it('are known at every turn of a works that shows a window there', () => {
-    for (const id of ['reactor', 'fuel_works', 'workshop', 'electronics_works', 'laboratory'])
+    for (const id of [
+      'reactor',
+      'fuel_works',
+      'workshop',
+      'electronics_works',
+      'plastics_works',
+      'luxury_works',
+      'laboratory',
+    ])
       for (const turn of ['', '_r1', '_r2', '_r3'])
         expect(windowPanes(`structures/${id}${turn}`)?.lit?.length, id + turn).toBeGreaterThan(5);
     // the winding house of the mine has none in its back and its far side

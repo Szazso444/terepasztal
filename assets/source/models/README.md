@@ -41,8 +41,10 @@ overhangs them by 10% at most.
   `tube_terminal-front-r<k>` over them, its glass laid thinner than it was painted so that the pods
   show. The game draws the tube through it (`src/art/tubeArt.ts`: the model carries the same axis
   height and radius, so change both together).
-- The Plastics Works and the Luxury Works (2026-12-25, painted the same way) have one view, for every
-  level and rotation, with its `-snow.png` beside it.
+- The Plastics Works and the Luxury Works (2026-12-25, their other three views 2027-01-02) are painted
+  the same way, `<id>-r0` to `-r3` with their `-snow.png`, for every level. The lawn and the paved
+  strip of the Luxury Works were laid in by a script, as the game shades bare ground there nearly
+  black.
 - Of all these from our own models (the seven works and the Terminal) the glass is known too:
   `src/art/buildingWindows.json` holds its panes in every picture, for the light in the windows at
   night. A new picture needs new ones; `src/art/buildingWindows.test.ts` tells.
