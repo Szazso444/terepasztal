@@ -442,11 +442,7 @@ export class TurfSlopes {
   private weigh(i: number, j: number, nx: number, ny: number, crowd: number, strong: number) {
     const wx = (this.i0 + i) / NODES + this.ox,
       wy = (this.j0 + j) / NODES + this.oy,
-      read = (d: number) =>
-        this.field[
-          clamp(Math.round(j + ny * d * NODES), 0, this.rows - 1) * this.cols +
-            clamp(Math.round(i + nx * d * NODES), 0, this.cols - 1)
-        ],
+      read = (d: number) => this.smooth(i + nx * d * NODES, j + ny * d * NODES),
       swell = surfaceNoise(wx / 2.6 + this.level * 4.7, wy / 2.6 - this.level * 3.1, 5309),
       own = unit((swell + 0.11 * (nx + ny) + 0.07 * (nx - ny) - 0.33) / 0.36),
       pair = unit((read(-1.1) - read(1.1) - 1.3) / 0.4),
@@ -456,13 +452,26 @@ export class TurfSlopes {
     return lone + (strong * (0.45 + 0.55 * unit((swell - 0.3) / 0.3)) - lone) * crowd;
   }
 
+  /** The field between its lattice points: read at the nearest it jumps, and a bank would be striped. */
+  private smooth(i: number, j: number) {
+    const a = clamp(i, 0, this.cols - 1.001),
+      b = clamp(j, 0, this.rows - 1.001),
+      i0 = Math.floor(a),
+      j0 = Math.floor(b),
+      k = j0 * this.cols + i0,
+      f = this.field;
+    return lerp(
+      lerp(f[k], f[k + 1], a - i0),
+      lerp(f[k + this.cols], f[k + this.cols + 1], a - i0),
+      b - j0,
+    );
+  }
+
   /** Whether ground nearer to the camera stands before the edge at lattice point (i, j). */
   private behindHill(i: number, j: number) {
     for (let s = 1; s < 2.4 * NODES; s++) {
-      const a = Math.round(i + s),
-        b = Math.round(j + s);
-      if (a >= this.cols || b >= this.rows) return false;
-      const up = (this.field[b * this.cols + a] - this.level - 1) * this.step;
+      if (i + s >= this.cols - 1 || j + s >= this.rows - 1) return false;
+      const up = (this.smooth(i + s, j + s) - this.level - 1) * this.step;
       if (up > (32 * s) / NODES + 1.5) return true;
     }
     return false;
@@ -552,15 +561,28 @@ export class TurfSlopes {
         0.34 * (surfaceNoise(X * 0.55, Y * 0.3, 5269) - 0.5);
     return clamp(v - lobes * unit(1 + v) * unit((2 - v) / 0.8), -1, 2);
   }
+  /**
+   * A slow noise over the ground as it is seen at pixel `p`, its patches about `wide` world px: one number
+   * for all of a picture, as far from the map's corner the least change of it is another place.
+   */
+  private blotch(p: number, wide: number, seed: number) {
+    return surfaceNoise(
+      (this.left + ((p % this.width) + 0.5) / this.scale + (this.ox - this.oy) * 32) / wide,
+      (this.top + (Math.floor(p / this.width) + 0.5) / this.scale + (this.ox + this.oy) * 16) /
+        (0.55 * wide),
+      seed,
+    );
+  }
   /** And as snow smooths it: of close steps, which are narrow, the lobes would be scales. */
   private drifted(p: number, v: number) {
     const close = this.close[p],
       // and the cap of each swells to a drift over its face, and thins
-      swell = surfaceNoise(this.lineX[p] / 1.7 + 13, this.lineY[p] / 1.7 - 9, 5315) - 0.5;
+      // (by the place in the picture: where a line bends its own measure folds, and shows as a comb)
+      swell = this.blotch(p, 62, 5315) - 0.5;
     return clamp(
       v +
         (this.ragged(p, v) - v) * (1 - 0.7 * close) -
-        0.8 * close * swell * unit(1 + v) * unit((2 - v) / 0.8),
+        close * (swell > 0 ? 1.7 : 0.7) * swell * unit(1 + v) * unit((2 - v) / 0.8),
       -1,
       2,
     );
@@ -667,11 +689,11 @@ export class TurfSlopes {
       gaps =
         unit(
           // (short and torn where steps are close, or they would lie there in a row, one under the other)
-          (surfaceNoise(x * (0.95 + close) - 3, y * (0.95 + close) + 27, 5313) -
-            0.56 +
-            (0.2 + 0.4 * close) * (crumb - 0.5)) /
-            0.04,
-        ) * Math.max(unit((this.weight[p] - 0.3) / 0.25), close * (1 - this.flank[p])),
+          (this.blotch(p, 28, 5313) - 0.56 + (0.2 + 0.4 * close) * (crumb - 0.5)) / 0.04,
+        ) *
+        Math.max(unit((this.weight[p] - 0.3) / 0.25), close * (1 - this.flank[p])) *
+        // (only of a face that is seen: of one from the side or behind a few streaks would show)
+        unit((this.facing[p] / 100 - 0.1) / 0.25),
       open =
         unit((v - 0.16) / 0.1) *
         (1 - unit((v - 0.86) / 0.16)) *
@@ -720,24 +742,15 @@ export class TurfSlopes {
       away = unit(-this.facing[p] / 50),
       close = this.close[p],
       // here and there one of many is all but lost for a stretch
-      seen =
-        1 -
-        0.3 *
-          close *
-          (1 -
-            unit(
-              (surfaceNoise(this.lineX[p] / 1.4 - 21, this.lineY[p] / 1.4 + 6, 5317) - 0.18) / 0.1,
-            )),
+      seen = 1 - 0.3 * close * (1 - unit((this.blotch(p, 50, 5317) - 0.18) / 0.1)),
       // on a hill the blue lies right under the shoulder and is gone half a tile on
       under =
         unit(v / 0.25) *
         // (and sooner where the next one follows, or all of the slope were blue)
         (1 - unit((v - 0.7 - 0.3 * away + 0.3 * close) / (0.8 - 0.3 * close))) *
         // (of a flank a few are seen and the others hinted)
-        (0.72 +
-          0.28 * Math.max(this.weight[p], close) -
-          0.52 * this.flank[p] * (1 - this.weight[p])) *
-        (1 + 0.4 * close - 0.65 * this.flank[p]) *
+        (0.72 + 0.28 * this.weight[p] - 0.52 * this.flank[p] * (1 - this.weight[p])) *
+        (0.85 + 0.5 * close - 0.6 * this.flank[p]) *
         // (none of it on the edge of the next)
         (1 - close * (this.front[p] > 0 || this.low[p] <= 0 ? 0 : unit(this.crest[p] / 0.6))) *
         seen,
@@ -750,6 +763,7 @@ export class TurfSlopes {
       shoulder =
         0.8 *
         close *
+        (0.5 + 0.5 * this.weight[p]) *
         (1 - 0.7 * this.flank[p]) *
         unit((1 + next) / 0.7) *
         (1 - unit((next - 0.05) / 0.3)),
