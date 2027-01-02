@@ -335,7 +335,11 @@ function forms(season: Season): Forms {
       // a trail across the country, and how far it is from it (tiles)
       out[TRAIL] = trailAt(s.wx, s.wy) + (free < 0.6 || d.oasis < 1.5 ? 9 : 0);
       // a shallow wash runs out where the dunes stand
-      out[RILL] = rillAt(s.wx, s.wy) + (free < 0.6 || d.oasis < 2 ? 9 : 0) + out[DUNES] * 3;
+      out[RILL] =
+        rillAt(s.wx, s.wy) +
+        (1 - unit((free - 0.05) / 0.3)) * 1.5 +
+        (1 - unit((d.oasis - 1.6) / 0.6)) * 3 +
+        out[DUNES] * 3;
       out[BEND] = bendAt(s.wx, s.wy);
       // it runs out in the green land and before a level
       out[WADI] = d.wadi;
@@ -344,7 +348,7 @@ function forms(season: Season): Forms {
       out[PAN] = Math.min(d.pan, free * 3 - 1.4);
       out[RIPPLES] =
         // a field of them begins and ends, with smooth sand between
-        step((surfaceNoise(s.wx / 4.9, s.wy / 4.9, 4143) - 0.6) / 0.08) *
+        step((surfaceNoise(s.wx / 4.9 - 1, s.wy / 4.9 - 5, 4143) - 0.6) / 0.08) *
         (0.6 + 0.9 * surfaceNoise(s.wx / 0.9, s.wy / 0.9, 4153)) *
         // they run thin over the stony ground, and do not stop at its edge
         unit(1.1 - d.stony * 0.45) *
@@ -394,10 +398,14 @@ function forms(season: Season): Forms {
         else if (small < 0.008) toward(color, CRACK, k * 0.45 * unit(0.5 + fray + v[SWAY]));
       }
       // a shallow wash: a hollow of packed sand between two pale lips
-      if (v[RILL] < 0.6) {
-        const k = unit((0.6 - v[RILL]) / 0.45 + fray * 0.5);
-        toward(color, sand.crest, 0.35 * k * (1 - k) * 4 * (0.7 + fray));
-        toward(color, sand.shade, 0.5 * k * k * (0.8 + fray));
+      // a dry wash: a pale bed of silt between two low banks, and what the last water left in it
+      if (v[RILL] < 1) {
+        const off = v[RILL] + fray * 0.14,
+          bed = 1 - unit((off - 0.42) / 0.16),
+          bank = unit((off - 0.4) / 0.12) * (1 - unit((off - 0.56) / 0.34));
+        toward(color, sand.frost ? PACKED_COLD : PACKED_PALE, 0.6 * bed);
+        toward(color, sand.shade, bank * (0.72 + 0.4 * fray));
+        if (bed > 0) gravel(wx, wy, bed * (0.36 + fray), color);
       }
       // the wadi: a pale bed of silt in threads, a cut bank on its far side
       const beds = v[BEDS],
@@ -489,7 +497,8 @@ function forms(season: Season): Forms {
         steep = high > 0 && (lee || great.foot < 1.3);
       if (steep) {
         const f = face;
-        f.wide = leeWide(GREAT, high);
+        // (at its ends it runs to a point)
+        f.wide = leeWide(GREAT, high) * (0.12 + 0.88 * step(high / 0.42));
         f.down = lee ? great.crest : great.foot + f.wide;
         f.cx = b * 0.55;
         f.cy = 7.7;
@@ -559,7 +568,7 @@ function forms(season: Season): Forms {
             unit(
               (surfaceNoise(wx / 4.4 - 3, wy / 5.6 + 42, 4213) * 0.8 +
                 surfaceNoise(wx / 1.4, wy / 1.4 + 9, 4231) * 0.2 -
-                0.55 +
+                0.52 +
                 fray * 0.16) /
                 0.1,
             );
@@ -579,12 +588,14 @@ function forms(season: Season): Forms {
       if (rough > 0.02 && !lee) grit(wx, wy, rough * (1 - 0.6 * v[RIPPLES]), color);
       // the prints of those who came this way, left and right by turns
       const aside = Math.abs(v[TRAIL]);
+      if (aside < 0.34 && !lee && !behind)
+        toward(color, sand.lit, 0.26 * (1 - unit((aside + fray * 0.1 - 0.12) / 0.2)));
       if (aside < 0.12 && !lee && !behind) {
         const pace = (wx * 0.8 + wy * 0.6) / 0.17,
           left = v[TRAIL] > 0 ? 0.5 : 0,
           at = pace + left - Math.floor(pace + left) - 0.5,
           d = Math.hypot(at * 0.17, aside - 0.045);
-        if (d < 0.034) toward(color, sand.shade, 0.75 * unit((0.034 - d) / 0.014));
+        if (d < 0.034) toward(color, sand.deep, 0.7 * unit((0.034 - d) / 0.014));
         else if (d < 0.05 && at < 0) toward(color, sand.lit, 0.4);
       }
       // the crest itself: a bright edge before the shade

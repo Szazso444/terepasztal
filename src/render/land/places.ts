@@ -71,6 +71,8 @@ export interface PlaceSpot {
   /** the foot of a wall: two tiles off toward -x (toward -y) the land stands higher */
   wallX: boolean;
   wallY: boolean;
+  /** tiles to the foot of a step that stands behind it, toward -x or -y: 1 or 2, and 0 where there is none */
+  foot: number;
   /** the bed of a dry wash */
   wash: boolean;
   /** in the sand desert the tiles to fresh water, 9 when far */
@@ -288,6 +290,12 @@ function spotOf(map: GameMap, x: number, y: number): PlaceSpot {
   );
   const wall = (dx: number, dy: number) =>
     inside(map, x + dx, y + dy) && levelAt(map, x + dx, y + dy) - level > 1;
+  const over = (d: number) =>
+    [
+      [-d, 0],
+      [0, -d],
+      [-d, -d],
+    ].some(([dx, dy]) => inside(map, x + dx, y + dy) && levelAt(map, x + dx, y + dy) > level);
   const own = climateAtIndex(map, y * map.w + x),
     deep = [-3, 3].every(
       (d) =>
@@ -302,6 +310,7 @@ function spotOf(map: GameMap, x: number, y: number): PlaceSpot {
     ...{ ...s, open, deep, level, bank, near, oasis },
     grove: trees / 48,
     ...{ wallX: wall(-2, 0), wallY: wall(0, -2), wash: inWash(map, x, y) },
+    foot: over(1) ? 1 : over(2) ? 2 : 0,
   };
 }
 

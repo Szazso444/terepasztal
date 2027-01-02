@@ -8,7 +8,8 @@ import { SandWalls } from './sandWalls';
 const IDS = [
   ...['up', 'down'].flatMap((way) => ['a', 'b', 'c'].map((n) => `face_${way}_${n}`)),
   ...['face_flat_a', 'face_flat_b', 'face_steep_up', 'face_steep_down'],
-  ...['blocks', 'fall_l', 'fall_r', 'scree', 'stones', 'crag_leaning'],
+  ...['blocks', 'fall_l', 'fall_r', 'scree', 'stones', 'dark_boulders', 'dark_stones'],
+  ...['left', 'cleft', 'run_r', 'run_l', 'leaning', 'boulders'].map((n) => `crag_${n}`),
 ];
 /** Every piece is one solid block, so that whatever is missing of it has been cut. */
 const sheet: StoneSheet = {

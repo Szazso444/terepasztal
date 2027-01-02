@@ -157,6 +157,17 @@ export function wholeShade(f, apart = false) {
         py = Math.round(up * down) + 3 + foot - ay + over;
       for (let v = -1; v <= 1; v++) if (px < w && py + v < h) plane[(py + v) * w + px] = 1;
     }
+  // it begins under the foot itself, broad: a thin trunk alone would leave its shade lying apart
+  if (!apart) {
+    const wide = Math.max(7, Math.min(20, png.width * 0.09));
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++)
+        if (
+          ((x - ax - 2 - wide * 0.7) / (wide * 1.5)) ** 2 + ((y - over - 4) / (wide * 0.36)) ** 2 <
+          1
+        )
+          plane[y * w + x] = 1;
+  }
   const out = new PNG({ width: w, height: h });
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {

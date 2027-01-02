@@ -92,12 +92,16 @@ export function fanAt(wx: number, wy: number) {
 }
 /** Tiles from the middle of the nearest shallow wash, where the last rain ran and dry shrubs stand in line; far off: 9. */
 export function rillAt(wx: number, wy: number) {
-  const at = (x: number, y: number) => surfaceNoise(x / 8 - 16.17, y / 8 + 5.81, 4163) - 0.5,
+  const at = (x: number, y: number) => surfaceNoise(x / 8 - 36.17, y / 8 + 33.81, 4163) - 0.5,
     here = at(wx, wy);
-  if (Math.abs(here) > 0.07 || surfaceNoise(wx / 6 - 30.8, wy / 6 - 9.96, 4165) < 0.47) return 9;
-  return (
+  const lasts = surfaceNoise(wx / 6 + 39.2, wy / 6 + 17.04, 4165);
+  if (Math.abs(here) > 0.12 || lasts < 0.4) return 3;
+  // (it runs out softly, and is asked for at the points of a lattice)
+  return Math.min(
+    3,
     Math.abs(here) /
-    Math.max(0.03, Math.hypot(at(wx + 0.3, wy) - here, at(wx, wy + 0.3) - here) / 0.3)
+      Math.max(0.03, Math.hypot(at(wx + 0.3, wy) - here, at(wx, wy + 0.3) - here) / 0.3) +
+      (1 - Math.min(1, (lasts - 0.4) / 0.14)) * 1.4,
   );
 }
 export const newSpot = (): DesertSpot => ({

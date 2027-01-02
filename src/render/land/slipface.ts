@@ -50,6 +50,8 @@ export interface Side {
   held: number;
   /** of a mound: how much of its steep side there is (it runs out in horns), and how high its back is */
   horn: number;
+  /** of a small dune: how far along its crest, tiles */
+  along: number;
   body: number;
 }
 export interface Slip {
@@ -76,6 +78,7 @@ export const newSlip = (): Slip => ({
       left: 1,
       held: 0,
       horn: 0,
+      along: 0,
       body: 0,
     },
   })),
@@ -394,17 +397,17 @@ const crescent: Crescent = {
 function crescentOf(x: number, y: number, small: boolean, out: Crescent) {
   const roll = (n: number) => hash2(x * 3 + n, y * 3 - n, small ? 5449 : 5443),
     // its steep side lies away from the sun, to the right and toward the viewer
-    turn = -0.35 + (roll(1) - 0.5) * 1.9,
-    size = small ? 0.58 : 0.55 + 0.7 * roll(7);
+    turn = -0.29 + (roll(1) - 0.5) * 0.7,
+    size = small ? 0.5 : 0.78 + 0.34 * roll(7);
   out.cos = Math.cos(turn);
   out.sin = Math.sin(turn);
   out.back = (0.6 + 0.3 * roll(2)) * size;
   // a crescent: its crest bends forward at both ends into horns
-  out.half = (0.6 + 0.34 * roll(3)) * size;
+  out.half = (0.74 + 0.24 * roll(3)) * size;
   // (the middle of its tile lies on it, at the tile's own level)
   out.crest = 0.07 + 0.08 * roll(4);
-  out.bend = (0.75 + 0.55 * roll(5)) / size;
-  out.lee = (0.2 + 0.1 * roll(6)) * (small ? 0.8 : 1);
+  out.bend = (0.3 + 0.4 * roll(5)) / size;
+  out.lee = (0.34 + 0.12 * roll(6)) * size;
 }
 /** Reads crescent `c` at (du, dv) from its middle into `out`; returns how high the point is, 0 to 1. */
 function onCrescent(c: Crescent, du: number, dv: number, out: Slip | null) {
@@ -413,13 +416,14 @@ function onCrescent(c: Crescent, du: number, dv: number, out: Slip | null) {
     q = dv * c.cos - du * c.sin,
     side = unit((c.half - Math.abs(q)) / (c.half - 0.08)),
     // one horn has run further ahead than the other
-    down = p - c.crest - c.bend * (q > 0 ? 1.3 : 0.55) * q * q;
+    down = p - c.crest - c.bend * (q > 0 ? 1.15 : 0.8) * q * q;
   if (out && Math.abs(q) < c.half && p > -c.back && down < 2.4 * c.lee && out.count < MANY) {
     const s = out.sides[out.count++];
     s.mound = true;
     s.ramp = s.held = s.stone = s.weak = 0;
     s.left = 1;
     s.t = 1 - down / c.lee;
+    s.along = q;
     s.wide = c.lee;
     // it runs out into its horns
     s.horn = unit((c.half - Math.abs(q)) / (c.half * 0.75));
@@ -603,15 +607,7 @@ export function paintFace(color: number[], f: Face, soft: number, matter: number
     // each slide has gone as far as it would
     reach = 1.02 + 0.24 * tongue + 0.03 * fine,
     g = Math.max(0, q) / reach;
-  if (g >= 1) {
-    // a narrow shade where the heap meets the ground
-    const k = 1 - ((g - 1) * reach * wide) / 0.07;
-    if (k > 0)
-      for (let c = 0; c < 3; c++)
-        color[c] +=
-          (WARM.shade[c] + (COLD.shade[c] - WARM.shade[c]) * cold - color[c]) * 0.42 * k * f.share;
-    return;
-  }
+  if (g >= 1) return;
   // one flank of a slide is turned to the light and one away
   const flank =
       f.along === undefined ? 0 : slideTilt(f.along - run, Math.max(0, down), wide * reach),
@@ -619,7 +615,8 @@ export function paintFace(color: number[], f: Face, soft: number, matter: number
   faceTone(Math.max(0, Math.min(1, 0.04 + g * 0.76)), away, cold, tone);
   const cover =
       f.share *
-      Math.min(1, ((1 - g) * reach * wide) / (soft * 1.6)) *
+      // (the heap at its foot goes over into the ground)
+      (1 - unit((g - 0.84) / 0.16)) *
       Math.max(0, Math.min(1, down / soft + 0.5)),
     relief = (flank * 46 * (1 - 0.5 * heap) + fine * 10 * (1 - 0.5 * g)) * (0.45 + 0.55 * away);
   for (let c = 0; c < 3; c++) {
@@ -684,14 +681,18 @@ function lightSide(
       color[c] += (WARM.crest[c] + (COLD.crest[c] - WARM.crest[c]) * cold - 6 - color[c]) * k;
   }
   if (s.horn <= 0 || share <= 0) return;
-  // the short steep side lies inside the horns. Sand has drifted over half of it: the shade is a narrow sickle
-  // under the crest that thins out into the ground before it
-  const drift = surfaceNoise(wx * 2.1 + 3, wy * 2.1, 5511),
-    g = -over / (wide * s.horn * (0.5 + 0.9 * drift) + 0.02);
+  // its steep side is the great dune's, raked by slides and narrower toward its horns, in the sand it stands on
+  const high = wide * (0.25 + 0.9 * s.horn),
+    g = -over / high;
   if (over < 0 && g < 1) {
-    const k = share * unit(s.horn * 1.3) * 0.66 * (1 - g) ** 1.3 * Math.min(1, -over / soft);
+    const tilt = slideTilt(s.along, -over, high),
+      full = share * unit(s.horn * 2),
+      dark =
+        full *
+        Math.min(1, -over / soft) *
+        (0.44 * (1 - 0.6 * g) * (1 - unit((g - 0.64) / 0.36)) - 0.34 * tilt * (1 - g));
     for (let c = 0; c < 3; c++)
-      color[c] *= 1 - k * (cold > 0.5 ? [0.46, 0.46, 0.42] : [0.32, 0.46, 0.6])[c];
+      color[c] *= 1 - Math.max(0, dark) * (cold > 0.5 ? [0.56, 0.56, 0.52] : [0.4, 0.55, 0.68])[c];
   }
-  lightCrest(color, over, share * 0.34 * s.horn, soft, cold);
+  lightCrest(color, over, share * 0.34 * s.horn, soft * 1.6, cold);
 }

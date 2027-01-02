@@ -4,7 +4,7 @@
  * themselves lie empty.
  */
 import type { PlaceBook, PlaceSpot } from '../places';
-import { desertAt, newSpot, onSlipFace } from '../desertLand';
+import { desertAt, newSpot, onSlipFace, rillAt } from '../desertLand';
 import { isOasis, kindOfOasis } from '../oases';
 
 const spot = newSpot(),
@@ -12,6 +12,8 @@ const spot = newSpot(),
 const dry = (s: PlaceSpot) => s.near > 2,
   /** out of a wadi's bed */
   firm = (s: PlaceSpot) => dry(s) && Math.abs(at(s).wadi) > 0.9;
+/** At the foot of a step, where there is shade and what rain there is runs together. */
+const shaded = (s: PlaceSpot) => dry(s) && s.oasis > 2;
 const wadi = (s: PlaceSpot) => {
   const d = at(s);
   return d.bed * Math.max(0, 1 - Math.abs(Math.abs(d.wadi) - 0.7) / 0.8);
@@ -239,6 +241,54 @@ export const DESERT_PLACES: PlaceBook = {
       thick: 2,
       size: [0.6, 0.95],
       where: (s) => (s.oasis < 2.6 ? 0 : s.near <= 1 ? 1 : s.near <= 2 ? 0.4 : 0),
+    },
+    {
+      // a line of bushes along the foot of every step, close in some stretches and open in others
+      of: [
+        D('thornbush'),
+        D('desert_grass'),
+        D('tamarisk'),
+        D('desert_grass'),
+        D('thornbush'),
+        D('young_palm'),
+      ],
+      mixed: true,
+      across: 2.6,
+      land: 0.62,
+      thick: 5,
+      size: [0.5, 1],
+      where: (s) => (shaded(s) ? (s.foot === 1 ? 1 : s.foot === 2 ? 0.3 : 0) : 0),
+    },
+    {
+      of: [D('acacia')],
+      across: 2.2,
+      land: 0.34,
+      thick: 1,
+      size: [0.68, 1.08],
+      where: (s) => (shaded(s) && s.foot === 2 && !s.bank ? 1 : 0),
+    },
+    {
+      // dry grass in the gaps of the rock and along the crests
+      of: [D('desert_grass_small'), D('desert_grass'), D('desert_grass_small')],
+      mixed: true,
+      across: 2.4,
+      land: 0.5,
+      thick: 3,
+      size: [0.6, 1],
+      where: (s) => (shaded(s) && s.bank && s.foot !== 1 ? 0.8 : 0),
+    },
+    {
+      // and the shrubs of a dry wash on both its banks
+      of: [D('tamarisk'), D('desert_grass'), D('thornbush'), D('desert_flowers')],
+      mixed: true,
+      across: 2.8,
+      land: 0.7,
+      thick: 4,
+      size: [0.55, 1.05],
+      where: (s) => {
+        const off = rillAt(s.wx, s.wy);
+        return shaded(s) && off > 0.35 && off < 1.9 ? 1 : 0;
+      },
     },
     {
       // the wadi's bushes stand along its banks

@@ -93,6 +93,7 @@ const textureOf = (c: HTMLCanvasElement) =>
   new Texture({
     source: new ImageSource({ resource: c, scaleMode: 'linear', autoGenerateMipmaps: true }),
   });
+const ease = (t: number) => Math.sin(Math.max(0, Math.min(1, t)) * 1.571) ** 2;
 /** A veil: threads of sand that leave a crest at the left and thin out to the right. */
 function veilCanvas(variant: number) {
   const w = 112,
@@ -116,7 +117,18 @@ function veilCanvas(variant: number) {
       }
       const k = (y * w + x) * 4;
       image.data.set(
-        [255, 255, 255, 205 * Math.min(1, a) * Math.sin(Math.min(1, x / 26) * 1.571) ** 2],
+        [
+          255,
+          255,
+          255,
+          // (gone before the edge of the picture on every side)
+          205 *
+            Math.min(1, a) *
+            ease(x / 30) *
+            ease((w - x) / 30) *
+            ease(y / 12) *
+            ease((h - y) / 12),
+        ],
         k,
       );
     }
