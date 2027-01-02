@@ -63,7 +63,7 @@ import { bankAt, bankShade, lightBank, lightSnow, noBank, turfBank } from './lan
 import { LaidPictures, type StoneSheet } from './land/laid';
 import { Rims } from './land/rims';
 import { SandWalls } from './land/sandWalls';
-import { lightSlip } from './land/slipface';
+import { lightSlip, spurAt } from './land/slipface';
 import { Verdure } from './land/verdure';
 import { MesaRock, redShare } from './mesaRock';
 import { MesaWash } from './mesaWash';
@@ -75,6 +75,7 @@ let map: LandscapeMap,
 // No map yet: every job is turned away until the first one arrives.
 let version = -1,
   tint = 0xffffff,
+  spring = false,
   // how much of the ground the winter's snow covers, 0..1
   winter = 0;
 /** The towns' paving: the paved tiles and the doorsteps, with the outline drawn from them. */
@@ -89,6 +90,8 @@ let lanes = new RoadPaint(0, 0, 0, 0, []);
 let snowLevels: readonly number[] = [];
 /** Rivers, falls and glaciers of the map (waterPaint.ts). */
 let channels: Channels;
+/** What the desert's rock is tinted by in spring. */
+const SPRING_ROCK = 0xf8e8d2;
 /** The sheet the current job reads, for `wildTexel`. */
 let sheet: Uint8ClampedArray;
 /** The ground of the open land: its form, layers and strokes (land/ground.ts). */
@@ -157,6 +160,7 @@ self.onmessage = async (event: MessageEvent) => {
       channels = channelsOf(map, relief.style.step, relief.tiles ?? undefined);
       version = data.version;
       tint = data.tint;
+      spring = data.season === 'spring';
       sink = data.bed ? BED_SINK : 0;
       winter = data.snow ?? 0;
       land = new LandPainter(map, relief.tiles, LANDS, data.season ?? 'summer');
@@ -255,7 +259,8 @@ self.onmessage = async (event: MessageEvent) => {
       bareTile,
       winter > 0.3,
     );
-    sandWalls.tint = tint;
+    // spring's tint takes the red from the sand; its rock keeps a deeper colour of its own
+    sandWalls.tint = spring ? SPRING_ROCK : tint;
     if (hilly) sandWalls.begin(map, relief, { x, y, w, h }, picture, bareTile, winter > 0.3);
     else sandWalls.any = false;
     rims.begin(width, height);
@@ -586,7 +591,9 @@ self.onmessage = async (event: MessageEvent) => {
         if (raised && !solid) takes = groundShade(color, terrain === Terrain.Forest, steep ?? 0);
         // every level of the sand has a tone of its own, paler and yellower the higher it lies
         if (dry > 0 && red < 1 && !solid) {
-          const up = Math.min(3, z / relief.style.step) - 1,
+          // (the tip of a spur sinks into the ground about it, and takes its tone)
+          const spur = z > 1 && relief.hold ? spurAt(relief.hold, map.w, tx, ty) : 0,
+            up = Math.min(3, z / relief.style.step - spur) - 1,
             k = Math.min(1, dry) * (1 - red) * (up < 0 ? up * 1.15 : up * 0.75);
           color[0] *= 1 + 0.06 * k;
           color[1] *= 1 + 0.076 * k;

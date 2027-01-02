@@ -400,7 +400,7 @@ function crescentOf(x: number, y: number, small: boolean, out: Crescent) {
   out.sin = Math.sin(turn);
   out.back = (0.6 + 0.3 * roll(2)) * size;
   // a crescent: its crest bends forward at both ends into horns
-  out.half = (0.44 + 0.34 * roll(3)) * size;
+  out.half = (0.6 + 0.34 * roll(3)) * size;
   // (the middle of its tile lies on it, at the tile's own level)
   out.crest = 0.07 + 0.08 * roll(4);
   out.bend = (0.75 + 0.55 * roll(5)) / size;
@@ -412,7 +412,8 @@ function onCrescent(c: Crescent, du: number, dv: number, out: Slip | null) {
   const p = du * c.cos + dv * c.sin,
     q = dv * c.cos - du * c.sin,
     side = unit((c.half - Math.abs(q)) / (c.half - 0.08)),
-    down = p - c.crest - c.bend * q * q;
+    // one horn has run further ahead than the other
+    down = p - c.crest - c.bend * (q > 0 ? 1.3 : 0.55) * q * q;
   if (out && Math.abs(q) < c.half && p > -c.back && down < 2.4 * c.lee && out.count < MANY) {
     const s = out.sides[out.count++];
     s.mound = true;
@@ -529,6 +530,8 @@ export interface Face {
   down: number;
   wide: number;
   /** the crest above the point, and the way along it, unit length */
+  /** how far along the crest the point is, tiles */
+  along?: number;
   /** how far along the crest what lies a tile down the face has come from higher up the picture */
   slant?: number;
   cx: number;
@@ -541,6 +544,46 @@ export interface Face {
   share: number;
 }
 export const face: Face = { down: 0, wide: 1, cx: 0, cy: 0, tx: 1, ty: 0, away: 1, share: 1 };
+/** How near map point (x, y) is to the tip of a thin spur of the sand desert, 0 to 1 (`holdOf`). */
+export function spurAt(hold: Float32Array, w: number, x: number, y: number) {
+  const i = Math.floor(x),
+    j = Math.floor(y),
+    u = x - i,
+    v = y - j,
+    k = j * w + i,
+    at = (n: number) => hold[n * HOLD + 3] || 0;
+  if (i < 0 || j < 0) return 0;
+  return (
+    (at(k) * (1 - u) + at(k + 1) * u) * (1 - v) + (at(k + w) * (1 - u) + at(k + w + 1) * u) * v
+  );
+}
+/** Tiles along a crest from one place where a slide may begin to the next. */
+const SLIDES = 0.085;
+/**
+ * How the slides of a long face are turned at `along` tiles of its crest and `down` tiles below it, on a face `wide`
+ * tiles high: 1 on a flank in the light, -1 on one in shade. Each begins narrow at the crest and widens downward,
+ * and where two lie over each other the higher one is seen.
+ */
+export function slideTilt(along: number, down: number, wide: number) {
+  const n = Math.floor(along / SLIDES);
+  let most = 0,
+    tilt = 0;
+  for (let i = n - 5; i <= n + 5; i++) {
+    if (hash2(i, 1, 5503) > 0.66) continue;
+    const size = 0.45 + 0.35 * hash2(i, 2, 5503) + 0.7 * hash2(i, 3, 5503) ** 3,
+      long = wide * Math.min(1.02, size),
+      half = 0.012 + down * (0.14 + 0.24 * hash2(i, 4, 5503)),
+      l = (along - (i + hash2(i, 5, 5503)) * SLIDES) / half;
+    if (l <= -1 || l >= 1) continue;
+    const e = down / (long * (1 - 0.2 * l * l));
+    if (e >= 1) continue;
+    const high = half * (1 - l * l) * (1 - e * e);
+    if (high <= most) continue;
+    most = high;
+    tilt = l * Math.min(1, down * 9) * (1 - e) ** 0.5 * Math.min(1, (1 - Math.abs(l)) * half * 34);
+  }
+  return tilt;
+}
 /**
  * Paints a face of sand over `color`: darkest right under the crest, lighter and warmer downward, with
  * slides of many widths that come down it, each to a length of its own, and a heap in the light at its foot. `soft` is how wide a pixel is, tiles, `matter` the grain of
@@ -570,19 +613,15 @@ export function paintFace(color: number[], f: Face, soft: number, matter: number
     return;
   }
   // one flank of a slide is turned to the light and one away
-  const flank = (tongueAt(cx + f.tx * 0.07, cy + f.ty * 0.07) - tongue) * Math.min(1, q * 4),
+  const flank =
+      f.along === undefined ? 0 : slideTilt(f.along - run, Math.max(0, down), wide * reach),
     heap = unit((g - 0.66 + 0.1 * fine) / 0.2);
-  faceTone(
-    Math.max(0, Math.min(1, 0.04 + g * 0.72 + 0.14 * tongue * Math.min(1, g * 3))),
-    away,
-    cold,
-    tone,
-  );
+  faceTone(Math.max(0, Math.min(1, 0.04 + g * 0.76)), away, cold, tone);
   const cover =
       f.share *
       Math.min(1, ((1 - g) * reach * wide) / (soft * 1.6)) *
       Math.max(0, Math.min(1, down / soft + 0.5)),
-    relief = (-flank * 74 * (1 - 0.6 * heap) + fine * 16 * (1 - 0.5 * g)) * (0.45 + 0.55 * away);
+    relief = (flank * 46 * (1 - 0.5 * heap) + fine * 10 * (1 - 0.5 * g)) * (0.45 + 0.55 * away);
   for (let c = 0; c < 3; c++) {
     // what has come to rest at the foot lies in the light
     tone[c] += (WARM.fan[c] + (COLD.fan[c] - WARM.fan[c]) * cold + 4 - tone[c]) * 0.7 * heap;
@@ -645,12 +684,14 @@ function lightSide(
       color[c] += (WARM.crest[c] + (COLD.crest[c] - WARM.crest[c]) * cold - 6 - color[c]) * k;
   }
   if (s.horn <= 0 || share <= 0) return;
-  // the short steep side lies inside the horns, the ground's own sand in shade
-  const g = -over / (wide * (0.3 + 0.9 * s.horn));
+  // the short steep side lies inside the horns. Sand has drifted over half of it: the shade is a narrow sickle
+  // under the crest that thins out into the ground before it
+  const drift = surfaceNoise(wx * 2.1 + 3, wy * 2.1, 5511),
+    g = -over / (wide * s.horn * (0.5 + 0.9 * drift) + 0.02);
   if (over < 0 && g < 1) {
-    const k = share * unit(s.horn * 1.5) * 0.86 * (1 - g ** 1.6) * Math.min(1, -over / soft);
+    const k = share * unit(s.horn * 1.3) * 0.66 * (1 - g) ** 1.3 * Math.min(1, -over / soft);
     for (let c = 0; c < 3; c++)
-      color[c] *= 1 - k * (cold > 0.5 ? [0.4, 0.4, 0.36] : [0.24, 0.38, 0.52])[c];
+      color[c] *= 1 - k * (cold > 0.5 ? [0.46, 0.46, 0.42] : [0.32, 0.46, 0.6])[c];
   }
-  lightCrest(color, over, share * 0.5 * s.horn, soft, cold);
+  lightCrest(color, over, share * 0.34 * s.horn, soft, cold);
 }

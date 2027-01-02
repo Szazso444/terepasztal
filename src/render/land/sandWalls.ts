@@ -15,7 +15,7 @@ import { surfaceNoise } from '../terrainMaterials';
 import { reliefHeight, slipOf, surfaceAlongRay, type TerrainRelief } from '../terrainRelief';
 import type { StoneSheet } from './laid';
 import { SandEdge, type Edge } from './sandEdge';
-import { stoneAt } from './slipface';
+import { spurAt, stoneAt } from './slipface';
 
 type RGB = readonly [number, number, number];
 const COLD: RGB = [0.76, 0.86, 1.06],
@@ -48,6 +48,8 @@ const FACES = {
 const ALONG = 31;
 /** World px a wall's top stands over its foot where it is firm. */
 const FIRM = 21;
+/** World px down the picture from one block to the next where a wall is seen from its side. */
+const ROW = 10;
 /** World px from the end of a stretch of rock in, over which it breaks down: to blocks, and then to stones. */
 const BLOCKS = 24,
   STONES = 9,
@@ -152,6 +154,7 @@ export class SandWalls {
     this.shift = (map.originX - map.originY) * 32;
     const columns = new Map<number, Column[]>(),
       edges: Edge[] = [],
+      sides: Edge[] = [],
       { w, h } = map;
     for (let y = Math.max(1, area.y - 5); y < Math.min(h - 2, area.y + area.h + 5); y++)
       for (let x = Math.max(1, area.x - 5); x < Math.min(w - 2, area.x + area.w + 5); x++) {
@@ -163,6 +166,9 @@ export class SandWalls {
         if (x > area.x - 4 && y > area.y - 4 && x < area.x + area.w + 3 && y < area.y + area.h + 3)
           edges.push(...this.edges.get(k)!);
         const open = free(k) && free(k + 1) && free(k + w) && free(k + w + 1);
+        if (open)
+          for (const e of this.edges.get(k)!)
+            if (Math.abs(e.nx + e.ny) < 0.7 && e.stone > 0.4) sides.push(e);
         for (const [c, column] of own) {
           column.free = open;
           const list = columns.get(c);
@@ -189,6 +195,7 @@ export class SandWalls {
     if (this.sheet) {
       this.data = this.sheet.data;
       for (const r of runs) this.wall(r.first, r.list, pieces);
+      for (const e of sides) this.buttress(e, pieces);
       pieces.sort((a, b) => a.d - b.d || a.X - b.X || a.size - b.size);
       this.pieces = pieces;
     }
@@ -302,7 +309,15 @@ export class SandWalls {
                 (mine[0] * (1 - u) + mine[1] * u) * (1 - v) + (mine[2] * (1 - u) + mine[3] * u) * v;
             edges.push({
               ...{ ax: ends[0], ay: ends[1], bx: ends[2], by: ends[3], nx, ny },
-              ...{ hi: l * step, lo: (l - 1) * step, stone, own: own * falls },
+              ...{
+                hi: l * step,
+                lo: (l - 1) * step,
+                stone,
+                own:
+                  own *
+                  falls *
+                  (1 - spurAt(relief.hold!, w, (ends[0] + ends[2]) / 2, (ends[1] + ends[3]) / 2)),
+              },
             });
             let [X0, D0, X1, D1] = [
               (ends[0] - ends[1]) * 32 * FINE,
@@ -512,6 +527,51 @@ export class SandWalls {
         out.push(p);
         return;
       }
+  }
+  /**
+   * Where the rock of a step is seen from its side, blocks stand one before the other down the picture, half in the
+   * slope: every row of the world has one where edge `e` crosses it, as long as the rock lasts.
+   */
+  private buttress(e: Edge, out: Piece[]) {
+    const { originX: ox, originY: oy, seed } = this.map,
+      down = (ox + oy) * 16,
+      a = (e.ax + e.ay) * 16 + down,
+      b = (e.bx + e.by) * 16 + down,
+      n = Math.ceil(Math.min(a, b) / ROW);
+    if (n * ROW >= Math.max(a, b)) return;
+    const t = (n * ROW - a) / (b - a),
+      x = e.ax + (e.bx - e.ax) * t,
+      y = e.ay + (e.by - e.ay) * t,
+      roll = (q: number) =>
+        hash2(n * 7 + q, Math.round(x + ox) * 3 + q, seed + 5641 + Math.round(e.hi)),
+      // a run of them, and then sand again
+      last = unit((surfaceNoise((x + ox) / 2.1 + 178, (y + oy) / 2.1 + e.hi, 5643) - 0.36) / 0.16);
+    if (last < 0.15 || roll(0) < 0.12) return;
+    const left = e.nx < e.ny,
+      id = roll(1) < 0.3 ? 'blocks' : roll(1) < 0.55 ? 'crag_leaning' : left ? 'fall_l' : 'fall_r',
+      f = this.sheet!.frames[id];
+    if (!f) return;
+    const w = (17 + 15 * roll(2)) * (0.55 + 0.45 * last),
+      high = (f.h * w) / f.w,
+      X = (x - y) * 32 + (left ? -1 : 1) * w * (0.16 + 0.16 * roll(3)),
+      p: Piece = {
+        ...{
+          id,
+          X,
+          Y: (x + y) * 16 - e.lo + 1 + 4 * roll(4),
+          size: (w * this.sheet!.resolution) / f.w,
+        },
+        ...{ flip: id === 'crag_leaning' && left, sunk: 0.14, lean: 0, fall: 0, d: x + y + 0.3 },
+        ...{ lo: e.lo, hi: e.hi, back: null, from: 0 },
+      };
+    // (not before the faces of a wall)
+    if (
+      out.some(
+        (o) => o.back && Math.abs(o.X - X) < o.back.length * 0.62 && Math.abs(o.Y - p.Y) < 24,
+      )
+    )
+      return;
+    if (this.seen(p, w * 0.9, high)) out.push(p);
   }
   private rimStone(X: number, c: Column, a: number, b: number, out: Piece[]) {
     const id = a < 0.3 ? 'blocks' : 'stones',

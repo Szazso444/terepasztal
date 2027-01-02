@@ -497,6 +497,7 @@ function forms(season: Season): Forms {
         f.ty = 0;
         f.away = 1;
         f.slant = DOWNHILL * 0.34;
+        f.along = b * DOWNHILL;
         f.share = step((high - 0.15) / 0.45) * field;
         // a low ridge is round on top
         paintFace(color, f, soft + 0.3 * (1 - f.share) * (1 - f.share), matterAt, sand.frost);
@@ -521,6 +522,7 @@ function forms(season: Season): Forms {
           f.ty = 0;
           f.away = 0.9;
           f.slant = DOWNHILL * 0.3;
+          f.along = undefined;
           f.share = 0.38 * step((tall - 0.06) / 0.4);
           paintFace(color, f, soft, matterAt, sand.frost);
         }

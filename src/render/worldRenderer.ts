@@ -2464,7 +2464,7 @@ export class WorldRenderer {
     this.treeSway.update(dt, wind, view);
     this.banks.blow(dt, this.waterClock, wind);
     this.dustDrift.update(dt, wind, view);
-    this.duneLife.update(dt, wind, view);
+    this.duneLife.update(dt, wind, view, season === 'winter');
     this.landscape.blow(dt, wind);
     this.leafFall.root.visible = true;
     this.leafFall.update(dt, wind, season, this.treeSway.inView(view));

@@ -464,11 +464,18 @@ export class SandEdge {
       shade *= 0.9;
     }
     // the dark right under the lip
-    const hang = surfaceNoise(x * 1.7 + 4, y * 1.7, 5473);
-    shade = Math.max(
-      shade,
-      (0.76 + 0.3 * turned) * (0.78 + 0.5 * hang) * (1 - unit((far - 0.6) / (2 + 3.4 * hang))),
+    // deep and broad below an overhang, a thread elsewhere, and none where sand has slid over the lip
+    const hang = unit(
+      (surfaceNoise(x * 1.5 + 4, y * 1.5, 5473) * 0.65 +
+        surfaceNoise(x * 4.3, y * 4.3 + level, 5474) * 0.35 -
+        0.34) /
+        0.3,
     );
+    if (hang > 0)
+      shade = Math.max(
+        shade,
+        (0.9 + 0.3 * turned) * Math.min(1, hang * 1.6) * (1 - unit((far - 0.3) / (0.8 + 7 * hang))),
+      );
     if (shade > 0.004) {
       const k = Math.min(0.92, shade) * share;
       for (let c = 0; c < 3; c++) color[c] *= 1 - k * (cold ? DIM_COLD[c] : DIM[c]);

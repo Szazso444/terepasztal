@@ -174,6 +174,8 @@ export class DuneLife {
   private pictures: { veils: Texture[]; puff: Texture } | null = null;
   private devil = { run: -1, x: 0, y: 0 };
   private t = 0;
+  /** winter: the sand that flies is as pale as the sand it comes from */
+  private cold = false;
 
   constructor(
     private readonly layer: Container,
@@ -207,7 +209,12 @@ export class DuneLife {
   }
 
   /** `dt` seconds on (0 while the game is paused), `view` in world px. */
-  update(dt: number, wind: WindState, view: View) {
+  update(dt: number, wind: WindState, view: View, cold = false) {
+    if (cold !== this.cold) {
+      this.cold = cold;
+      for (const s of this.smokes) for (const v of s.veils) setOwnTint(v, SMOKE[+cold]);
+      this.puffs.forEach((p, k) => setOwnTint(p, dust(k, cold)));
+    }
     if (this.still || view.w > 3200) return this.hide();
     this.t += dt;
     this.smoke(wind, view);
@@ -243,7 +250,12 @@ export class DuneLife {
       }
       for (let q = 0; q < VEILS; q++) {
         const from = s.from[q],
-          veil = (s.veils[q] ??= this.sprite(this.art().veils[(j + q) % 3], 0.03, 0.55, SMOKE));
+          veil = (s.veils[q] ??= this.sprite(
+            this.art().veils[(j + q) % 3],
+            0.03,
+            0.55,
+            SMOKE[+this.cold],
+          ));
         veil.visible = !!from;
         if (!from) continue;
         const k = (time / life - run + lot(j, q, 727) * 0.25) % 1,
@@ -291,12 +303,7 @@ export class DuneLife {
       seen = this.ground.open(x, y),
       p = this.point(x, y);
     for (let k = 0; k < PUFFS; k++) {
-      const s = (this.puffs[k] ??= this.sprite(
-          this.art().puff,
-          0.5,
-          0.5,
-          k % 3 === 1 ? DUST_DARK : DUST,
-        )),
+      const s = (this.puffs[k] ??= this.sprite(this.art().puff, 0.5, 0.5, dust(k, this.cold))),
         f = k / (PUFFS - 1),
         turn = time * (7.5 - 3 * f) + k * 1.9,
         wide = (0.13 + 0.27 * f ** 1.4 + (k === 0 ? 0.2 : 0)) * (0.6 + 0.4 * up);
@@ -381,6 +388,8 @@ export class DuneLife {
   }
 }
 /** Sand in the air is paler than on the ground. */
-const SMOKE = 0xfff0c8,
-  DUST = 0xe9c78c,
-  DUST_DARK = 0xbd8e54;
+/** Each in the warm seasons, and in winter. */
+const SMOKE = [0xfff0c8, 0xf2e8d2],
+  DUST = [0xe9c78c, 0xd8c8a8],
+  DUST_DARK = [0xbd8e54, 0xa8957a];
+const dust = (k: number, cold: boolean) => (k % 3 === 1 ? DUST_DARK : DUST)[+cold];
