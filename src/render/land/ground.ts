@@ -214,23 +214,36 @@ export function frayOf(edge: Edge) {
       v = hash2(n, 4, own),
       // tongues lean either way, streaks all lie along the wind
       slant = edge === 'drifts' ? lean : (hash2(n, 5, own) - 0.5) * lean;
-    for (let y = -Math.ceil(ry * 1.6); y <= ry * 1.6; y++)
-      for (let x = -Math.ceil(rx * 1.6); x <= rx * 1.6; x++) {
+    for (let y = -Math.ceil(ry * 1.6); y <= ry * 1.6; y++) {
+      // of a soft shape only the stretch of the row that it can reach, by the ellipse a little larger
+      let from = -Math.ceil(rx * 1.6),
+        to = rx * 1.6;
+      if (soft) {
+        const p = 1 / (rx * rx) + (slant * slant) / (ry * ry),
+          q = (y * slant) / (ry * ry),
+          d = q * q - p * ((y * y) / (ry * ry) - 1.75);
+        if (d < 0) continue;
+        from = Math.max(from, Math.floor((q - Math.sqrt(d)) / p));
+        to = Math.min(to, Math.ceil((q + Math.sqrt(d)) / p));
+      }
+      for (let x = from; x <= to; x++) {
         const a = (soft ? x : x + slant * y) / rx,
           b = (soft ? y - slant * x : y) / ry;
         // well outside, whatever its soft rim
         if (a * a + b * b > 1.75) continue;
         const k = ((cy + y + 2 * FRAY) % FRAY) * FRAY + ((cx + x + 2 * FRAY) % FRAY),
-          far = Math.hypot(a, b);
+          far = Math.sqrt(a * a + b * b);
         if (!soft) {
           if (far <= 1) out[k] = v;
           continue;
         }
         // a flat shape shows its rim as a stair of pixels, so a texel takes as much of it as it covers
-        const steep = Math.hypot(a / rx - (slant * b) / ry, b / ry) / Math.max(1e-6, far),
+        const across = a / rx - (slant * b) / ry,
+          steep = Math.sqrt(across * across + (b / ry) ** 2) / Math.max(1e-6, far),
           cover = Math.min(1, (1 - far) / steep + 0.5);
         if (cover > 0) out[k] += (v - out[k]) * cover;
       }
+    }
   }
   return (fraySheets[edge] = out);
 }

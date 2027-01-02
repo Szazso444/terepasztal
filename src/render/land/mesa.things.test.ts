@@ -3,6 +3,7 @@ import { Matrix } from 'pixi.js';
 import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';
 import atlas from '../../../public/assets/land_mesa.json';
+import { levelAt } from '../../world/elevation';
 import { generateMap } from '../../world/mapgen';
 import { Biome, Terrain, climateAtIndex } from '../../world/tiles';
 import type { BankContext } from '../riverBank';
@@ -10,8 +11,10 @@ import { coatOf } from '../seasonCoat';
 import { cloudAt } from './dustDrift';
 import { mesaPicture, mixTint, redStone, stoneTint } from './mesaProps';
 import { atFoot, inMesa, inWash, lushAt, wallsBehind, washBeside } from './mesaLush';
+import { mesaSnow } from './mesaSnow';
 import { minesIn } from './mesaSites';
 import { MESA_SITES } from './places/mesa';
+import { buildRelief, reliefHeight } from '../terrainRelief';
 import { stripOf } from '../cutout';
 import { lonely, placeAt, placesFor, tiedToTile } from './places';
 import { wheelMatrix } from './windWheel';
@@ -40,28 +43,83 @@ describe('what stands in the red country', () => {
   it('takes hoar and no autumn, and the little snow in the shade is there in winter alone', () => {
     for (const key of Object.keys(atlas.frames))
       expect(['none', 'rime', 'stone', 'winter'], key).toContain(coatOf(key));
-    expect(coatOf('land_mesa/snow_foot_a')).toBe('winter');
+    expect(coatOf('land_mesa/snow_lee_a')).toBe('winter');
+    // the stones are no whiter than the ground beside them
+    expect(coatOf('land_mesa/blocks_a')).toBe('rime');
+    expect(coatOf('land_mesa/adit_x')).toBe('rime');
   });
 
-  it('has snow only in the lee of something and at the shaded foot of a wall', () => {
-    let lee = 0,
-      foot = 0;
+  it('has pieces of snow only in the lee of something', () => {
+    let lee = 0;
     for (const [x, y] of red) {
       const here = placesFor(map, x, y, open);
       for (const p of here) {
         if (!/snow_/.test(p.id)) continue;
+        lee++;
         expect(p.flat).toBe(true);
-        if (/lee/.test(p.id)) {
-          lee++;
-          expect(here.some((q) => !q.flat && Math.hypot(q.x - p.x, q.y - p.y) < 0.4)).toBe(true);
-        } else {
-          foot++;
-          expect(atFoot(map, x, y) && wallsBehind(map, x, y).x).toBe(true);
-        }
+        expect(here.some((q) => !q.flat && Math.hypot(q.x - p.x, q.y - p.y) < 0.4)).toBe(true);
       }
     }
     expect(lee).toBeGreaterThan(10);
-    expect(foot).toBeGreaterThan(3);
+  });
+
+  it('lays the snow of its ground at shaded walls and on terraces, next to none on open floor', () => {
+    const relief = buildRelief(map, new Set()),
+      sum = { shade: [0, 0], table: [0, 0], floor: [0, 0] };
+    for (const [x, y] of red) {
+      if (x < 3 || y < 3 || x > map.w - 4 || y > map.h - 4) continue;
+      const up = levelAt(map, x, y),
+        near = [-2, -1, 0, 1, 2].flatMap((a) =>
+          [-2, -1, 0, 1, 2].map((b) => levelAt(map, x + a, y + b) - up),
+        ),
+        kind =
+          levelAt(map, x - 1, y) > up + 1
+            ? 'shade'
+            : near.some((l) => l !== 0)
+              ? null
+              : up > 0
+                ? 'table'
+                : 'floor';
+      if (!kind) continue;
+      for (const [a, b] of [
+        [-0.2, 0],
+        [0.2, 0.2],
+        [0, -0.3],
+      ]) {
+        const z = reliefHeight(map, relief, x + a, y + b),
+          much = mesaSnow(map, relief, x + a, y + b, z, 0);
+        expect(much).toBeGreaterThanOrEqual(0);
+        expect(much).toBeLessThan(0.95);
+        sum[kind][0] += much;
+        sum[kind][1]++;
+      }
+    }
+    const [shade, table, floor] = [sum.shade, sum.table, sum.floor].map(([m, n]) => {
+      expect(n).toBeGreaterThan(20);
+      return m / n;
+    });
+    expect(shade).toBeGreaterThan(0.15);
+    expect(shade).toBeGreaterThan(3 * table);
+    expect(floor).toBeLessThan(0.02);
+  });
+
+  it('lets no cactus of a drift stand before a juniper, nor the other way round', () => {
+    const tall: { x: number; y: number; id: string }[] = [];
+    for (const [x, y] of red)
+      for (const p of placesFor(map, x, y, open))
+        if (/saguaro|juniper/.test(p.id) && !p.shadow && near(x, y, p) === 0) tall.push(p);
+    let covered = 0,
+      pairs = 0;
+    for (const p of tall)
+      for (const q of tall) {
+        if (/saguaro/.test(p.id) === /saguaro/.test(q.id)) continue;
+        pairs++;
+        const across = Math.abs(p.x - p.y - q.x + q.y),
+          deep = p.x + p.y - q.x - q.y;
+        if (across < 0.4 && deep > 0 && deep < 2) covered++;
+      }
+    expect(pairs).toBeGreaterThan(20);
+    expect(covered).toBe(0);
   });
 
   it('keeps every cactus off the water', () => {
@@ -112,7 +170,7 @@ describe('what stands in the red country', () => {
       if (!here.some((p) => tall.test(p.id) || /sage|prickly|yucca/.test(p.id))) continue;
       seen++;
       const built = { ...open, occupied: (a: number, b: number) => a === x - 1 && b === y },
-        left = placesFor(map, x, y, built).filter((p) => !p.shadow);
+        left = placesFor(map, x, y, built).filter((p) => !p.shadow && !p.flat);
       expect(left.some((p) => tall.test(p.id))).toBe(false);
       const own = placeAt(map, x, y) ?? [];
       expect(

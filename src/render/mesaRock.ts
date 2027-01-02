@@ -5,7 +5,7 @@
  * raised ground of the mesa only; no other land's rock is touched.
  */
 import { surfaceNoise } from './terrainMaterials';
-import { plateAt, borderAt, FORM, crackAt, insideOf, inward, skirtFrom } from './mesaCliff';
+import { plateAt, borderAt, FORM, insideOf, inward, skirtFrom } from './mesaCliff';
 import { hash2 } from '../engine/rng';
 import {
   reliefHeight,
@@ -96,11 +96,13 @@ export function redShare(relief: TerrainRelief, w: number, h: number, x: number,
 }
 
 /** Heights a tile along either axis that a chunk with cliffs is read from, sharp and plain. */
-const FINE = [40, 28] as const;
+const FINE = [28, 16] as const;
 /** Tiles between two fans of gravel. */
 const FANS = 13;
 /** World px between two points of the surface from which it is a wall and no slope. */
 const LEAP = 5;
+/** Finer points along a wall to each of the surface's. */
+const SUB = 5;
 /** Points along the side of a block that a line of sight passes in one leap. */
 const BLOCK = 4;
 /** Points a tile of the slow noises. */
@@ -146,6 +148,8 @@ export class MesaRock {
    * it is first asked for (below 0: not yet): a cliff is searched many times over for each pixel.
    */
   private heights = new Float32Array(0);
+  /** the same `SUB` times finer, asked for along the walls alone */
+  private sharp = new Float32Array(0);
   /**
    * Slow noises over the chunk, `COARSE` points a tile, worked out where first asked for: how much
    * sand lies on a top, where the floor is cracked, and how the plain steps down.
@@ -200,8 +204,10 @@ export class MesaRock {
     this.rows = (h + reach + 4) * this.fine;
     if (this.heights.length < this.cols * this.rows) {
       this.heights = new Float32Array(this.cols * this.rows);
+      this.sharp = new Float32Array(this.cols * this.rows * SUB * SUB);
     }
     this.heights.fill(-1, 0, this.cols * this.rows);
+    this.sharp.fill(-1, 0, this.cols * this.rows * SUB * SUB);
     this.across = Math.ceil(this.cols / BLOCK);
     const blocks = this.across * Math.ceil(this.rows / BLOCK);
     if (this.tops.length < blocks) {
@@ -287,9 +293,21 @@ export class MesaRock {
       B = this.node(i + 1, j),
       C = this.node(i, j + 1),
       D = this.node(i + 1, j + 1);
-    // a wall is a leap between two points: where it lies is read exactly, as its rim is drawn there
-    if (Math.max(A, B, C, D) - Math.min(A, B, C, D) > LEAP)
-      return reliefHeight(this.map, this.relief, x, y);
+    // a wall is a leap between two points: where it lies is read on a grid finer than a pixel, for its rim
+    // is drawn there; many lines of sight ask for the same points
+    if (Math.max(A, B, C, D) - Math.min(A, B, C, D) > LEAP) {
+      const m = Math.round(a * SUB),
+        n = Math.round(b * SUB),
+        k = n * this.cols * SUB + m,
+        z = this.sharp[k];
+      if (z >= 0) return z;
+      return (this.sharp[k] = reliefHeight(
+        this.map,
+        this.relief,
+        this.hx + m / (SUB * this.fine),
+        this.hy + n / (SUB * this.fine),
+      ));
+    }
     return (A * (1 - u) + B * u) * (1 - v) + (C * (1 - u) + D * u) * v;
   }
   /** How high the surface is that the camera sees over ground point (bx, by) (`surfaceAlongRay`). */
@@ -441,14 +459,17 @@ export class MesaRock {
       m = relief.mesa!,
       // between two lands a bank is earth more than rock, and never dark
       mixed = !(m[q] && m[q + 1] && m[q + map.w] && m[q + map.w + 1]),
-      wall = ground
-        ? 0
-        : unit((steep / TILE_SIDE_PX - 0.7) / 0.6) *
-          (mixed ? 0.25 : 1) *
-          // a low step worn down is a bank of earth, dark by its slope alone
-          (1 - 0.85 * Math.min(1, 2 * worn) * (1 - tall));
+      // the last of a flat top is no rock face, though the fall is measured across its edge
+      flat = low > Math.min(a, b, c0, d0) && z - low * style.step < 0.6,
+      wall =
+        ground || flat
+          ? 0
+          : unit((steep / TILE_SIDE_PX - 0.7) / 0.6) *
+            (mixed ? 0.25 : 1) *
+            // a low step worn down is a bank of earth, dark by its slope alone
+            (1 - 0.85 * Math.min(1, 2 * worn) * (1 - tall));
     this.walls[p] = wall;
-    let shade = levelLight(sun);
+    let shade = flat ? LEVEL : levelLight(sun);
     if (ground) {
       const lies = unit((foot - 0.8 - 0.7 * skirtFrom(wx, wy)) / 8);
       this.pale(x, y, z, color, red * high * (1 - lies));
@@ -480,9 +501,9 @@ export class MesaRock {
       // a soft lighter lip, worn round: widest where the sun meets it
       const deep =
           insideOf(low, a, b, c0, d0, u, v, wx, wy, worn, bends, q) + FORM.layers[5] * (1 - sharp),
-        lip = 1 - unit((deep - 0.02) / 0.17);
+        lip = 1 - unit((deep - 0.02) / 0.09);
       for (let c = 0; c < 3; c++)
-        color[c] += (LIP[c] - color[c]) * 0.55 * lip * high * (1 - 0.6 * worn);
+        color[c] += (LIP[c] - color[c]) * 0.16 * lip * high * (1 - 0.6 * worn);
     }
     if (wall > 0) {
       const tone = surfaceNoise(wx * 1.4, wy * 1.4, 4141);
@@ -560,25 +581,25 @@ export class MesaRock {
       slow = this.slowly(0, wx, wy) - 0.44,
       deep = at(bends.of(level)) + slow * 0.16,
       // the wind sweeps the rim bare to a slab with a broken edge, and lays its sand against the wall behind
-      // plate by plate: one is swept bare or it is not, by where its middle lies
-      near =
-        deep > 0.5 && deep < 0.92
-          ? plateAt(
-              wx + 0.16 * (surfaceNoise(wx * 4.1, wy * 4.1, 4177) - 0.5),
-              wy + 0.16 * (surfaceNoise(wx * 4.1 + 9, wy * 4.1, 4179) - 0.5),
-            )
-          : null,
+      // plate by plate: one is swept bare or it is not, half of them by the rim and few in the middle
+      near = plateAt(
+        wx + 0.16 * (surfaceNoise(wx * 4.1, wy * 4.1, 4177) - 0.5),
+        wy + 0.16 * (surfaceNoise(wx * 4.1 + 9, wy * 4.1, 4179) - 0.5),
+      ),
       swept = (px: number, py: number, id: number) =>
-        landAt(bends.of(level), w, h, px - map.originX, py - map.originY) +
-          0.26 * (hash2(id, 1, 4153) - 0.5) <
-        0.68,
-      here = near ? swept(near.x, near.y, near.id) : deep <= 0.5,
-      there = near ? swept(near.nextX, near.nextY, near.next) : here,
-      // an edge covers a pixel by as much of it as it fills
-      half = near ? 0.5 + 0.5 * Math.min(1, near.edge / 0.018) : 1,
+        hash2(id, 1, 4153) <
+        0.6 -
+          0.54 *
+            unit((landAt(bends.of(level), w, h, px - map.originX, py - map.originY) - 0.52) / 0.36),
+      here = swept(near.x, near.y, near.id),
+      there = swept(near.nextX, near.nextY, near.next),
+      // to the sun it runs out under the sand, on the other side it breaks off
+      toRight =
+        ((near.x - near.nextX - near.y + near.nextY) * (here ? -1 : 1)) /
+        (Math.abs(near.x - near.nextX) + Math.abs(near.y - near.nextY) || 1),
+      half = 0.5 + 0.5 * Math.min(1, near.edge / (toRight > 0.1 ? 0.018 : 0.13)),
       bare =
-        (here ? (there ? 1 : half) : there ? 1 - half : 0) *
-        (near ? 0.72 + 0.28 * hash2(near.id, 4, 4181) : 1),
+        (here ? (there ? 1 : half) : there ? 1 - half : 0) * (0.6 + 0.4 * hash2(near.id, 4, 4181)),
       blown =
         unit((at(bends.of(level + 1)) + slow * 0.2 - 0.06) / 0.2) *
         (0.3 + 0.7 * bends.tall(k, u, v)),
@@ -593,28 +614,36 @@ export class MesaRock {
         0.9 *
         share *
         (1 - keep * (1 - 0.6 * bare));
-    // where the slab ends it drops by a finger: a lit brink, and its shade on the sand, longest to the right
-    if (near && here !== there && near.edge < 0.06 && blown < 0.9) {
-      const runs = share * (1 - blown) * (0.35 + 0.65 * hash2(near.id + near.next, 2, 4155)),
-        dx = near.x - near.nextX,
-        dy = near.y - near.nextY,
-        right = (dx - dy) / (Math.abs(dx) + Math.abs(dy) || 1),
+    // where it breaks off it drops by a finger: a lit brink, and its shade on the sand
+    if (here !== there && near.edge < 0.06 && blown < 0.9) {
+      const runs =
+          share *
+          (1 - blown) *
+          unit((toRight - 0.05) / 0.5) *
+          (0.3 + 0.7 * hash2(near.id + near.next, 2, 4155)),
         crest = here ? 1 - unit((near.edge - 0.012) / 0.014) : 0,
-        shadow = here ? 0 : 1 - unit((near.edge - 0.01) / (0.022 + 0.02 * unit(right)));
+        shadow = here ? 0 : 1 - unit((near.edge - 0.01) / 0.036);
       for (let c = 0; c < 3; c++) {
-        color[c] *= 1 - (0.2 + 0.14 * unit(right)) * shadow * runs;
-        color[c] += (LIP[c] - color[c]) * 0.45 * crest * runs;
+        color[c] *= 1 - 0.26 * shadow * runs;
+        color[c] += (LIP[c] - color[c]) * 0.3 * crest * runs;
       }
-    } else if (
-      near &&
-      here &&
-      there &&
-      near.edge < 0.02 &&
-      hash2(near.id + near.next, 3, 4157) < 0.3
-    ) {
+    } else if (here && there && near.edge < 0.02 && hash2(near.id + near.next, 3, 4157) < 0.3) {
       // a joint between two of them shows here and there
-      const k = 0.2 * (1 - unit((near.edge - 0.004) / 0.014)) * share * (1 - blown);
+      const k = 0.14 * (1 - unit((near.edge - 0.004) / 0.014)) * share * (1 - blown);
       for (let c = 0; c < 3; c++) color[c] *= 1 - k;
+    }
+    this.sill(wx, wy, color, 0.8 * share * (1 - blown) * unit((deep - 0.6) / 0.1));
+    // what fell from the wall behind lies strewn before its skirt
+    if (blown > 0.2) {
+      gravel(
+        wx + 5,
+        wy,
+        color,
+        0.9 *
+          share *
+          unit((blown - 0.2) / 0.5) *
+          unit((surfaceNoise(wx * 0.8, wy * 0.8, 4183) - 0.42) / 0.14),
+      );
     }
     if (hollow > 0.25) gravel(wx, wy, color, share * unit((hollow - 0.25) / 0.4));
   }
@@ -681,7 +710,11 @@ export class MesaRock {
       this.crackle(wx, wy, color, pan, 0.6);
     }
     this.fan(wx, wy, color, a);
-    // here and there the plain steps down by a hand's breadth of rock
+    this.sill(wx, wy, color, a);
+  }
+  /** Here and there open ground steps down by a hand's breadth of rock. */
+  private sill(wx: number, wy: number, color: number[], a: number) {
+    if (a <= 0) return;
     const n = this.slowly(2, wx, wy) - 0.52;
     if (n > -0.03 && n < 0.012) {
       let runs = unit((surfaceNoise(wx * 0.33 - 5, wy * 0.33, 4135) - 0.5) / 0.08) * a;
@@ -710,17 +743,13 @@ export class MesaRock {
     const n = this.slowly(1, wx, wy),
       much = unit((n - from) / 0.2) * share;
     if (much <= 0) return;
-    // wide plates with a finer net in some of them; a line runs broad here, thins there and gives out
-    const press = surfaceNoise(wx * 1.1 + 9, wy * 1.1, 4159),
-      fine = unit((surfaceNoise(wx * 0.6, wy * 0.6 + 4, 4161) - 0.5) / 0.1),
-      from2 = 0.25 + 0.75 * unit((0.62 - press) / 0.34),
-      line = Math.max(
-        unit((crackAt(wx * 0.6, wy * 0.6) - 0.42 - 0.5 * from2) / 0.2),
-        fine > 0
-          ? 0.7 * fine * unit((crackAt(wx * 1.15 + 5, wy * 1.15) - 0.15 - 0.6 * from2) / 0.3)
-          : 0,
-      ),
-      k = 1 - 0.36 * line * much;
+    // the sides of dried plates, each line a hair that broadens and thins on its way and is lost at the rim
+    const e = plateAt(
+        wx * 0.85 + 0.1 * (surfaceNoise(wx * 3.7, wy * 3.7, 4159) - 0.5) + 31,
+        wy * 0.85 + 0.1 * (surfaceNoise(wx * 3.7, wy * 3.7 + 7, 4161) - 0.5),
+      ).edge,
+      broad = 0.012 * unit((surfaceNoise(wx * 0.9, wy * 0.9 + 4, 4163) - 0.4) / 0.2),
+      k = 1 - 0.2 * (1 - unit((e - broad * 0.4) / (broad + 0.006))) * much * unit(broad / 0.006);
     for (let c = 0; c < 3; c++) color[c] *= k;
   }
   /** Whether all the ground between the four tiles round map point (x, y) is level. */

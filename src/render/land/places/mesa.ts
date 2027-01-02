@@ -33,6 +33,18 @@ export const MESA_SITES: readonly Site[] = [
     pieces: [
       m('water_tower', -0.35, -0.3),
       m('windpump', 0.75, -0.55),
+      m('trodden_stop', 0.2, -0.42, {
+        over: [
+          [-1, 0],
+          [1, -1],
+          [0, -1],
+          [0, 1],
+          [1, 0],
+        ],
+      }),
+      m('tuft_e', -0.78, -0.28, { scale: 0.7 }),
+      m('stones_few', 0.05, 0.02, { scale: 0.75 }),
+      m('tuft_d', 1.12, -0.42, { scale: 0.7 }),
       m('yucca_low', -1.05, 0.5),
       m('tuft_c', -0.35, 0.75),
       m('prickly_pear', 1.25, 0.35),
@@ -63,6 +75,14 @@ export const MESA_SITES: readonly Site[] = [
     by: 'water stop',
     pieces: [
       m('wagon_wreck', 0, 0),
+      m('trodden_wagon', 0, 0, {
+        over: [
+          [0, -1],
+          [0, -2],
+        ],
+      }),
+      m('tuft_e', 0.42, 0.1, { scale: 0.75 }),
+      m('stones_few', -0.35, 0.5, { scale: 0.8 }),
       m('skull', 0.35, 1.2),
       m('tuft_b', -0.85, -0.1),
       m('tumbleweed_rest', 1.2, -0.1),
@@ -130,8 +150,8 @@ export const MESA_SITES: readonly Site[] = [
     whole: 1,
     pieces: [
       m('saguaro_giant', 0, -0.1),
-      m('saguaro_arm', 0.95, -0.6, { scale: 0.95 }),
-      m('saguaro_young', 0.55, 0.3, { scale: 1.2 }),
+      m('saguaro_lean', 0.95, -0.6),
+      m('saguaro_clump', 0.6, 0.3),
       m('prickly_pear', -0.85, 0.35),
       m('tuft_c', 0.2, 0.95),
       m('tuft_b', 1.3, 0.3),
@@ -172,6 +192,38 @@ export const MESA_SITES: readonly Site[] = [
     whole: 1,
     pieces: [m('red_ledge', 0, 0), m('barrel_cacti', 0.95, 0.35), m('tuft_a', -0.7, 0.6)],
   },
+  // low company for the wagon and the water stop, on the bare floor between them
+  ...(['the wagon that stayed', 'water stop'] as const).map((by, k): Site => ({
+    name: `grass by ${by}`,
+    low: true,
+    odds: 1,
+    lush: [0, 0.12],
+    whole: 1,
+    by,
+    toward: k ? 'the wagon that stayed' : 'water stop',
+    many: k ? 1 : 2,
+    pieces: [
+      m('tuft_c', 0, 0, { scale: 1.1 }),
+      m('red_stones', 0.6, -0.25),
+      m('tuft_d', -0.45, 0.5),
+      m('tuft_e', 0.55, 0.45, { scale: 0.8 }),
+      m('stones_few', -0.75, -0.2, { scale: 0.85 }),
+    ],
+    or: [
+      [
+        m('blocks_c', 0, 0),
+        m('tuft_a', 0.65, 0.35),
+        m('tuft_f', -0.55, 0.45),
+        m('stones_few', 0.15, 0.85, { scale: 0.8 }),
+      ],
+      [
+        m('sage_dry', 0, 0),
+        m('tuft_b', 0.6, -0.2),
+        m('tuft_c', 0.15, 0.7),
+        m('stones_few', -0.7, 0.3),
+      ],
+    ],
+  })),
   // the tables have life of their own, a few things each, bare rock between
   {
     name: 'on the table',
@@ -197,8 +249,8 @@ export const MESA_SITES: readonly Site[] = [
     low: true,
     many: 3,
     pieces: [
-      m('saguaro_tall', 0, 0),
-      m('saguaro_grey', 0.75, 0.05),
+      m('saguaro_dead', 0, 0),
+      m('saguaro_low', 0.85, -0.05),
       m('yucca_low', -0.35, 0.8),
       m('tuft_c', 0.65, 0.8),
     ],
@@ -229,23 +281,35 @@ export const MESA_PLACES: PlaceBook = {
       land: 0.4,
       thick: 0.3,
       size: [0.8, 1.1],
-      where: (s) => (s.rim || s.water ? 0 : unit((s.lush - 0.4) / 0.3)),
+      // trees and cacti each have their own stretches
+      where: (s) => (s.rim || s.water || s.big < 0.08 ? 0 : unit((s.lush - 0.4) / 0.3)),
     }),
     // cacti of every age: tall ones over everything, the young close by, and stretches without any
-    drift(['saguaro_giant', 'saguaro_arm', 'saguaro_tall', 'saguaro_bent', 'saguaro_arm_m'], {
-      across: 6,
-      land: 0.45,
-      thick: 0.36,
-      size: [0.85, 1.15],
-      where: (s) => (s.rim || s.water ? 0 : unit((s.lush - 0.2) / 0.25)),
-    }),
-    drift(['saguaro_young', 'saguaro_grey', 'saguaro_thick'], {
+    drift(
+      [
+        'saguaro_giant',
+        'saguaro_lean',
+        'saguaro_clump',
+        'saguaro_dead',
+        'saguaro_arm_m',
+        'saguaro_low',
+        'saguaro_bent',
+      ],
+      {
+        across: 6,
+        land: 0.45,
+        thick: 0.36,
+        size: [0.85, 1.15],
+        where: (s) => (s.rim || s.water || s.big > -0.02 ? 0 : unit((s.lush - 0.2) / 0.25)),
+      },
+    ),
+    drift(['saguaro_low', 'saguaro_young', 'saguaro_clump', 'saguaro_grey'], {
       clumped: true,
       across: 5,
       land: 0.35,
       thick: 0.4,
-      size: [0.6, 1.05],
-      where: (s) => (s.rim || s.water ? 0 : unit((s.lush - 0.15) / 0.25)),
+      size: [0.7, 1.05],
+      where: (s) => (s.rim || s.water || s.big > -0.02 ? 0 : unit((s.lush - 0.15) / 0.25)),
     }),
     drift(
       [
@@ -267,6 +331,17 @@ export const MESA_PLACES: PlaceBook = {
       thick: 1.3,
       size: [0.85, 1.15],
       where: (s) => unit((s.lush - 0.05) / 0.3),
+    }),
+    // the empty stretches: here and there a little dry grass or a stone or two, and long nothing; on a
+    // table a little in its hollows, where the sand gathers
+    drift(['tuft_b', 'stones_few', 'tuft_e', 'tuft_d', 'stones_few', 'tuft_a'], {
+      clumped: true,
+      across: 6,
+      land: 0.5,
+      thick: 0.8,
+      size: [0.55, 0.95],
+      where: (s) =>
+        s.wash || s.bank ? 0 : unit((0.3 - s.lush) / 0.2) * (s.level ? 2.5 * s.hollow : 1),
     }),
     // the bed of a wash: what the last flood left, and a little that dares to grow
     {

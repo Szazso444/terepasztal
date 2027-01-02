@@ -114,8 +114,8 @@ const LISTS: Readonly<Record<string, readonly [Coat, RegExp][]>> = {
   land_mesa: [
     ['none', /_(shade|foam|under)$|^(wire$|wind(wheel|vane)|tumbleweed$|camp$)/],
     ['winter', /^snow_/],
-    // snow lies on the ledges and tops of the stones
-    ['stone', /^(blocks|hoodoo|towers|rock|tilted|red_|adit)/],
+    ['none', /^trodden_/],
+    // as thin on the stones as on the ground beside them (mesaSnow.ts)
     ['rime', /./],
   ],
 };

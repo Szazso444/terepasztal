@@ -149,7 +149,7 @@ function inBlock(x: number, y: number, { n, at, most }: Blocks, reach: number) {
         dx = x - at[o] - (i + p - ci) * cell,
         dy = y - at[o + 1] - (j + q - cj) * cell;
       // too far off to be one of the two, whatever its shape
-      const least = 0.7 * Math.hypot(dx, dy) - most;
+      const least = 0.7 * Math.sqrt(dx * dx + dy * dy) - most;
       if (least > 0 && least > block.d2) continue;
       let d = -99,
         side = 0;
@@ -188,50 +188,11 @@ export const CLIFF = {
 } as const;
 const PER = 2;
 let sheet: Float32Array | null = null;
-/** The sheet is drawn a tile at a time, when something first asks for that tile. */
-const drawn = new Uint8Array(TILES * TILES);
+/** The sheet is drawn a small square at a time, `PART` texels wide, when something first asks for it. */
+const PART = 4,
+  PARTS = SIDE / PART,
+  drawn = new Uint8Array(PARTS * PARTS);
 let hewn: Record<'rock' | 'faces', Blocks> | null = null;
-
-/** The net of cracks has a sheet of its own: the whole floor asks for it, and it costs far less. */
-let net: Float32Array | null = null;
-const netted = new Uint8Array(TILES * TILES);
-let knots: Scatter | null = null;
-function weave(out: Float32Array, tile: number) {
-  const i0 = (tile % TILES) * FINE,
-    j0 = Math.floor(tile / TILES) * FINE;
-  knots ??= scatter(30, 4030, 0.9);
-  netted[tile] = 1;
-  for (let j = j0; j < j0 + FINE; j++)
-    for (let i = i0; i < i0 + FINE; i++) {
-      const x = i / FINE,
-        y = j / FINE,
-        c = cells(x + 0.16 * swell(x, y, 48, 4051), y + 0.16 * swell(x, y, 48, 4053), knots),
-        wide = 0.12;
-      out[j * SIDE + i] = 1 - unit((c.d2 - c.d1) / wide);
-    }
-}
-/** A net of thin cracks in one skin at world point (wx, wy): 1 on one, 0 beside it. */
-export function crackAt(wx: number, wy: number) {
-  const at = (net ??= new Float32Array(SIDE * SIDE)),
-    x = wx * FINE,
-    y = wy * FINE,
-    i = Math.floor(x),
-    j = Math.floor(y),
-    u = x - i,
-    v = y - j,
-    i0 = i & MASK,
-    j0 = j & MASK,
-    i1 = (i + 1) & MASK,
-    j1 = (j + 1) & MASK,
-    of = (p: number, q: number) => {
-      const tile = ((q / FINE) | 0) * TILES + ((p / FINE) | 0);
-      if (!netted[tile]) weave(at, tile);
-      return at[q * SIDE + p];
-    };
-  return (
-    (of(i0, j0) * (1 - u) + of(i1, j0) * u) * (1 - v) + (of(i0, j1) * (1 - u) + of(i1, j1) * u) * v
-  );
-}
 
 /** How far the smaller faces turn the wall, against `turn` of the buttresses. */
 const FACES = 0.24;
@@ -257,16 +218,16 @@ function hewnAt(out: Float32Array, k: number, x: number, y: number) {
   out[k + CLIFF.Cleft] = Math.max(cleft, crease);
 }
 
-function draw(out: Float32Array, tile: number) {
-  const i0 = (tile % TILES) * FINE,
-    j0 = Math.floor(tile / TILES) * FINE;
+function draw(out: Float32Array, part: number) {
+  const i0 = (part % PARTS) * PART,
+    j0 = Math.floor(part / PARTS) * PART;
   hewn ??= {
     rock: hew(FORM.count, FORM.least, FORM.most, 4071),
     faces: hew(34, 0.06, 0.5, 4075),
   };
-  drawn[tile] = 1;
-  for (let j = j0; j < j0 + FINE; j++)
-    for (let i = i0; i < i0 + FINE; i++) hewnAt(out, (j * SIDE + i) * PER, i / FINE, j / FINE);
+  drawn[part] = 1;
+  for (let j = j0; j < j0 + PART; j++)
+    for (let i = i0; i < i0 + PART; i++) hewnAt(out, (j * SIDE + i) * PER, i / FINE, j / FINE);
 }
 
 /** Reads channel `c` of the wall's shape at world point (wx, wy). */
@@ -283,8 +244,8 @@ export function cliffSheet(wx: number, wy: number, c: number) {
     i1 = (i + 1) & MASK,
     j1 = (j + 1) & MASK;
   need(at, i0, j0);
-  // the next texel may be the next tile's
-  if (i1 % FINE === 0 || j1 % FINE === 0) {
+  // the next texel may be the next square's
+  if (i1 % PART === 0 || j1 % PART === 0) {
     need(at, i1, j0);
     need(at, i0, j1);
     need(at, i1, j1);
@@ -297,8 +258,8 @@ export function cliffSheet(wx: number, wy: number, c: number) {
   );
 }
 function need(at: Float32Array, i: number, j: number) {
-  const tile = ((j / FINE) | 0) * TILES + ((i / FINE) | 0);
-  if (!drawn[tile]) draw(at, tile);
+  const part = ((j / PART) | 0) * PARTS + ((i / PART) | 0);
+  if (!drawn[part]) draw(at, part);
 }
 
 /** World px an even ramp has to stand over the ground before fallen stone lies there: its skirt frays. */
@@ -448,6 +409,8 @@ export function insideOf(
   borderAt.round = round;
   let stands = ribAt(borderAt.x, borderAt.y);
   const corner = Math.abs(round - CORNER) / 0.12;
+  // beside the great nose of a corner a deep cleft would cut the rock to a splinter
+  if (stands < 0) stands *= unit((corner - 0.5) / 1.2);
   if (corner < 0.4 || round < CORNER) {
     const out = nose(corner / 0.26);
     stands = (round < CORNER ? 0.1 : stands) * out - 0.1 * (1 - out);
@@ -510,7 +473,7 @@ export function plateAt(x: number, y: number) {
       const id = wrap(j + q, PLATES) * PLATES + wrap(i + p, PLATES),
         mx = i + p + at[id * 2],
         my = j + q + at[id * 2 + 1],
-        d = Math.hypot(a - mx, b - my);
+        d = (a - mx) ** 2 + (b - my) ** 2;
       if (d < one) {
         two = one;
         plate.nextX = plate.x;
@@ -527,7 +490,7 @@ export function plateAt(x: number, y: number) {
         plate.next = id;
       }
     }
-  plate.edge = ((two - one) / 2) * size;
+  plate.edge = ((Math.sqrt(two) - Math.sqrt(one)) / 2) * size;
   return plate;
 }
 
@@ -563,7 +526,7 @@ export function buttressAt(x: number, y: number, round = 0.5) {
 const CORNER = 0.37;
 function partAt(x: number, y: number) {
   ribs ??= { great: scatter(8, 4421, 0.9), small: scatter(28, 4423, 0.96) };
-  const broad = (id: number) => hash2(id, 5, 4425) < 0.38,
+  const broad = (id: number) => hash2(id, 5, 4425) < 0.62,
     g = cells(x, y, ribs.great),
     { id, next } = g,
     side = ((g.d2 - g.d1) * TILES) / 8 / 2;
@@ -590,10 +553,13 @@ function partAt(x: number, y: number) {
 }
 /** How far the edge of a wall stands out for its buttress, or back in a cleft, tiles. */
 function ribOf(x: number, y: number) {
-  const b = partAt(x, y),
-    out = nose(b.edge / (b.broad ? 0.26 : 0.17)),
-    stand = b.broad ? 0.09 + 0.05 * hash2(b.id, 6, 4431) : 0.1 * hash2(b.id, 6, 4431) - 0.02;
-  return out * stand - (1 - out) * (0.015 + 0.17 * b.pair ** 1.6) || 1e-6;
+  const b = partAt(x, y);
+  // a great one runs out to a ridge between two planes, a narrow one is a fold
+  const out = b.broad ? Math.min(1, b.edge / 0.62) : nose(b.edge / 0.15),
+    stand = b.broad ? 0.2 : 0.07 * hash2(b.id, 6, 4431) - 0.02,
+    // a deep cleft bites a notch, a shallow one only a crease
+    notch = 1 - nose(b.edge / (b.pair > 0.4 ? 0.2 : 0.12));
+  return out * stand - notch * (b.pair > 0.4 ? 0.2 + 0.28 * b.pair : 0.03) || 1e-6;
 }
 const RIB_FINE = 32,
   RIB_SIDE = TILES * RIB_FINE;
@@ -620,7 +586,7 @@ function ribAt(x: number, y: number) {
 }
 /** The middle of a lobed line against the line between two tiles, and the most it leaves that, tiles. */
 export const LOBE_MIDDLE = -0.08,
-  LOBE_HALF = 0.32;
+  LOBE_HALF = 0.23;
 const LOBE_FINE = 16,
   LOBE_SIDE = TILES * LOBE_FINE;
 let lobes: Float32Array | null = null,

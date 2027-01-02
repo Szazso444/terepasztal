@@ -2,11 +2,11 @@ import { readFileSync } from 'node:fs';
 import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';
 import table from '../../../public/assets/land_mesawall.json';
-import { emptyMap } from '../../world/mapgen';
+import { emptyMap, generateMap } from '../../world/mapgen';
 import { Biome, Terrain, type GameMap } from '../../world/tiles';
 import { buttressAt } from '../mesaCliff';
 import { buildRelief, reliefHeight } from '../terrainRelief';
-import { BUTTRESSES, MesaWalls, type PieceSheet } from './mesaWalls';
+import { BUTTRESSES, LEAST, MesaWalls, SPREAD, type PieceSheet } from './mesaWalls';
 
 const picture = PNG.sync.read(readFileSync('public/assets/land_mesawall.png')),
   sheet: PieceSheet = {
@@ -32,6 +32,8 @@ function land(climate: Biome = Biome.Mesa, rise = 3, originX = 0): GameMap {
   map.generatedLevel = levels;
   return map;
 }
+/** Columns looked at beyond either side of a picture. */
+const PAD = 20;
 const AREA = { x: 8, y: 8, w: 8, h: 8 };
 /** Lays the walls of a chunk and gives what covers each world px, by its place in the world. */
 function lay(
@@ -112,41 +114,55 @@ describe('the painted cliffs of the red country', () => {
   it('close under an edge that runs on unbroken, with no hole in the wall below it', () => {
     const map = land(),
       { walls, left, top, width } = lay(map),
-      ground = (p: number, z: number) => {
-        const color = [0, 0, 0];
-        walls.over(p, 0, z, color, 1);
-        return color[0];
-      };
+      rims = walls.rims(map, buildRelief(map, new Set()), AREA, () => true),
+      // the wall alone: a crack drawn in the top is none
+      { px } = walls as unknown as { px: Uint8Array };
     let columns = 0;
     // the front below the corner of tile (15, 15), across several pillars either way
     for (let X = -90; X <= 90; X++) {
       // the straight border of the tiles there; the rim wanders less than half a tile about it
       const border = 31 * 16 - Math.abs(X) / 2 - 30 - top;
       // up the wall from well below its rim to where it ends: a hole would end it early
-      let end = Math.round(border + 16);
-      while (end > border - 40 && ground(end * width + X - left, 12) > 0) end--;
-      expect(end, `column ${X}`).toBeLessThan(border + 14);
-      // there the drawn edge is, thick or thin: nothing else covers the ground of the top
-      let rows = 0;
-      for (let j = end - 1; j < end + 5; j++) if (ground(j * width + X - left, 30) > 0) rows++;
-      expect(rows, `column ${X}`).toBeGreaterThanOrEqual(1);
+      let end = Math.round(border + 8);
+      while (end > border - 40 && px[(end * width + X - left) * 4 + 3] > 0) end--;
+      expect(end, `column ${X}`).toBeLessThan(border + 8);
+      // and there the rim runs: nothing is left open between the top and its wall
+      let least = Infinity;
+      for (const { points } of rims)
+        for (let n = 0; n + 1 < points.length; n++) {
+          const [a, b] = [points[n], points[n + 1]],
+            [from, to] = [(a.x - a.y) * 32, (b.x - b.y) * 32];
+          if (from > X + 1 || to < X) continue;
+          const [low, high] = [a, b]
+            .map((p) => (p.x + p.y) * 16 - p.top - top)
+            .sort((p, q) => p - q);
+          least = Math.min(least, Math.max(low - end, end - high, 0));
+        }
+      expect(least, `column ${X}`).toBeLessThan(4);
       columns++;
     }
     expect(columns).toBe(181);
   });
 
-  it('leave out the stretch of a mine, and close again when its track is built over', () => {
-    const mine = [{ x: 12, y: 16, turned: false }],
-      whole = lay(land()),
-      cut = lay(land(), undefined, undefined, mine),
-      track = 17 * 32 + 12,
-      // half way down the wall over the middle of tile (12, 16)
-      X = (12 - 15.5) * 32,
-      Y = (12 + 15.5) * 16 - 14;
-    expect(whole.at(X, Y)[0]).toBeGreaterThan(0);
-    expect(cut.at(X, Y)[0]).toBe(0);
-    const built = (k: number) => k !== track;
-    expect(lay(land(), built, undefined, mine).at(X, Y)[0]).toBeGreaterThan(0);
+  it('run on behind the opening of a mine, whose foot is clear of what fell', () => {
+    const whole = lay(land());
+    let cleared = 0;
+    for (let x = 9; x < 14; x++) {
+      const cut = lay(land(), undefined, undefined, [{ x, y: 16, turned: false }]),
+        // half way down the wall over the middle of tile (x, 16)
+        X = (x - 15.5) * 32,
+        Y = (x + 15.5) * 16 - 14;
+      expect(cut.at(X, Y)[0]).toBeGreaterThan(0);
+      for (let v = whole.top; v < whole.top + whole.height; v++)
+        for (let u = whole.left; u < whole.left + whole.width; u++) {
+          if (`${cut.at(u, v)}` === `${whole.at(u, v)}`) continue;
+          cleared++;
+          // a block that lay before the opening: nothing further along changes, nor the rim
+          expect(Math.abs(u - X)).toBeLessThan(60);
+          expect(v).toBeGreaterThan(Y - 30);
+        }
+    }
+    expect(cleared).toBeGreaterThan(20);
   });
 
   it('give a single low step a ledge toward the eye and none behind', () => {
@@ -160,7 +176,7 @@ describe('the painted cliffs of the red country', () => {
           mid = Math.round((x + y) * 16 - 10) - top;
         for (let j = Math.max(0, mid - 14); j < Math.min(height, mid + 14); j++) {
           const color = [0, 0, 0];
-          walls.over(j * width + X, 0, 10, color, 1);
+          walls.over(j * width + X, 0, 5, color, 1);
           if (color[0] > 40) sum++;
         }
         return sum;
@@ -173,6 +189,81 @@ describe('the painted cliffs of the red country', () => {
     }
     expect(front).toBeGreaterThan(20);
     expect(back).toBe(0);
+  });
+
+  it('turn closed at every corner of three real maps', { timeout: 120_000 }, () => {
+    let seen = 0,
+      parts = 0;
+    for (const seed of [777, 181, 387]) {
+      const map = generateMap(seed, { w: 160, h: 160 } as Parameters<typeof generateMap>[1]),
+        relief = buildRelief(map, new Set());
+      if (!relief.mesa || !relief.tiles) continue;
+      let tables = 0;
+      for (let y = 8; y < 144 && tables < 6; y += 8)
+        for (let x = 8; x < 144 && tables < 6; x += 8) {
+          // chunks with a tall wall in the red country
+          let tall = 0;
+          for (let b = y; b < y + 8; b++)
+            for (let a = x; a < x + 8; a++) {
+              const k = b * 160 + a;
+              if (relief.mesa[k] && relief.tiles[k] - relief.tiles[k + 161] > 1) tall++;
+            }
+          if (tall < 4) continue;
+          tables++;
+          const area = { x, y, w: 8, h: 8 },
+            left = (x - y - 8) * 32,
+            top = (x + y) * 16 - 90,
+            width = 16 * 32,
+            height = 16 * 16 + 100,
+            walls = new MesaWalls();
+          walls.sheet = sheet;
+          walls.begin(map, relief, area, { left, top, width, height, scale: 1 }, () => true);
+          const { px, rim, foot } = walls as unknown as Record<string, Float32Array>,
+            // per level and column of the picture: the highest point of any rim there
+            high = new Map<number, Float32Array>();
+          for (const { points } of walls.rims(map, relief, area, () => true)) {
+            parts++;
+            const line =
+              high.get(Math.round(points[0].hi)) ??
+              new Float32Array(width + 2 * PAD).fill(Infinity);
+            high.set(Math.round(points[0].hi), line);
+            for (let n = 0; n + 1 < points.length; n++)
+              for (let t = 0; t <= 1; t += 0.1) {
+                const px = points[n].x + (points[n + 1].x - points[n].x) * t,
+                  py = points[n].y + (points[n + 1].y - points[n].y) * t,
+                  c = Math.floor((px - py) * 32 - left) + PAD;
+                for (const q of [c - 1, c, c + 1])
+                  if (q >= 0 && q < line.length)
+                    line[q] = Math.min(line[q], (px + py) * 16 - points[n].top);
+              }
+          }
+          for (let o = 0; o < width * height; o++) {
+            if (px[o * 4 + 3] < 128 || rim[o] === foot[o]) continue;
+            seen++;
+            const c = o % width,
+              Y = top + Math.floor(o / width) + 0.5,
+              rims = high.get(Math.round(rim[o])),
+              near = (n: number) => rims?.[n + PAD] ?? Infinity;
+            // under a rim, or past the end of one where its foot spreads: that not in its upper third
+            const third = (rim[o] - foot[o]) / 3;
+            let held = false;
+            for (let q = -SPREAD - 1; q <= SPREAD + 1 && !held; q++)
+              held = Y > near(c + q) + (Math.abs(q) > 1 ? third : 0) - 2.2;
+            if (!held) expect.fail(`${seed}: wall over the rim at ${x},${y} column ${c}`);
+          }
+        }
+    }
+    expect(parts).toBeGreaterThan(100);
+    expect(seen).toBeGreaterThan(5000);
+  });
+
+  it('part no rim into pieces shorter than a third of a tile', () => {
+    const map = land(),
+      walls = new MesaWalls();
+    walls.sheet = sheet;
+    const rims = walls.rims(map, buildRelief(map, new Set()), AREA, () => true);
+    expect(rims.length).toBeGreaterThan(8);
+    for (const { long } of rims) expect(long).toBeGreaterThanOrEqual(LEAST);
   });
 
   it('notch the rim where one buttress ends and the next begins', () => {

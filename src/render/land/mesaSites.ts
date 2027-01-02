@@ -15,7 +15,10 @@ const SIDE = 32,
   /** tiles from the middle of one place to the next, either axis */
   APART = 6,
   /** and of what there is several of */
-  LOOSE = 4;
+  LOOSE = 4,
+  /** and of what belongs to a place, and how far from it it looks for room */
+  CLOSE = 3,
+  BESIDE = 4;
 
 /** One piece, by its picture and its foot from the middle, in tiles (as places.ts has it). */
 export interface SitePiece {
@@ -25,6 +28,8 @@ export interface SitePiece {
   scale?: number;
   flip?: boolean;
   odds?: number;
+  /** tiles it lies over besides its own, from the middle: built on one of them, it goes */
+  over?: readonly (readonly [number, number])[];
 }
 export interface Site {
   name: string;
@@ -40,8 +45,10 @@ export interface Site {
   high?: true;
   /** it looks for the widest open floor of its square and keeps it */
   open?: true;
-  /** with `open`: some seven tiles from the place of this name, where the square has one */
+  /** with `open`: some seven tiles from the place of this name; else close by it, and only there */
   by?: string;
+  /** and on the side of that one, where the square has it too */
+  toward?: string;
   /** so many of them to a square, each the next of its family */
   many?: number;
   /** it stands against a wall, whose face it is set into */
@@ -87,8 +94,8 @@ export function siteAt(map: GameMap, sites: readonly Site[], x: number, y: numbe
 /**
  * The mines on the map's tiles from (x0, y0) up to (x1, y1), for whoever draws the cliffs: tile (x, y)
  * lies at the foot of the wall the mine is cut into, on its side toward -y, or toward -x if `turned`. The
- * mine's picture (`land_mesa/adit_x`, `adit_y`) brings its own stretch of wall, 54 world px wide, middle
- * on that tile: nothing of the wall's need stand there.
+ * mine's picture (`land_mesa/adit_x`, `adit_y`) is the opening alone, a timber frame 23 world px wide and
+ * as high with its dark mouth: the wall runs on behind it, and no rubble lies on its tile.
  */
 export function minesIn(
   map: GameMap,
@@ -238,9 +245,15 @@ function layOut(map: GameMap, sites: readonly Site[], cx: number, cy: number): S
     if (q === 1 && !n && turn(1) && roll(1) < LINE_ODDS) line();
     // every kind stands in every other square alone, but a mine, which seldom finds a cliff, and what
     // there is several of
-    if ((!site.wall && !site.many && !turn(q)) || roll(10 + q + n * 40) >= site.odds) return;
+    if (
+      (!site.wall && !site.many && !(site.by && !site.open) && !turn(q)) ||
+      roll(10 + q + n * 40) >= site.odds
+    )
+      return;
     let best: { x: number; y: number; turned: boolean } | null = null,
       most = -Infinity;
+    const host = site.by && !site.open ? named.get(site.by) : null;
+    if (site.by && !site.open && !host) return;
     const family = [site.pieces, ...(site.or ?? [])],
       pieces =
         family[
@@ -255,7 +268,16 @@ function layOut(map: GameMap, sites: readonly Site[], cx: number, cy: number): S
         r = r * 0.12 + Math.min(0.5, openness(x, y));
         if (at) r -= 0.05 * Math.abs(Math.max(Math.abs(at[0] - x), Math.abs(at[1] - y)) - 7);
       }
-      if (r <= most || !away(x, y, site.many ? LOOSE : APART)) continue;
+      if (host) {
+        const far = Math.max(Math.abs(host[0] - x), Math.abs(host[1] - y));
+        if (far < CLOSE || far > BESIDE + 2) continue;
+        r = r * 0.3 - 0.1 * Math.abs(far - BESIDE);
+        const next = site.toward && named.get(site.toward);
+        if (next) r -= 0.12 * Math.max(Math.abs(next[0] - x), Math.abs(next[1] - y));
+        // the room round an open place is for the likes of it
+        if (chosen.some(([a, b]) => Math.max(Math.abs(a - x), Math.abs(b - y)) < CLOSE)) continue;
+      }
+      if (r <= most || (!host && !away(x, y, site.many ? LOOSE : APART))) continue;
       const level = levelAt(map, x, y);
       let turned = false;
       if (site.wall) {
@@ -307,6 +329,7 @@ function layOut(map: GameMap, sites: readonly Site[], cx: number, cy: number): S
         ...(site.wall && {
           needs: [1, 2].map((d) => (turned ? y * map.w + x + d : (y + d) * map.w + x)),
         }),
+        ...(p.over && { needs: p.over.map(([a, b]) => (y + b) * map.w + x + a) }),
       });
     });
   };

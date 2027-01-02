@@ -322,25 +322,28 @@ export function stepsOf(f, legs) {
 
 /**
  * Another plant out of a painted one: `wide` and `high` times as large, its colours times `tone`,
- * and leaning by `lean` (a share of its height), so that a grove is not one stamp.
+ * and leaning by `lean` (a share of its height), so that a grove is not one stamp. `grey` (0 to 1) takes
+ * the colour out of it first, as of dead wood, and `slant` lets it fall to the right by so much a step,
+ * so that a front lies in the plane of a wall.
  */
 export function variantOf(
   items,
   group,
   id,
-  { of, wide = 1, high = 1, tone = [1, 1, 1], lean = 0, sunk = 0 },
+  { of, wide = 1, high = 1, tone = [1, 1, 1], lean = 0, sunk = 0, grey = 0, slant = 0 },
 ) {
   return ['', '_shade'].flatMap((suffix) => {
     const f = items.find((q) => q.key === `${group}/${of}${suffix}`);
     if (!f) return [];
     const { width, height, data } = f.png,
       shift = suffix ? 0 : Math.ceil(Math.abs(lean) * height * high),
+      fall = Math.ceil(Math.abs(slant) * width * wide),
       png = new PNG({
         width: Math.ceil(width * wide) + 2 * shift,
-        height: Math.ceil(height * high),
+        height: Math.ceil(height * high) + 2 * fall,
       }),
       ax = f.ax * wide + shift,
-      ay = f.ay * high;
+      ay = f.ay * high + fall;
     png.data.fill(0);
     for (let y = 0; y < png.height; y++)
       for (let x = 0; x < png.width; x++) {
@@ -356,7 +359,7 @@ export function variantOf(
           const u = Math.floor(
               (x + i - (suffix ? 0 : shift + lean * up * up * height * high)) / wide,
             ),
-            v = Math.floor((y + j) / high);
+            v = Math.floor((y + j - fall - slant * (x + i - ax)) / high);
           if (u < 0 || v < 0 || u >= width || v >= height) continue;
           const k = (v * width + u) * 4,
             a = data[k + 3] / 4;
@@ -375,6 +378,10 @@ export function variantOf(
           sum[0] = 62 * sum[3];
           sum[1] = (92 - 6 * deep) * sum[3];
           sum[2] = 60 * sum[3];
+        }
+        if (grey && !suffix) {
+          const flat = 0.3 * sum[0] + 0.59 * sum[1] + 0.11 * sum[2];
+          for (let c = 0; c < 3; c++) sum[c] += (flat - sum[c]) * grey;
         }
         const k = (y * png.width + x) * 4;
         for (let c = 0; c < 3; c++)
@@ -408,9 +415,14 @@ const noise = (x, y, size, seed) => {
 /**
  * Earth trodden bare: runs from point to point (`path`, tiles from the middle, with a half width at
  * each), its rim ragged, chips, prints and pebbles on it, `dark` spots in the shade of what stands
- * there (x, y, half width in tiles).
+ * there (x, y, half width in tiles). `earth` is its colour, `cover` how much of the ground it hides and
+ * `soft` how far its rim runs out, in tiles; `rough` is how ragged that is.
  */
-export function troddenOf(group, id, { paths, dark = [], size }) {
+export function troddenOf(
+  group,
+  id,
+  { paths, dark = [], size, earth = [122, 98, 70], cover = 0.92, soft = 0.045, rough = 1 },
+) {
   const w = Math.ceil(size * 64 * RESOLUTION),
     h = Math.ceil(size * 32 * RESOLUTION),
     png = new PNG({ width: w, height: h });
@@ -437,8 +449,9 @@ export function troddenOf(group, id, { paths, dark = [], size }) {
             ar + (br - ar) * t - Math.hypot(tx - ax - dx * t, ty - ay - dy * t),
           );
         }
-      const rag = (noise(x, y * 2, 26, 5) - 0.5) * 0.2 + (noise(x, y * 2, 9, 7) - 0.5) * 0.12,
-        a = Math.max(0, Math.min(1, (deep + rag) / 0.045));
+      const rag =
+          ((noise(x, y * 2, 26, 5) - 0.5) * 0.2 + (noise(x, y * 2, 9, 7) - 0.5) * 0.12) * rough,
+        a = Math.max(0, Math.min(1, (deep + rag) / soft));
       if (a <= 0) continue;
       // streaks along the ground, chips of light and dark, pebbles
       const chip = lot(x >> 1, y >> 1, 11),
@@ -446,7 +459,7 @@ export function troddenOf(group, id, { paths, dark = [], size }) {
       let light = 0.82 + 0.3 * noise(x, y * 2.2, 14, 17) + 0.16 * (noise(x, y * 2, 5, 19) - 0.5);
       if (chip < 0.05) light *= 0.72;
       else if (chip > 0.965) light *= 1.24;
-      let tone = pebble > 0.992 ? [168, 164, 152] : [122, 98, 70];
+      let tone = pebble > 0.992 ? [168, 164, 152] : earth;
       // its rim is damp and dark
       light *= 0.78 + 0.22 * Math.min(1, (deep + rag) / 0.1);
       let shade = 0;
@@ -456,7 +469,7 @@ export function troddenOf(group, id, { paths, dark = [], size }) {
       }
       light *= 1 - 0.45 * Math.max(0, shade);
       png.data.set(
-        [...tone.map((c) => Math.min(215, Math.round(c * light))), Math.round(235 * a)],
+        [...tone.map((c) => Math.min(215, Math.round(c * light))), Math.round(255 * cover * a)],
         (y * w + x) * 4,
       );
     }
@@ -528,51 +541,42 @@ export function tuftOf(group, id, { fans, seed }) {
 }
 
 /**
- * A drift of snow on the ground, `wide` x `high` world px: rounded, thick in its middle with a shaded
- * lower edge, thin and soft where it ends. `along` lays it along the map's y axis (down to the left), as
- * snow lies at the foot of a wall; else it is a tail in the lee of something to its left.
+ * A little snow on the ground in the lee of something to its left, `wide` x `high` world px: thin and
+ * broken, the ground looking through, a little thicker and shaded blue in its middle, and melting away
+ * at its edges without a line.
  */
-export function driftOf(group, id, { wide, high, seed, along = false }) {
+export function driftOf(group, id, { wide, high, seed }) {
   const w = wide * RESOLUTION,
     h = high * RESOLUTION,
     png = new PNG({ width: w, height: h }),
+    ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t)),
     // how thick it lies, 0 at its edge
     thick = (x, y) => {
-      let u = (x / w - 0.5) * 2,
-        v = (y / h - 0.5) * 2;
-      if (along) {
-        // across the diagonal of its frame, long down to the left
-        const a = (u - v) * 0.78,
-          b = (u + v) * 1.75;
-        u = a;
-        v = b;
-      } else {
-        u *= 1.15;
-        v *= 1.1 + 0.55 * (u + 1);
-      }
+      const u = (x / w - 0.5) * 2.1,
+        v = (y / h - 0.5) * (2.2 + 0.5 * (x / w));
       return (
-        1 -
+        0.86 -
         Math.hypot(u, v) +
-        (noise(x, y * 1.8, 38, seed) - 0.5) * 0.5 +
-        (noise(x, y * 1.8, 15, seed + 1) - 0.5) * 0.2
+        (noise(x, y * 2, 34, seed) - 0.5) * 1.1 +
+        (noise(x, y * 2, 12, seed + 1) - 0.5) * 0.5
       );
     };
   png.data.fill(0);
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
-      const t = thick(x, y);
+      // nothing of it reaches the frame
+      const rim = Math.min(x, y, w - 1 - x, h - 1 - y) / 8,
+        t = Math.min(thick(x, y), rim);
       if (t <= 0) continue;
-      // its lower right falls away from the light
-      const slope = Math.max(-0.5, Math.min(1, (t - thick(x + 5, y + 5)) * 3.2)),
-        edge = Math.min(1, t / 0.16),
-        light = 1 - 0.22 * Math.max(0, slope) * (1 - 0.5 * Math.min(1, t / 0.5)),
-        cool = Math.max(0, slope) * 0.5;
+      const deep = ease(t / 0.6),
+        // its lower right falls away from the light
+        cool = Math.min(1, 0.75 * (1 - deep) + Math.max(0, t - thick(x + 5, y + 4)) * 1.6);
       png.data.set(
         [
-          Math.round((226 - 26 * cool) * light),
-          Math.round((229 - 14 * cool) * light),
-          Math.round((232 - 2 * cool) * light),
-          Math.round(255 * edge * edge * (3 - 2 * edge)),
+          Math.round(229 - 44 * cool),
+          Math.round(233 - 28 * cool),
+          Math.round(238 - 10 * cool),
+          Math.round(255 * 0.88 * ease((t + (noise(x, y * 1.6, 4, seed + 2) - 0.5) * 0.3) / 0.42)),
         ],
         (y * w + x) * 4,
       );

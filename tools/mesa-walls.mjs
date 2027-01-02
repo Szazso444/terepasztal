@@ -771,8 +771,37 @@ function wall(sheet, id, [rim, left, right]) {
         [r, g, b, a] = at(x, top(x + box[0]) + 3 + d);
       out.data.set([r, g, b, a], (y * out.width + x) * 4);
     }
+  sweep(out);
   const cut = trimmed(out, (first[0] + last[0]) / 2 - box[0], 0);
   return cut;
+}
+/** The row the foot of the rock lies at; sand and blocks are painted below it. */
+const SAND = 118;
+/**
+ * Takes away the sand that was painted before the foot: all below it that can be reached from under the
+ * picture without crossing a drawn line. The blocks stay, and the ground they come to lie on is its own.
+ */
+function sweep(png) {
+  const { width, height, data } = png,
+    at = (x, y) => (y * width + x) * 4,
+    drawn = (k) => data[k + 3] > 60 && data[k] + data[k + 1] + data[k + 2] < 265,
+    seen = new Uint8Array(width * height),
+    todo = [],
+    look = (x, y) => {
+      if (x < 0 || y < SAND || x >= width || y >= height || seen[y * width + x]) return;
+      seen[y * width + x] = 1;
+      if (!drawn(at(x, y))) todo.push([x, y]);
+    };
+  for (let y = SAND; y < height; y++)
+    for (let x = 0; x < width; x++) if (y === height - 1 || data[at(x, y) + 3] < 60) look(x, y);
+  while (todo.length) {
+    const [x, y] = todo.pop();
+    data[at(x, y) + 3] = 0;
+    look(x - 1, y);
+    look(x + 1, y);
+    look(x, y - 1);
+    look(x, y + 1);
+  }
 }
 function stone(sheet, outline) {
   const xs = outline.map((p) => p[0]),

@@ -55,6 +55,7 @@ import { LandPainter } from './land/ground';
 import { LANDS } from './land';
 import { MesaRock, redShare } from './mesaRock';
 import { MesaWash } from './mesaWash';
+import { mesaSnow } from './land/mesaSnow';
 import { MesaWalls, type PieceSheet } from './land/mesaWalls';
 
 let map: LandscapeMap,
@@ -127,6 +128,7 @@ self.onmessage = async (event: MessageEvent) => {
       winter = data.snow ?? 0;
       land = new LandPainter(map, relief.tiles, LANDS, data.season ?? 'summer');
       walls.mines = data.mines ?? [];
+      walls.snow = Math.min(1, winter);
       cliffs = new MesaRock(map, relief);
       wash = new MesaWash(map, relief.tiles);
       paving = new TownPaving(
@@ -461,6 +463,8 @@ self.onmessage = async (event: MessageEvent) => {
         // winter's snow, off the desert, the water, the wet sand of a shore and the roads' wheel
         // tracks; the grass between its patches is pale and dry
         let fallen = 0,
+          // the red country's thin snow: it looks blue where it is thinnest
+          scant = 0,
           edge = 0;
         if (winter > 0 && !solid) {
           const dryBeach = beach > 0 ? Math.min(beach, sand) * beachSnow(shore, tx, ty, wx, wy) : 0;
@@ -474,6 +478,12 @@ self.onmessage = async (event: MessageEvent) => {
             (1 - sand + dryBeach) *
             (1 - 0.7 * road) *
             (1 - 0.6 * unit((blade - 0.35) / 0.5));
+          // the red country is sand and has its own: a little in the shade of its walls and on its rims
+          if (relief.mesa?.[tileIndex])
+            fallen = Math.max(
+              fallen,
+              (scant = mesaSnow(map, relief, tx, ty, z, land.form())) * (1 - 0.7 * road),
+            );
           const dry = 0.5 * (1 - Math.max(waterWeight, sand, ice)),
             luma = lumaOf(color);
           for (let c = 0; c < 3; c++) color[c] += (luma * WINTER_GRASS[c] - color[c]) * dry;
@@ -542,7 +552,7 @@ self.onmessage = async (event: MessageEvent) => {
           if (pave <= 0)
             shade +=
               (sunLight(shade, lumaOf(color)) - shade) * (1 - Math.max(waterWeight, ice, snowed));
-        } else if (fallen > 0 && waterWeight < 1 && !(red > 0))
+        } else if (fallen > 0 && waterWeight < 1 && (scant > 0 || !(red > 0)))
           laySnow(fallen, wx, wy, shade, 1, color, waterWeight, source);
         // where the red country ends its rock gives way to the other land's bank
         if (red > 0 && red < 1) {
@@ -582,6 +592,11 @@ self.onmessage = async (event: MessageEvent) => {
           for (let c = 0; c < 3; c++) color[c] = Math.min(color[c], SNOW_CAP[c]);
           // snow is blue where the ground turns from the light
           if (form < 0) for (let c = 0; c < 3; c++) color[c] *= 1 + SNOW_SHADE[c] * form * snowed;
+        }
+        if (scant > 0 && snowed > 0) {
+          const thin = 0.24 * snowed * (1 - 0.8 * scant);
+          color[0] *= 1 - thin;
+          color[1] *= 1 - 0.45 * thin;
         }
         if (edge > 0 && sand < 0.5)
           for (let c = 0; c < 3; c++) color[c] *= 1 - EDGE_SHADE[c] * edge * (1 - waterWeight);
