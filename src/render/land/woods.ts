@@ -13,6 +13,8 @@ import {
   type PropInstance,
   type PropKind,
 } from '../../world/tiles';
+import type { Season } from '../../sim/weather';
+import { TREE_SCALE } from '../assetScale';
 import { surfaceNoise } from '../terrainMaterials';
 
 export type Wood = 'oak' | 'birch' | 'beech' | 'mixed';
@@ -52,8 +54,13 @@ function patchAt(wx: number, wy: number, apart: number, least: number, seed: num
     }
   return Math.min(1, most * 1.7);
 }
-/** The drifts of white flowers on a forest country's open ground. */
-export const flowersAt = (wx: number, wy: number) => patchAt(wx, wy, 8, 1.7, FLOWERS);
+/** The drifts of white flowers on a forest country's open ground: few, and each of an uneven form, with arms and bays. */
+export const flowersAt = (wx: number, wy: number) => {
+  const ragged =
+    1.3 * (surfaceNoise(wx / 1.6 + 5, wy / 1.6 - 3, 3701) - 0.5) +
+    0.8 * (surfaceNoise(wx / 0.7 - 9, wy / 0.7 + 4, 3703) - 0.5);
+  return Math.max(0, Math.min(1, patchAt(wx, wy, 8, 1.5, FLOWERS) * 1.15 + ragged - 0.15));
+};
 /** The thickets that grow over the steps of its ground: each covers all the lines of one that lie close. */
 export const thicketAt = (wx: number, wy: number) => patchAt(wx, wy, 5, 1.5, THICKETS);
 /** Where in a clearing its plants gather, so that the grass round them is calm. */
@@ -66,8 +73,8 @@ export function woodAt(wx: number, wy: number): Wood {
 }
 
 const own = (...names: string[]) => names.map((name) => `land_forest/${name}`);
-// the first of the oaks and five of the beeches are for a wood's rim (`LONE`)
-const OAK = own('oak_old', 'oak_b', 'oak_c', 'oak_g', 'oak_h', 'oak_l', 'oak_m', 'oak_n'),
+// three of the oaks and five of the beeches are for a wood's rim (`LONE`)
+const OAK = own('oak_r', 'oak_s', 'oak_t', 'oak_h', 'oak_l', 'oak_m', 'oak_n', 'oak_o'),
   BEECH = own(
     ...['beech_tall', 'beech_b', 'beech_c', 'beech_g', 'beech_d'],
     ...['beech_h', 'beech_l', 'beech_m', 'beech_n', 'beech_o', 'beech_p'],
@@ -76,7 +83,12 @@ const OAK = own('oak_old', 'oak_b', 'oak_c', 'oak_g', 'oak_h', 'oak_l', 'oak_m',
    * Trees in the light of an open field: deep in a wood their many bright leaves run together, and their
    * pale trunks shine through the crowns before them.
    */
-  LONE: ReadonlySet<string> = new Set([OAK[0], ...BEECH.slice(0, 5)]),
+  LONE: ReadonlySet<string> = new Set([...OAK.slice(0, 3), ...BEECH.slice(0, 5)]),
+  /**
+   * Painted at the size they stand at: two texels to a pixel at the sharp scale, so each leaf is as sharp as the
+   * grass beside it. They are drawn at no other size and no other width.
+   */
+  NATIVE = /^land_forest\/(oak_[hklmnorst]|beech_[klmnop]|\w+_king)$/,
   BIRCH = own('birch_group', 'birch_b', 'birch_c'),
   MAPLE = own('maple_young', 'maple_b');
 /** What each wood grows, by its share: all of it painted by one hand, each tree in several shapes. */
@@ -105,16 +117,17 @@ const GROWS: Record<Wood, readonly [number, readonly string[]][]> = {
 };
 /** The same trees as they stand behind others, in their shade. */
 const SHADED: Readonly<Record<string, readonly string[]>> = {
-  oak: own('oak_d', 'oak_k'),
+  oak: own('oak_k'),
   beech: own('beech_k'),
   birch: own('birch_d'),
 };
-/** The old trees that rise over a wood, painted at their full size: so many times that of the others. */
+/** The old trees that rise over a wood. */
 const OLD: Readonly<Record<string, string>> = {
-    oak: 'land_forest/oak_king',
-    beech: 'land_forest/beech_king',
-  },
-  OLD_SIZE = 1.45;
+  oak: 'land_forest/oak_king',
+  beech: 'land_forest/beech_king',
+};
+/** The scale they are drawn at: half a world px to two texels. */
+const NATIVE_SCALE = 1;
 const SHRUBS = own('shrub_hazel', 'shrub_haw', 'shrub_hazel_b', 'shrub_bramble');
 const TREES: ReadonlySet<PropKind> = new Set<PropKind>([
   ...(['oak', 'tree', 'birch', 'pine', 'beech', 'maple', 'poplar'] as const),
@@ -138,6 +151,60 @@ export interface Grown {
   flip: boolean;
   /** how much wider than high it stands, against its picture */
   wide: number;
+}
+/** How much of the light each kind takes, of red, green and blue, and how the light of a season falls into a wood. */
+const KIND_TONE: Readonly<Record<string, readonly [number, number, number]>> = {
+    oak: [1, 1, 0.94],
+    beech: [0.97, 0.97, 0.9],
+  },
+  /** how much darker the last tree of a wood is than the first, and how much bluer */
+  DEPTH: Readonly<Record<Season, readonly [dark: number, blue: number]>> = {
+    spring: [0.28, 0.17],
+    summer: [0.3, 0.2],
+    // the crowns' own colours tell them apart then, and a blue light would make mud of gold
+    autumn: [0.26, 0.04],
+    winter: [0.22, 0],
+  };
+/**
+ * How far back in its wood the tree `p` on tile (x, y) stands, 0 to 1: behind others as the camera sees it,
+ * and to the right of others, which the light has passed through first. Beside each other two are never alike.
+ */
+export function shadeIn(map: GameMap, x: number, y: number, p: PropInstance) {
+  const wood = (dx: number, dy: number) =>
+      x + dx >= 0 &&
+      y + dy >= 0 &&
+      x + dx < map.w &&
+      y + dy < map.h &&
+      map.terrain[(y + dy) * map.w + x + dx] === Terrain.Forest
+        ? 1
+        : 0,
+    wx = x + map.originX,
+    wy = y + map.originY;
+  return Math.max(
+    0,
+    Math.min(
+      1,
+      0.24 * wood(1, 1) +
+        0.16 * wood(2, 2) +
+        0.16 * wood(-1, 1) +
+        0.1 * wood(-2, 2) +
+        // along a row they step from lighter to darker and back
+        0.24 * ((wx + wy) & 1) +
+        0.2 * (hash2(wx * 3 + (p.ox > 0 ? 1 : 0), wy * 3, 3343) - 0.5),
+    ),
+  );
+}
+/** The tint of a tree of a wood, `shade` (`shadeIn`) of the way back in it. */
+export function woodTint(kind: string, shade: number, season: Season) {
+  const own = KIND_TONE[kind],
+    [dark, blue] = DEPTH[season],
+    // a birch lets the light through
+    k = own ? shade : 0.5 * shade,
+    light = 1 - dark * k,
+    green = season === 'summer' || season === 'spring';
+  return [1 - blue * k, 1 - 0.25 * blue * k, 1]
+    .map((v, c) => Math.round(255 * Math.min(1, light * v * (own && green ? own[c] : 1))))
+    .reduce((sum, v) => sum * 256 + v, 0);
 }
 /**
  * What tree, bush or boulder `p` on world tile (wx, wy) of a forest country looks like: one of its
@@ -163,7 +230,7 @@ export function woodland(
       wood = woodAt(wx, wy),
       // deep among oaks no pale trunk stands between their roots
       all =
-        wood === 'oak' && deep > 0.7 && r < 0.9
+        wood === 'oak' && deep > 0.7 && r < 0.72
           ? OAK
           : GROWS[wood].find(([share]) => r < share)![1],
       names = deep > 0.7 ? all.filter((n) => !LONE.has(n)) : all,
@@ -171,11 +238,14 @@ export function woodland(
       kind = name.slice(12).split('_')[0],
       old = deep > 0.7 && roll(6) < 0.12,
       dark = behind && SHADED[kind] && roll(2) < 0.36,
-      size = 0.6 + 0.29 * roll(3) + 0.12 * deep + (old ? 0.5 : 0);
+      shown =
+        old && OLD[kind] ? OLD[kind] : dark ? SHADED[kind][shapeOf(SHADED[kind].length)] : name;
+    if (NATIVE.test(shown))
+      return { kind, key: shown, size: NATIVE_SCALE / TREE_SCALE, flip: false, wide: 1 };
     return {
       kind,
-      key: old && OLD[kind] ? OLD[kind] : dark ? SHADED[kind][shapeOf(SHADED[kind].length)] : name,
-      size: old && OLD[kind] ? size / OLD_SIZE : size,
+      key: shown,
+      size: 0.6 + 0.29 * roll(3) + 0.12 * deep + (old ? 0.5 : 0),
       // the light falls on all from one side: only a birch, which is lit through, may stand the other way
       flip: kind === 'birch' && roll(4) < 0.5,
       // two alike that stand a tile or two apart are never of one build

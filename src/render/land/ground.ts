@@ -61,6 +61,8 @@ export interface Spot {
   drift: number;
   /** how trodden the ground is where people have set something up, 1 in the middle of it */
   trod: number;
+  /** the same of a floor of moss and leaves under a place where things grow close */
+  nest: number;
   /** 1 on level open land, down to 0 at the edge of a terrace: keep bare or dark patches off it */
   calm: number;
   /** levels it lies above the lowland */
@@ -370,6 +372,7 @@ export class LandPainter {
           small: 0,
           calm: 1,
           trod: 0,
+          nest: 0,
           crown: 0,
           shed: 0,
           fallen: -1,
@@ -498,12 +501,15 @@ export class LandPainter {
   }
 
   /** What stands about map tile (x, y) that has worn the ground: its foot in map tiles, and how far out. */
-  trodden: ((x: number, y: number) => readonly { x: number; y: number; r: number }[]) | null = null;
+  trodden:
+    | ((x: number, y: number) => readonly { x: number; y: number; r: number; moss?: boolean }[])
+    | null = null;
   /** The trees whose shade falls here (land/shade.ts): their feet in map tiles, and how wide they stand. */
   trees: readonly { x: number; y: number; r: number; hue?: number; carpet?: boolean }[] = [];
   /** Leaves lie round a tree as far as its crown reaches, and some blow on as far again, down the wind. */
   private strewLeaves() {
-    const { cols, rows, spots, map } = this;
+    const { cols, rows, spots, map } = this,
+      drawn = new Float32Array(cols * rows);
     for (const p of this.trees) {
       const ci = (p.x + map.originX) * NODES - this.i0,
         cj = (p.y + map.originY) * NODES - this.j0,
@@ -525,8 +531,12 @@ export class LandPainter {
         for (let i = Math.max(0, Math.ceil(ni - far)); i <= Math.min(cols - 1, ni + far); i++) {
           const s = spots[j * cols + i],
             thick = 1 - Math.hypot(i - ni, j - nj) / far;
-          if (thick <= s.drift) continue;
-          s.drift = thick;
+          if (thick <= 0) continue;
+          // where the leaves of two trees meet they lie mixed, and not each on its own side of a line
+          const draw = thick * (0.35 + hash2(i + this.i0 + 31 * hue, j + this.j0, 2977));
+          s.drift = Math.max(s.drift, thick);
+          if (draw <= drawn[j * cols + i]) continue;
+          drawn[j * cols + i] = draw;
           s.fallen = hue;
         }
     }
@@ -545,7 +555,9 @@ export class LandPainter {
           for (let j = Math.max(0, Math.ceil(cj - r)); j <= Math.min(rows - 1, cj + r); j++)
             for (let i = Math.max(0, Math.ceil(ci - r)); i <= Math.min(cols - 1, ci + r); i++) {
               const s = spots[j * cols + i];
-              s.trod = Math.max(s.trod, 1 - Math.hypot(i - ci, j - cj) / r);
+              const near = 1 - Math.hypot(i - ci, j - cj) / r;
+              if (p.moss) s.nest = Math.max(s.nest, near);
+              else s.trod = Math.max(s.trod, near);
             }
         }
   }

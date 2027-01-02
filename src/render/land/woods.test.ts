@@ -3,8 +3,8 @@ import props from '../../../public/assets/props.json';
 import wood from '../../../public/assets/land_forest.json';
 import { emptyMap, generateMap } from '../../world/mapgen';
 import { Biome, Terrain, climateAtIndex } from '../../world/tiles';
-import { isTree } from '../assetScale';
-import { WOOD_TREES, atRim, crowded, woodAt, woodland, woodsAt } from './woods';
+import { TREE_SCALE, isTree } from '../assetScale';
+import { WOOD_TREES, atRim, crowded, shadeIn, woodAt, woodTint, woodland, woodsAt } from './woods';
 
 describe('the woods', () => {
   it('stand in stretches: a tile beside one of a wood is nearly always of the same', () => {
@@ -69,6 +69,45 @@ describe('the woods', () => {
     }
     expect(gaps / (20 * 18)).toBeGreaterThan(0.05);
     expect(gaps / (20 * 18)).toBeLessThan(0.3);
+  });
+
+  it('stands in order of light: the first row before the camera is lighter than those behind it', () => {
+    const map = emptyMap(3, 24, 24, Terrain.Grass),
+      p = { kind: 'oak' as const, variant: 0, ox: 0, oy: 0 },
+      mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
+    for (let y = 4; y < 20; y++)
+      for (let x = 4; x < 20; x++) map.terrain[y * 24 + x] = Terrain.Forest;
+    const row = (d: number) =>
+      mean(Array.from({ length: 12 }, (_, i) => shadeIn(map, 19 - d, 6 + i, p)));
+    expect(row(0)).toBeLessThan(row(1));
+    expect(row(1)).toBeLessThan(row(4) + 0.05);
+    expect(row(0)).toBeLessThan(row(4) - 0.2);
+    for (const season of ['spring', 'summer', 'autumn', 'winter'] as const) {
+      const luma = (c: number) => 0.3 * (c >> 16) + 0.59 * ((c >> 8) & 255) + 0.11 * (c & 255);
+      expect(luma(woodTint('oak', 1, season))).toBeLessThan(luma(woodTint('oak', 0, season)));
+      // never so dark that its leaves are lost
+      expect(luma(woodTint('oak', 1, season))).toBeGreaterThan(255 * 0.5);
+    }
+  });
+
+  it('draws a tree of a stand at the one size its leaves are painted for', () => {
+    const frames = wood.frames as Record<
+      string,
+      { x: number; y: number; w: number; h: number; ax: number; ay: number }
+    >;
+    let seen = 0;
+    for (let y = 0; y < 60; y++)
+      for (let x = 0; x < 60; x++) {
+        const t = woodland(x, y, { kind: 'oak', variant: 0, ox: 0, oy: 0 }, true, 1);
+        if (!/oak_[hklmno]|beech_[klmnop]|king/.test(t.key)) continue;
+        seen++;
+        expect(t.size * TREE_SCALE).toBe(1);
+        expect([t.wide, t.flip]).toEqual([1, false]);
+        // whole pairs of texels, so that each falls on one pixel at half its size
+        const f = frames[t.key];
+        for (const v of [f.x, f.y, f.w, f.h, f.ax, f.ay]) expect(v % 2, t.key).toBe(0);
+      }
+    expect(seen).toBeGreaterThan(1000);
   });
 
   it('shows no stump where a wood ends, on either side, and those within and far out', () => {

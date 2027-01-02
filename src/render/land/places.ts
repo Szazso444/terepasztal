@@ -65,6 +65,8 @@ export interface PlaceSpot {
   /** its level, and whether a tile beside it lies on another */
   level: number;
   bank: boolean;
+  /** a place lies within a few tiles: what else there is keeps off */
+  settled: boolean;
   /** it is a narrow tread: the land goes up on one side of it and down on another */
   tread: boolean;
 }
@@ -185,7 +187,9 @@ export const LAND_PICTURES: ReadonlySet<string> = new Set([
 /** Half the footing of a piece, tiles. */
 const WIDE =
     /hut|cart|haystack|wreck|shelter|wall_|log_s|outcrop|ledge|crag|shelf|fallen|boulders|mossy|adit|fold|slab|old_snow|derrick|beehives|seat|fire$|sandstone_|kiln|spring|woodcutter|giant|hollow|oak_old|tree_young|(props|land_forest)\/(tree|birch|apple|oak|beech|maple)/,
-  roomOf = (id: string) => (WIDE.test(id) ? 0.27 : LOW_LAND.has(id) ? 0.1 : 0.17);
+  // (flowers of a drift grow into each other)
+  roomOf = (id: string) =>
+    id === 'banks/oxeyes' ? 0.035 : WIDE.test(id) ? 0.27 : LOW_LAND.has(id) ? 0.1 : 0.17;
 /** What people made has one way round and one size. */
 const MADE =
   /^(dressing|structures)\/|\/(rail_|gate_|post|log_trough)|summit|stone_hut|adit|fold|trail_mark|isle\/(hut|shelter|fire|signpost|wreck)/;
@@ -291,6 +295,7 @@ function spotOf(map: GameMap, x: number, y: number): PlaceSpot {
     level,
     bank,
     tread: up && down,
+    settled: false,
   };
 }
 
@@ -405,7 +410,10 @@ export function wornBy(map: LandscapeMap, levels?: Uint8Array) {
   } as unknown as GameMap;
   return (x: number, y: number) => {
     if (climateAtIndex(land, y * land.w + x) !== Biome.Forest) return [];
-    return (placeAt(land, x, y) ?? []).flatMap((p) => {
+    return (placeAt(land, x, y) ?? []).flatMap((p, k) => {
+      // a glade of birches has a floor of moss and leaves, widest round its stones
+      if (!k && p.id === 'land_forest/birch_tall')
+        return [{ x: p.x + 0.25, y: p.y + 0.35, r: 1.5, moss: true }];
       const r = WORN.find(([of]) => of.test(p.id))?.[1];
       return r ? [{ x: p.x, y: p.y, r }] : [];
     });
@@ -772,7 +780,7 @@ function setOn(map: GameMap, x: number, y: number, ctx: BankContext): IslePiece[
   // a tile the map itself has something on takes the pieces of a place, and no drift
   if (props.some((p) => !lonely(map, x, y, p))) return out;
 
-  const s = spotOf(map, x, y),
+  const s = { ...spotOf(map, x, y), settled: placeNear(map, x, y) },
     wx = x + map.originX,
     wy = y + map.originY,
     roll = (k: number) => hash2(wx * 7 + k, wy * 7 - k * 3, map.seed + 3041 + k),

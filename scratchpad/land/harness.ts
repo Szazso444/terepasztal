@@ -379,6 +379,15 @@ async function picture(args: string[]) {
               ((isTree(p.kind) && !palm ? TREE_SCALE : 1) * (wood?.size ?? 1)) / (wood?.wide ?? 1),
             ...(wood && { sx: (isTree(p.kind) ? TREE_SCALE : 1) * wood.size * wood.wide }),
             flip: wood?.flip,
+            ...(wood &&
+              isTree(p.kind) &&
+              (woods as Any).woodTint && {
+                tint: (woods as Any).woodTint(
+                  wood.kind,
+                  (woods as Any).shadeIn(map, x, y, p),
+                  o.season ?? 'summer',
+                ),
+              }),
           });
         }
         for (const p of scatterFor(map, x, y, ctx)) {

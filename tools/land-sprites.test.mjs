@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';
-import { biomes, run, withShade } from './land-sprites.mjs';
+import { biomes, even, haloed, run, withShade } from './land-sprites.mjs';
 
 describe("a biome's own atlas", () => {
   it('is what its painted sheets give', () => {
@@ -75,5 +75,35 @@ describe('the shade of a beast', () => {
     // nothing in the air over it, and the crumb is gone
     for (let x = 0; x < out.width; x++) expect(at(out, x, 8)).toBe(0);
     expect(at(out, 4, 44)).toBe(0);
+  });
+});
+
+describe('a tree of a stand', () => {
+  const png = new PNG({ width: 61, height: 80 });
+  png.data.fill(0);
+  // a crown on a stem
+  for (let y = 4; y < 80; y++)
+    for (let x = 0; x < 61; x++)
+      if (Math.abs(x - 30) <= (y < 50 ? 24 : 3)) png.data.set([60, 90, 40, 255], (y * 61 + x) * 4);
+  const f = { key: 't', png, ax: 30.5, ay: 79 };
+
+  it('shades what is behind its crown, and no ground beside its trunk', () => {
+    const out = haloed(f),
+      dx = out.ax - f.ax,
+      dy = out.ay - f.ay,
+      alpha = (x, y) => out.png.data[((y + dy) * out.png.width + x + dx) * 4 + 3];
+    expect(alpha(3, 20)).toBeGreaterThan(60);
+    expect(alpha(3, 20)).toBeGreaterThan(alpha(0, 20));
+    expect(alpha(30, 1)).toBeGreaterThan(20);
+    expect(alpha(25, 74)).toBe(0);
+    expect(alpha(30, 20)).toBe(255);
+  });
+
+  it('has its foot and its size on whole pairs of texels', () => {
+    const out = even(f);
+    for (const v of [out.ax, out.ay, out.png.width, out.png.height]) expect(v % 2).toBe(0);
+    // and is the same picture, moved with its foot
+    const at = (p, x, y) => [...p.data.subarray((y * p.width + x) * 4, (y * p.width + x) * 4 + 4)];
+    expect(at(out.png, 30 + out.ax - 31, 20 + out.ay - 79)).toEqual(at(png, 30, 20));
   });
 });

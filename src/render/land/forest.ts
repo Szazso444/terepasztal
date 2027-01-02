@@ -348,6 +348,7 @@ const near = (s: Spot) =>
       s.crown * 2.6 * within(s) - 0.85 + s.small * 0.4,
       // (ragged at its rim, and out in the open there is none to be ragged)
       (s.shed + s.small * 0.34 * (1 - s.shed) * Math.min(1, s.shed * 5)) * 1.7,
+      (s.nest + s.small * 0.5) * 1.1 - 0.15,
     ),
   );
 /** Where they lie thick enough to be a carpet: a single mat out on the grass looks like torn bark. */
@@ -523,8 +524,10 @@ export const forest: LandBook = (season) => {
       tone: autumn ? [104, 102, 48] : [96, 112, 52],
       grain: 0.85,
       lies: (s) =>
-        -s.form * 1.7 +
-        s.small * 0.55 +
+        // (and under what grows close together in a glade)
+        s.nest * 2.6 -
+        s.form * 1.7 * (1 - s.nest) +
+        s.small * (0.55 + 0.3 * s.nest) +
         s.water * 1.1 -
         0.52 +
         out(s) * 0.2 -
@@ -560,7 +563,7 @@ export const forest: LandBook = (season) => {
       fray: 0.8,
       lies: (s) => {
         const open = 1 - s.glade * 1.05 - s.wood * 1.35 - s.stone * 0.5 - s.marsh - s.water,
-          glade = (1 - near(s)) * 1.9 + s.form * 0.35 + s.mid * 0.25 - 0.9;
+          glade = (1 - near(s)) * 1.9 * (1 - 0.6 * s.nest) + s.form * 0.35 + s.mid * 0.25 - 0.9;
         return (
           Math.max(open * 2.2 - 0.46, abroad(s) * 3.2 - 0.4, glade) +
           // under a tree its edge is broken, out in the open it has no holes
@@ -606,7 +609,7 @@ export const forest: LandBook = (season) => {
       fray: 1.6,
       lies: (s) => Math.max(s.crown * 2.4 * within(s) - 1.3, s.shed * 1.9 - 1.1) + s.small * 0.3,
       body: [
-        { shape: 'leafmat', share: (q) => 0.74 * thick(q), ramp: old(dusk), size: [0.75, 1.15] },
+        { shape: 'leafmat', share: (q) => 0.74 * thick(q), ramp: old(dusk), size: [0.6, 0.95] },
         {
           shape: 'strayleaves',
           share: (q) => 0.4 * (1 - thick(q)),

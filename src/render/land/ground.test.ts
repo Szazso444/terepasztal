@@ -88,6 +88,7 @@ describe('the ground of the open land', () => {
         small: 0,
         calm: 1,
         trod: 0,
+        nest: 0,
         crown: 0,
         shed: 0,
         fallen: -1,
@@ -122,7 +123,7 @@ describe('the ground of the open land', () => {
         ({
           ...{ seed: 5, wx, wy, form: 0, big: 0, mid: 0, small: 0, calm: 1, slope: 0 },
           ...{ sand: 0, wood: 0, cold, marsh: 0, stone: 0, water: 0, grass: 1 - cold, mesa: 0 },
-          ...({ glade: 0, trod: 0 } as Partial<Spot>),
+          ...({ glade: 0, trod: 0, nest: 0 } as Partial<Spot>),
         }) as Spot;
     const warm = layers.map(() => false),
       cold = layers.map(() => false);

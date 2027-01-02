@@ -432,13 +432,17 @@ export class TurfSlopes {
     if (bare <= 0) return 0;
     const X = this.left + ((p % this.width) + 0.5) / this.scale,
       Y = this.top + (Math.floor(p / this.width) + 0.5) / this.scale,
+      // torn at every scale, down to single crumbs
       hole =
-        surfaceNoise(X * 0.2, Y * 0.28, 5271) + 0.4 * (surfaceNoise(X * 0.8, Y * 0.8, 5273) - 0.5);
+        surfaceNoise(X * 0.17, Y * 0.24, 5271) +
+        0.5 * (surfaceNoise(X * 0.5, Y * 0.62, 5303) - 0.5) +
+        0.5 * (surfaceNoise(X * 1.5, Y * 1.5, 5273) - 0.5);
     return (
       bare *
-      unit((hole - 0.36) / 0.14) *
-      unit((v - 0.18) / 0.16) *
-      (1 - unit((v - 0.72) / 0.3)) *
+      unit((hole - 0.4) / 0.3) *
+      unit((v - 0.2 - 0.3 * (hole - 0.5)) / 0.2) *
+      // below it runs out over the grass in crumbs
+      (1 - unit((v - 0.58 - 0.4 * (hole - 0.5)) / 0.4)) *
       unit((this.facing[p] / 100 + 0.35) / 0.3)
     );
   }
@@ -565,7 +569,7 @@ export class TurfSlopes {
         // it hangs the way the slope falls, and the lower end more
         ex = (dx / long) * reach * 0.62 + (roll(80 + n) - 0.5) * 3,
         ey = (dy / long) * reach * 0.5 + reach * 0.55;
-      if (bare > 0.5 && v > 0.15 && roll(100 + n) < 0.6) continue;
+      if (bare > 0.5 && v > 0.4 && roll(100 + n) < 0.35) continue;
       const grass = brush.dip(lerp(a.wx, b.wx, t) - this.ox, lerp(a.wy, b.wy, t) - this.oy, COOLED),
         lit = roll(120 + n);
       if (brush.litter) fallen(brush, X, Y, 1 + 0.7 * roll(160 + n), 6.3 * roll(140 + n), lit);
@@ -576,13 +580,13 @@ export class TurfSlopes {
       );
     }
     if (bare < 0.25) return;
-    if (roll(200) < 0.3 * bare) {
+    if (roll(200) < 0.12 * bare) {
       const [X, Y, dx, dy] = on(a, b, roll(201), 0.16),
         reach = (0.5 + 0.4 * roll(202)) * Math.min(1, 9 / (Math.hypot(dx, dy) || 1));
       brush.ink(ROOT[0], ROOT[1], ROOT[2]);
       const bend = (roll(203) - 0.5) * 7;
-      brush.blade(hanging(X, Y, dx * reach + bend, dy * reach, 1.5), 62);
-      brush.blade(hanging(X - 0.3, Y - 0.3, dx * reach + bend, dy * reach, 0.8), 122);
+      brush.blade(hanging(X, Y, dx * reach + bend, dy * reach, 1.1), 62);
+      brush.blade(hanging(X - 0.2, Y - 0.2, dx * reach + bend, dy * reach, 0.6), 104);
     }
   }
 
@@ -647,8 +651,9 @@ export class TurfSlopes {
         [X, Y, dx, dy] = on(a, b, t, v);
       if (!brush.dip(lerp(a.wx, b.wx, t) - this.ox, lerp(a.wy, b.wy, t) - this.oy, 0.3)) continue;
       const long = Math.hypot(dx, dy) || 1,
-        reach = 1.6 + (2 + 5 * lock) * roll(520 + n) ** 2.2,
-        tone = 84 + 36 * roll(530 + n);
+        reach = 1.2 + (2 + 5.5 * lock) * roll(520 + n) ** 2.6,
+        // the small ones are near the turf's own tone: alike and dark they were a row of commas
+        tone = 92 + 26 * roll(530 + n) - 14 * Math.min(1, reach / 6) * roll(535 + n);
       if (away)
         // one sees their tips against the shade behind
         brush.blade(

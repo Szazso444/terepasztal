@@ -12,7 +12,8 @@
  * lies (a share of the width), and its kind: `small` (its contact shadow is in the picture), `bush` (the
  * same, but none clings to the leaves that hang over the ground at its sides), `tall`
  * (it throws a shadow, `_shade`), `trunk` (tall, standing on the foot of its trunk), `tree` (the same without a
- * shadow: it has a pool of shade, src/render/land/under.ts) or `part` (no
+ * shadow: it has a pool of shade, src/render/land/under.ts), `crown` (a tree of a stand, that shades the crowns
+ * behind it) or `part` (no
  * shadow, held by its middle: a wheel, a bird in the air). A piece of null leaves a cell out. A fifth
  * value `[x0, y0, x1, y1]` takes only that part of the cell (shares of it); four more numbers
  * leave a part of that out again. Sheets are `cells` x
@@ -35,7 +36,7 @@ import { cell, mirror } from './interface-icons.mjs';
 import { isMain } from './is-main.mjs';
 import { finishSheet, RESOLUTION } from './isle-sprites.mjs';
 
-const KINDS = ['small', 'bush', 'tall', 'trunk', 'tree', 'part', 'beast', 'post', 'sod'];
+const KINDS = ['small', 'bush', 'tall', 'trunk', 'tree', 'crown', 'part', 'beast', 'post', 'sod'];
 
 /** The frame without its clear margin but for a texel: what is clear is drawn and paid for all the same. */
 export function snug(f) {
@@ -345,6 +346,88 @@ export function rooted(png) {
   return out;
 }
 
+/** Texels round a crown over which its shade falls on the one behind it, and how dark that is beside it. */
+const HALO = 9,
+  HALO_DARK = 0.5,
+  HALO_TONE = [14, 22, 24];
+/**
+ * A tree of a stand with the shade it throws on the crowns behind: soft, deepest right at its own edge, and
+ * none round the trunk, which stands on the ground. So each crown is told from the next where they meet.
+ */
+export function haloed(f) {
+  const { width: w, height: h, data } = f.png,
+    W = w + 2 * HALO,
+    H = h + HALO,
+    out = new PNG({ width: W, height: H });
+  out.data.fill(0);
+  PNG.bitblt(f.png, out, 0, 0, w, h, HALO, HALO);
+  let top = h,
+    low = 0;
+  for (let p = 0; p < w * h; p++)
+    if (data[p * 4 + 3] > 127) {
+      top = Math.min(top, Math.floor(p / w));
+      low = Math.floor(p / w);
+    }
+  // how far each texel is from the tree, by two sweeps
+  const far = new Float32Array(W * H).fill(1e6);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++)
+      if (data[(y * w + x) * 4 + 3] > 127) far[(y + HALO) * W + x + HALO] = 0;
+  const sweep = (way) => {
+    for (let n = 0; n < W * H; n++) {
+      const k = way > 0 ? n : W * H - 1 - n,
+        x = k % W,
+        y = Math.floor(k / W);
+      for (const [dx, dy] of [
+        [-way, 0],
+        [0, -way],
+        [-way, -way],
+        [way, -way],
+      ]) {
+        const a = x + dx,
+          b = y + dy;
+        if (a >= 0 && b >= 0 && a < W && b < H)
+          far[k] = Math.min(far[k], far[b * W + a] + Math.hypot(dx, dy));
+      }
+    }
+  };
+  sweep(1);
+  sweep(-1);
+  for (let k = 0; k < W * H; k++) {
+    const a = out.data[k * 4 + 3] / 255;
+    if (a === 1 || far[k] >= HALO) continue;
+    const up = (low - (Math.floor(k / W) - HALO)) / (low - top),
+      under =
+        HALO_DARK *
+        (1 - far[k] / HALO) ** 1.4 *
+        Math.min(1, Math.max(0, (up - 0.34) / 0.16)) *
+        (1 - a),
+      whole = a + under;
+    if (whole < 0.02) continue;
+    HALO_TONE.forEach((c, i) => {
+      out.data[k * 4 + i] = Math.round((out.data[k * 4 + i] * a + c * under) / whole);
+    });
+    out.data[k * 4 + 3] = Math.round(whole * 255);
+  }
+  return { ...f, png: capPng(out).png, ax: f.ax + HALO, ay: f.ay + HALO };
+}
+/**
+ * The frame with its foot on a whole pair of texels and an even size. Packed so, a picture drawn at half its
+ * size has each pair of its texels on one pixel, and its leaves stay as sharp as they were painted.
+ */
+export function even(f) {
+  const ax = Math.round(f.ax),
+    ay = Math.round(f.ay),
+    l = ax & 1,
+    t = ay & 1,
+    w = f.png.width + l,
+    h = f.png.height + t,
+    png = new PNG({ width: w + (w & 1), height: h + (h & 1) });
+  png.data.fill(0);
+  PNG.bitblt(f.png, png, 0, 0, f.png.width, f.png.height, l, t);
+  return { ...f, png, ax: ax + l, ay: ay + t };
+}
+
 /** The part [x0, y0, x1, y1] (shares of a cell) of cell `i` without [a0, b0, a1, b1], the rest of it cleared. */
 function trim(png, cells, i, [x0, y0, x1, y1, a0 = 2, b0 = 2, a1 = 2, b1 = 2]) {
   const side = png.width / cells,
@@ -378,7 +461,7 @@ function framesOf(path, cells, pieces, group, biome) {
     const held = kind === 'part' || kind === 'sod',
       as = held
         ? 'tall'
-        : kind === 'tree'
+        : kind === 'tree' || kind === 'crown'
           ? 'trunk'
           : kind === 'beast' || kind === 'post'
             ? 'tall'
@@ -387,6 +470,7 @@ function framesOf(path, cells, pieces, group, biome) {
       list = [{ id, width, foot: held ? 0.2 : foot, kind: as }],
       frames = finishSheet(/^birch/.test(id) ? withoutScraps(own) : own, 1, list, group);
     if (kind === 'tree') return [frames[0]];
+    if (kind === 'crown') return [haloed(frames[0])];
     if (kind === 'post') return [{ ...frames[0], png: capPng(rooted(frames[0].png)).png }];
     if (kind === 'beast') {
       // both ways round, as the light does not turn with the beast
@@ -449,9 +533,11 @@ export function run(
 ) {
   const dir = join(source, `land-${biome}`),
     group = `land_${biome}`,
-    { sheets } = JSON.parse(readFileSync(join(dir, 'pieces.json'), 'utf8'));
+    { sheets, even: paired } = JSON.parse(readFileSync(join(dir, 'pieces.json'), 'utf8'));
   const items = sheets.flatMap(({ file, cells, pieces }) =>
-    framesOf(join(dir, file), cells, pieces, group, biome).map(snug),
+    framesOf(join(dir, file), cells, pieces, group, biome)
+      .map(snug)
+      .map((f) => (paired ? even(f) : f)),
   );
   const { sheet, frames } = packFrames(items, 2048);
   for (const { key, png } of items) {

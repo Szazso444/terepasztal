@@ -1,4 +1,5 @@
 {
+  "even": true,
   "sheets": [
     {
       "file": "cut-places.png",
@@ -44,7 +45,7 @@
       "pieces": [
         ["oak_b", 48, 0.06, "tree"],
         ["oak_c", 53, 0.06, "tree"],
-        ["oak_d", 48, 0.06, "tree"],
+        null,
         null,
         null,
         null,
@@ -64,30 +65,39 @@
       "file": "cut-stand.png",
       "cells": 4,
       "pieces": [
-        ["beech_h", 44, 0.05, "tree"],
-        ["oak_h", 48, 0.05, "tree"],
-        ["beech_k", 43, 0.05, "tree"],
-        ["oak_k", 50, 0.05, "tree"],
-        ["beech_l", 46, 0.05, "tree"],
-        ["oak_l", 55, 0.05, "tree"],
-        ["beech_m", 48, 0.05, "tree"],
-        ["oak_m", 56, 0.05, "tree"],
-        ["beech_n", 43, 0.05, "tree"],
-        ["oak_n", 48, 0.05, "tree"],
-        ["beech_o", 40, 0.05, "tree"],
-        ["beech_p", 48, 0.05, "tree"]
+        ["oak_h", 46.0, 0.05, "crown"],
+        ["oak_k", 60.25, 0.05, "crown"],
+        ["oak_l", 66.0, 0.05, "crown"],
+        ["oak_m", 68.0, 0.05, "crown"],
+        ["oak_n", 56.0, 0.05, "crown"],
+        ["oak_o", 60.25, 0.05, "crown"],
+        ["beech_k", 54.25, 0.05, "crown"],
+        ["beech_l", 58.0, 0.05, "crown"],
+        ["beech_m", 62.25, 0.05, "crown"],
+        ["beech_n", 52.25, 0.05, "crown"],
+        ["beech_o", 50.0, 0.05, "crown"],
+        ["beech_p", 60.0, 0.05, "crown"],
+        ["oak_r", 52.0, 0.05, "tree"],
+        ["oak_s", 57.75, 0.05, "tree"],
+        ["oak_t", 64.25, 0.05, "tree"],
+        null
       ]
     },
     {
       "file": "cut-old.png",
       "cells": 2,
-      "pieces": [["oak_king", 81, 0.05, "tree"], ["beech_king", 58, 0.05, "tree"], null, null]
+      "pieces": [
+        ["oak_king", 108.25, 0.04, "crown"],
+        ["beech_king", 84.75, 0.04, "crown"],
+        null,
+        null
+      ]
     },
     {
       "file": "cut-shapes.png",
       "cells": 3,
       "pieces": [
-        ["oak_g", 59, 0.06, "tree"],
+        null,
         ["beech_g", 52, 0.04, "tree"],
         ["beech_tall", 47, 0.04, "tree"],
         ["beech_b", 42, 0.04, "tree"],
@@ -95,6 +105,17 @@
         ["beech_d", 45, 0.04, "tree"],
         null,
         null,
+        null
+      ]
+    },
+    { "file": "cut-sapling.png", "cells": 1, "pieces": [["beech_h", 44, 0.05, "tree"]] },
+    {
+      "file": "cut-glade.png",
+      "cells": 2,
+      "pieces": [
+        ["birch_tall", 50.0, 0.04, "tree"],
+        ["birch_side", 37.75, 0.04, "tree"],
+        ["beech_glade", 40.0, 0.05, "tree"],
         null
       ]
     }

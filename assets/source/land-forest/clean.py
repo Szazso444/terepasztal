@@ -134,6 +134,10 @@ RAMPS = {
     'beech': [(22, 38, 28), (48, 74, 36), (100, 128, 50), (158, 170, 72), (204, 204, 106)],
     'beech_cool': [(18, 36, 28), (38, 66, 38), (74, 110, 50), (130, 156, 68), (192, 202, 102)],
     'oak': [(16, 32, 26), (32, 58, 34), (68, 98, 42), (122, 144, 56), (188, 194, 92)],
+    # in a stand two kinds lead, and are told by their green: oaks deep and cool, beeches light and warm
+    'oak_stand': [(12, 37, 22), (24, 62, 38), (54, 100, 46), (106, 150, 60), (182, 206, 96)],
+    'oak_stand_old': [(14, 37, 21), (30, 60, 34), (66, 102, 44), (122, 154, 58), (194, 208, 96)],
+    'beech_stand': [(20, 38, 28), (44, 74, 36), (92, 124, 48), (150, 166, 66), (206, 206, 104)],
     'oak_warm': [(20, 34, 25), (42, 64, 32), (86, 108, 42), (142, 156, 58), (204, 204, 98)],
     'birch': [(32, 50, 30), (68, 94, 42), (116, 138, 56), (168, 178, 76), (208, 208, 112)],
     'maple': [(24, 42, 28), (56, 86, 38), (108, 136, 52), (162, 174, 72), (206, 206, 106)],
@@ -205,7 +209,8 @@ def clad(cell, ramp, bright=1.0, up=1.0, stand=False, grain=None):
     lie in the shade of its leaves and its trunk in that of the wood. A tree drawn larger than it was painted
     has the marks of `grain`, a tree of the painted size, on it: its leaves are no larger than the others'.
     """
-    leaf = leaves_of(cell, 1 << 30 if stand else 70)
+    # (the white stems of a birch are no leaves, however small)
+    leaf = leaves_of(cell, 1 << 30 if stand and ramp != 'birch' else 70)
     solid = cell[..., 3] > 0
     n = cell.shape[0]
     y, x = np.mgrid[0:n, 0:n].astype(float)
@@ -227,17 +232,26 @@ def clad(cell, ramp, bright=1.0, up=1.0, stand=False, grain=None):
     v = (y - (ys.min() + ys.max()) / 2) / ((ys.max() - ys.min()) / 2)
     ball = np.tanh(-(0.62 * u + 0.72 * v) * 1.5)
     # crown to crown it is the crown's own light that tells one from the next
-    whole, parts = (0.36, 0.17) if stand else (0.27, 0.2)
+    whole, parts = (0.4, 0.14) if stand else (0.27, 0.2)
     light = (0.42 if stand else 0.45) + whole * ball + parts * tier + 0.13 * each * (1 + 0.5 * ball)
     if grain is not None:
-        light += 0.17 * grain[:n, :n] * (0.7 + 0.5 * ball)
+        light += 0.2 * grain[:n, :n] * (0.8 + 0.4 * ball)
+        each = np.clip(0.45 * each + 0.9 * grain[:n, :n], -1, 1)
+    if stand:
+        # its upper left is one broad cap, and a third of it, at the lower right, lies in real shade
+        side = -(0.62 * u + 0.72 * v)
+        light += 0.1 * np.clip((side - 0.22) / 0.4, 0, 1) - 0.2 * np.clip((-side - 0.12) / 0.4, 0, 1)
     light = np.where(bough, np.minimum(light, 0.3 + 0.12 * ball), light)
     light = ndimage.gaussian_filter(light, 0.55)
     tones = np.array([0.1, 0.28, 0.5, 0.75, 0.98])
     step = np.clip(np.searchsorted([0, 0.23, 0.4, 0.57, 0.72], light) - 1, 0, 4)
     t = 0.7 * tones[step] + 0.3 * np.clip(light * 1.12, 0, 1)
     # nor is the lit cap one flat light
-    t = np.where(light > 0.68, 0.9 + 0.09 * np.where(each < 0, 1.6 * each, each), t)
+    # nor one: each cluster has its lit leaves and the dark of the ones below
+    t = np.where(light > 0.68, (0.84 + 0.17 * each) if stand else 0.9 + 0.09 * np.where(each < 0, 1.6 * each, each), t)
+    if stand:
+        # and in the shade leaves are still told, dimly
+        t = np.where(light < 0.3, t + 0.075 * each + 0.07 * np.clip(tier, 0, 1), t)
     rim = ndimage.distance_transform_edt(np.pad(solid, 1))[1:-1, 1:-1] < 1.5
     away = lambda d: solid & ~ndimage.shift(solid, (-round(d * up),) * 2, order=0)
     dark = np.where(away(3), 0.6, 1) * (np.where(away(9) & (ball < 0.3), 0.68, 1) if stand else 1)
@@ -250,14 +264,15 @@ def clad(cell, ramp, bright=1.0, up=1.0, stand=False, grain=None):
     # wood stays wood in every season: nothing of it is as green as a leaf (src/render/seasonCoat.ts)
     bark = solid & ~leaf
     beech = ramp.startswith('beech')
-    if beech:
+    if beech or ramp == 'birch':
         grey = out[bark, :3].mean(-1)[:, None]
         out[bark, :3] = grey + (out[bark, :3] - grey) * 0.4
     if stand:
         # most of all where its boughs go up into the leaves
         high = np.clip((np.nonzero(solid)[0].max() - y) / (1.6 * (ys.max() - ys.min())), 0, 1)
-        out[bark, :3] = (out[..., :3] * ((0.62 if beech else 0.8) * (1 - 0.42 * high))[..., None])[bark]
-    if not beech:
+        if ramp != 'birch':
+            out[bark, :3] = (out[..., :3] * ((0.62 if beech else 0.8) * (1 - 0.42 * high))[..., None])[bark]
+    if not beech and ramp != 'birch':
         out[bark, 1:3] = np.minimum(out[bark, 1:3], out[bark, :1] * (0.8, 0.66))
     return np.clip(out, 0, 250).round().astype(np.uint8)
 
@@ -298,8 +313,10 @@ Image.fromarray(trees).save(HERE / 'cut-trees.png', optimize=True)
 
 
 # --- the trees of a stand ------------------------------------------------------------------------------
-# Twelve more, each a painted tree bent as one piece, so that its limbs run up into its leaves. Some are turned
-# about before they are lit: the light of a wood falls from one side on all of them. `cut-stand.png` holds them.
+# A tree in several shapes, each bent from the painted one as a whole, so that its limbs run up into its leaves.
+# Some are turned about before they are lit: the light of a wood falls from one side on all of them. They are made
+# at the size they are drawn at, two texels to a pixel at the sharp scale, and shown at no other.
+# `cut-stand.png` holds them, `cut-old.png` the two old ones that rise over the rest.
 
 
 def leafed(cell, seed):
@@ -330,43 +347,118 @@ def leafed(cell, seed):
     return out
 
 
-BOLE = {'oak': at(0).copy(), 'beech': leafed(at(2), 5)}
-# (kind, turned about, how it is bent, its colours and how bright it is)
-STAND = [
-    ('beech', False, dict(seed=101, lean=0.03, wide=0.62, high=0.7, bend=9), 'beech_cool', 1.05),
-    ('oak', False, dict(seed=108, lean=-0.03, wide=0.66, high=0.74, bend=9), 'oak_warm', 1.0),
-    ('beech', False, dict(seed=109, lean=0.02, wide=0.86, high=1.06, bend=13), 'beech_cool', 0.8),
-    ('oak', True, dict(seed=110, lean=0.02, wide=0.94, high=1.04, bend=13), 'oak', 0.82),
-    ('beech', True, dict(seed=111, lean=0.05, wide=0.92, high=0.92, bend=14), 'beech', 0.92),
-    ('oak', True, dict(seed=112, lean=-0.05, wide=1.02, high=0.88, bend=15), 'oak_warm', 0.92),
-    ('beech', True, dict(seed=113, lean=-0.06, wide=1.12, high=0.86, bend=15), 'beech_cool', 1.0),
-    ('oak', True, dict(seed=114, lean=0.06, wide=1.06, high=1.0, bend=15), 'oak', 1.0),
-    ('beech', True, dict(seed=115, lean=0.0, wide=0.8, high=1.0, bend=13), 'beech_cool', 1.06),
-    ('oak', False, dict(seed=116, lean=0.07, wide=0.84, high=1.06, bend=14), 'oak_warm', 0.9),
-    ('beech', False, dict(seed=117, lean=-0.1, wide=0.74, high=1.1, bend=17), 'beech', 0.88),
-    ('beech', True, dict(seed=118, lean=0.09, wide=1.0, high=0.98, bend=18), 'beech_cool', 0.94),
-]
-stand = np.zeros((4 * s, 4 * s, 4), np.uint8)
-for i, (kind, about, how, ramp, bright) in enumerate(STAND):
-    cell = BOLE[kind][:, ::-1] if about else BOLE[kind]
-    stand[i // 4 * s:(i // 4 + 1) * s, i % 4 * s:(i % 4 + 1) * s] = clad(grown(cell, **how), ramp, bright, stand=True)
-Image.fromarray(stand).save(HERE / 'cut-stand.png', optimize=True)
+BOLE = {'oak': at(0).copy(), 'beech': leafed(at(2), 5), 'birch': at(1).copy()}
 
-# the old ones among them
-UP = 1.45
-big = round(UP * s)
-old = np.zeros((2 * big, 2 * big, 4), np.uint8)
-for i, of in enumerate((7, 10)):
-    kind, about, how, ramp, bright = STAND[of]
+
+def foot(cell, seed, wide=1.0):
+    """The trunk with a foot of its own: it widens to the ground and ends in roots to both sides."""
+    solid = cell[..., 3] > 0
+    out = cell.copy()
+    c = cell[..., :3].astype(float)
+    bark = solid & ~((c[..., 1] > c[..., 0] * 0.98) & (c[..., 1] > c[..., 2] * 1.1))
+    low = np.nonzero(solid.any(1))[0].max()
+    n = cell.shape[0]
+    # the trunk where it is whole: a little above the ground
+    at_ = low - round(0.1 * n)
+    xs = np.nonzero(bark[at_])[0]
+    runs = np.split(xs, np.nonzero(np.diff(xs) > 2)[0] + 1)
+    trunk = max(runs, key=len)
+    mid, half = trunk.mean(), len(trunk) / 2 * wide
+    r = np.random.default_rng(seed)
+    wave = ndimage.gaussian_filter(r.standard_normal(2 * n), 2.2 * n / 256)
+    wave = wave / np.abs(wave).max()
+    for y in range(at_, low + 1):
+        t = (y - at_) / max(1, low - at_)
+        reach = half * (1 + 1.25 * t ** 2.4)
+        # (the painted roots go: these take their place)
+        gone = bark[y] & (np.abs(np.arange(n) - mid) > reach)
+        out[y, gone] = 0
+        for x in range(max(0, int(mid - reach - 4)), min(n, int(mid + reach + 5))):
+            d = (x - mid) / reach
+            # its lower edge runs out in three or four roots
+            edge = 0.84 - 0.2 * abs(d) ** 2 + 0.16 * wave[int(x + n / 2)]
+            if abs(d) > 1 or t > edge:
+                if t > 0.15 and bark[y, x]:
+                    out[y, x] = 0
+                continue
+            # the bark of the whole trunk drawn out over it, lit from the left, dark between the roots
+            sx = int(np.clip(round(mid + d * half), 0, n - 1))
+            sy = int(at_ - (y - at_) * 0.8)
+            col = cell[sy, sx, :3] if bark[sy, sx] else cell[at_, sx, :3]
+            tone = 1 - t * (0.3 * max(0, d) + 0.5 * max(0.0, -wave[int(x + n / 2)]) + 0.18)
+            out[y, x, :3] = np.clip(col * tone, 0, 250)
+            out[y, x, 3] = 255
+    return out
+
+
+# (its kind, turned about, how it is bent, its colours, how bright it is, how wide it stands, world px). The last
+# three stand where a wood ends.
+STAND = {
+    'oak_h': ('oak', False, dict(seed=108, lean=-0.03, wide=0.72, high=0.8, bend=9), 'oak_stand_old', 1.0, 46),
+    'oak_k': ('oak', True, dict(seed=110, lean=0.02, wide=0.94, high=1.04, bend=13), 'oak_stand', 0.8, 60),
+    'oak_l': ('oak', True, dict(seed=112, lean=-0.05, wide=1.02, high=0.88, bend=15), 'oak_stand', 0.96, 66),
+    'oak_m': ('oak', True, dict(seed=114, lean=0.06, wide=1.06, high=1.0, bend=15), 'oak_stand', 1.0, 68),
+    'oak_n': ('oak', False, dict(seed=116, lean=0.07, wide=0.84, high=1.06, bend=14), 'oak_stand_old', 0.94, 56),
+    'oak_o': ('oak', False, dict(seed=131, lean=-0.06, wide=0.96, high=0.94, bend=16), 'oak_stand', 1.04, 60),
+    'beech_k': ('beech', False, dict(seed=109, lean=0.02, wide=0.86, high=1.06, bend=13), 'beech_cool', 0.8, 54),
+    'beech_l': ('beech', True, dict(seed=111, lean=0.05, wide=0.92, high=0.92, bend=14), 'beech_stand', 0.94, 58),
+    'beech_m': ('beech', True, dict(seed=113, lean=-0.06, wide=1.12, high=0.86, bend=15), 'beech_stand', 1.0, 62),
+    'beech_n': ('beech', True, dict(seed=115, lean=0.0, wide=0.8, high=1.0, bend=13), 'beech_stand', 1.04, 52),
+    'beech_o': ('beech', False, dict(seed=117, lean=-0.1, wide=0.74, high=1.1, bend=17), 'beech_stand', 0.9, 50),
+    'beech_p': ('beech', True, dict(seed=118, lean=0.09, wide=1.0, high=0.98, bend=18), 'beech_cool', 0.96, 60),
+    'oak_r': ('oak', False, dict(seed=141, lean=0.05, wide=0.84, high=0.96, bend=12), 'oak_stand_old', 1.02, 52),
+    'oak_s': ('oak', True, dict(seed=142, lean=-0.06, wide=1.0, high=0.84, bend=13), 'oak_stand', 1.06, 58),
+    'oak_t': ('oak', False, dict(seed=143, lean=0.0, wide=1.12, high=0.82, bend=14), 'oak_stand_old', 1.0, 64),
+}
+OLD = {
+    'oak_king': ('oak', True, dict(seed=114, lean=0.06, wide=1.06, high=1.0, bend=15), 'oak_stand', 0.9, 108),
+    'beech_king': ('beech', False, dict(seed=117, lean=-0.1, wide=0.74, high=1.1, bend=17), 'beech_stand', 0.8, 84),
+}
+# and the birches of a glade (places/forest.ts), at the size they stand there
+GLADE = {
+    'birch_tall': ('birch', False, dict(seed=151, lean=0.02, wide=1.0, high=1.06, bend=8), 'birch', 1.0, 50),
+    'birch_side': ('birch', True, dict(seed=152, lean=-0.05, wide=0.92, high=0.98, bend=10), 'birch', 0.94, 38),
+    'beech_glade': ('beech', True, dict(seed=153, lean=0.03, wide=0.8, high=0.96, bend=12), 'beech_cool', 1.0, 40),
+}
+# a sapling the places use at sizes of their own (src/render/land/places/forest.ts)
+SAPLING = ('beech', False, dict(seed=101, lean=0.03, wide=0.62, high=0.7, bend=9), 'beech_cool', 1.05)
+
+
+def standing(kind, about, how, ramp, bright, wide):
+    """A tree of a stand `wide` world px across, at four texels to one of them."""
     cell = BOLE[kind][:, ::-1] if about else BOLE[kind]
-    # the leaves in the heart of the painted crown, over and over, each time turned about
+    xs = np.nonzero(grown(cell, **how)[..., 3].any(0))[0]
+    up = wide * 4 / (xs.max() - xs.min() + 1)
+    # a tree larger than it was painted has leaves no larger than the others': marks from the heart of the painted
+    # crown, over and over, each time turned about
     part = (cell[..., :3] @ [0.299, 0.587, 0.114])[48:112, 64:176]
     marks = part - ndimage.gaussian_filter(part, 3)
     marks = np.tanh(marks / np.percentile(np.abs(marks), 75) * 0.9)
-    old[:big, i * big:(i + 1) * big] = clad(
-        grown(cell, up=UP, **how), ramp, 0.86 * bright, UP, stand=True, grain=np.pad(marks, ((0, big), (0, big)), 'symmetric')
-    )
-Image.fromarray(old).save(HERE / 'cut-old.png', optimize=True)
+    n = round(up * cell.shape[0])
+    grain = np.pad(marks, ((0, n), (0, n)), 'symmetric') * min(1, max(0, up - 0.9) * 1.6)
+    return clad(foot(grown(cell, up=up, **how), how['seed']) if kind == 'oak' else grown(cell, up=up, **how), ramp, bright, up, stand=True, grain=grain)
+
+
+def sheet(list_, columns, name):
+    """Lays the trees on one sheet, each in the middle of a cell of its own, and says how wide each came out."""
+    made = [standing(*t) for t in list_]
+    boxes = [(np.nonzero(m[..., 3].any(0))[0], np.nonzero(m[..., 3].any(1))[0]) for m in made]
+    side = max(max(np.ptp(a), np.ptp(b)) for a, b in boxes) + 13
+    side += -side % 4
+    out = np.zeros((columns * side, columns * side, 4), np.uint8)
+    for i, (m, (a, b)) in enumerate(zip(made, boxes)):
+        one = m[b.min():b.max() + 1, a.min():a.max() + 1]
+        y, x = i // columns * side + (side - one.shape[0]) // 2, i % columns * side + (side - one.shape[1]) // 2
+        out[y:y + one.shape[0], x:x + one.shape[1]] = one
+    Image.fromarray(out).save(HERE / name, optimize=True)
+
+
+young = np.zeros((s, s, 4), np.uint8)
+young[:] = clad(grown(BOLE['beech'], **SAPLING[2]), SAPLING[3], SAPLING[4], stand=True)
+Image.fromarray(young).save(HERE / 'cut-sapling.png', optimize=True)
+sheet(STAND.values(), 4, 'cut-stand.png')
+sheet(OLD.values(), 2, 'cut-old.png')
+sheet(GLADE.values(), 2, 'cut-glade.png')
 
 # the trees with room round them: a broad oak, a spreading beech, and the beeches of a wood's rim
 plain = lambda i: {k: v for k, v in SHAPES[i][1].items() if k not in ('tone', 'thin')}

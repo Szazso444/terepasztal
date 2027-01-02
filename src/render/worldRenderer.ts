@@ -64,7 +64,7 @@ import { palmAt } from './isle';
 import { fieldTree } from './land/fieldTrees';
 import { lonely, placeNear } from './land/places';
 import { Undergrowth } from './land/undergrowth';
-import { WOOD_TREES, atRim, crowded, woodlandAt } from './land/woods';
+import { WOOD_TREES, atRim, crowded, shadeIn, woodTint, woodlandAt } from './land/woods';
 import type { Harbour } from '../sim/harbour';
 import { levelAt, tileLevels } from '../world/elevation';
 import { WaterMotion, lagsOf, type WaterWind } from './waterMotion';
@@ -351,6 +351,8 @@ const WEAR_TINT: Record<WornState, number> = {
   degraded: 0xd8b070,
   unusable: 0xb05040,
 };
+/** The trees of a wood, by how far back in it they stand (land/woods.ts). */
+const WOODED = new WeakMap<Sprite, { kind: string; shade: number }>();
 /** Two colours multiplied channel by channel, as a tint does. */
 function multiplyColour(a: number, b: number): number {
   const ch = (shift: number) => Math.round((((a >> shift) & 255) * ((b >> shift) & 255)) / 255);
@@ -1629,7 +1631,9 @@ export class WorldRenderer {
     )
       OFF_GROUND.add(s);
     s.cullable = true;
-    s.tint = this.propTint;
+    if (wood && isTree(p.kind))
+      WOODED.set(s, { kind: wood.kind, shade: shadeIn(this.map, x, y, p) });
+    s.tint = this.propColour(s);
     if (LOW_PROPS.has(p.kind)) LOW.add(s);
     this.lay(s, x, y);
     this.treeSway.add(
@@ -2304,6 +2308,14 @@ export class WorldRenderer {
   /** Multiply-tint every ground and prop sprite (seasons). Water and void are left alone. */
   private groundTint = 0xffffff;
   private propTint = 0xffffff;
+  private season: Season = 'summer';
+  /** What sprite `s` of the map's own plants is tinted by: the season, and in a wood how far back it stands. */
+  private propColour(s: Sprite) {
+    const own = WOODED.get(s);
+    return own
+      ? multiplyColour(woodTint(own.kind, own.shade, this.season), this.propTint)
+      : this.propTint;
+  }
   private refreshSummits() {
     for (let y = 0; y < this.map.h; y++)
       for (let x = 0; x < this.map.w; x++) this.refreshSummit(x, y);
@@ -2405,6 +2417,7 @@ export class WorldRenderer {
     // a summit picture has the season baked in, so it is made again
     this.refreshSummits();
     this.propTint = props;
+    this.season = season;
     this.banks.setTint(props);
     this.dressing.setTint(ground, props);
     this.snowy = snow > 0;
@@ -2420,8 +2433,10 @@ export class WorldRenderer {
       if (this.map.terrain[i] === Terrain.Water) continue;
       s.tint = this.city.has(i) ? 0xffffff : ground;
     }
-    for (const list of this.propSprites.values()) for (const s of list) setOwnTint(s, props);
-    for (const list of this.scatterSprites.values()) for (const { s } of list) setOwnTint(s, props);
+    for (const list of this.propSprites.values())
+      for (const s of list) setOwnTint(s, this.propColour(s));
+    for (const list of this.scatterSprites.values())
+      for (const { s } of list) setOwnTint(s, this.propColour(s));
     for (const fit of this.groundFits.values()) setOwnTint(fit.weeds, props);
   }
   /** Apply the current season tint to a freshly built region. */
@@ -2432,8 +2447,8 @@ export class WorldRenderer {
         const s = this.groundSprites[i];
         if (s && this.map.terrain[i] !== Terrain.Water)
           s.tint = this.city.has(i) ? 0xffffff : this.groundTint;
-        for (const p of this.propSprites.get(i) ?? []) setOwnTint(p, this.propTint);
-        for (const p of this.scatterSprites.get(i) ?? []) setOwnTint(p.s, this.propTint);
+        for (const p of this.propSprites.get(i) ?? []) setOwnTint(p, this.propColour(p));
+        for (const p of this.scatterSprites.get(i) ?? []) setOwnTint(p.s, this.propColour(p.s));
       }
   }
 

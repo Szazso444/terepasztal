@@ -177,6 +177,8 @@ export const TREE_SWAY: Readonly<Record<string, readonly [number, number]>> = {
   // of the wood (land_forest)
   'land_forest/maple_young': [1.2, 0.62],
   'land_forest/birch_group': [1.1, 0.56],
+  'land_forest/birch_tall': [1.1, 0.56],
+  'land_forest/birch_side': [1.1, 0.58],
   'land_forest/birch_b': [1.15, 0.6],
   'land_forest/birch_c': [1.05, 0.54],
   'land_forest/maple_b': [1.1, 0.66],

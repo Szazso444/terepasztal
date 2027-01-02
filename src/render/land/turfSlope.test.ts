@@ -132,16 +132,15 @@ describe('a slope with a face', () => {
 
   it('runs in no straight line', () => {
     for (const side of FRONT) {
-      // how far below the tiles' own line the face is darkest, along the side
+      // how far below the tiles' own line the middle of the face lies, along the side. (Not where it is
+      // darkest: bare earth in it is lighter than the shade at its foot.)
       const off = Array.from({ length: 24 }, (_, n) => {
         const [X, Y] = seen(...side(9 + n / 4));
-        let at = 0,
-          least = 9;
         for (let k = -30; k < 26; k++) {
-          const v = mean([-2, 0, 2].map((d) => bright(slopes, X + d, Y + k, false)));
-          if (v < least) [least, at] = [v, k];
+          const v = slopes.slopes.at(Math.round(Y + k - TOP) * WIDE + Math.round(X - LEFT));
+          if (v >= 0.5 && v < 1) return k;
         }
-        return at;
+        return NaN;
       });
       for (let n = 0; n + 8 <= off.length; n++) {
         const part = off.slice(n, n + 8);

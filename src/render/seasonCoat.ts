@@ -378,9 +378,19 @@ export interface CoatFrame {
 const WOOD_HUES: Readonly<Record<string, number>> = {
   ...{ beech_tall: 1, beech_b: 0, beech_c: 2, beech_g: 3, beech_d: 1 },
   ...{ beech_h: 3, beech_l: LATE, beech_m: 0, beech_n: 1, beech_o: 2, beech_p: 1, beech_k: 2 },
-  ...{ birch_group: 0, birch_b: 0, birch_c: 0, birch_d: 0, maple_young: 2, maple_b: 1 },
-  ...{ oak_old: 3, oak_b: 3, oak_c: 2, oak_g: 0, oak_h: 0, oak_l: 1, oak_m: 3, oak_n: 2 },
-  ...{ oak_d: 1, oak_k: LATE, oak_king: 0, beech_king: 2 },
+  ...{
+    birch_group: 0,
+    birch_b: 0,
+    birch_tall: 0,
+    birch_side: 0,
+    beech_glade: 1,
+    birch_c: 0,
+    birch_d: 0,
+    maple_young: 2,
+    maple_b: 1,
+  },
+  ...{ oak_old: 3, oak_b: 3, oak_c: 2, oak_h: 0, oak_l: 1, oak_m: 3, oak_n: 2, oak_o: 0 },
+  ...{ oak_r: 3, oak_s: 1, oak_t: 2, oak_k: LATE, oak_king: 0, beech_king: 2 },
   ...{
     bracken: BRACKEN,
     bracken_b: BRACKEN,
