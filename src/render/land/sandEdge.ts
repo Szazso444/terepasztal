@@ -176,6 +176,8 @@ export class SandEdge {
     oy: number,
     cold: boolean,
   ) {
+    // (not another land's own bank)
+    edges = edges.filter((e) => e.own >= 0.03);
     this.any = edges.length > 0;
     if (!this.any) return;
     this.scale = pic.scale;
@@ -195,8 +197,6 @@ export class SandEdge {
     this.across = Math.ceil(pic.width / pic.scale / SQUARE) + 1;
     this.fans = [];
     for (const e of edges) {
-      // another land's own bank
-      if (e.own < 0.03) continue;
       if (!e.ends) {
         const list = near(e);
         e.ends = [endOf(e.ax, e.ay, e, list), endOf(e.bx, e.by, e, list)];
