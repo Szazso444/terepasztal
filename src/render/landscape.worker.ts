@@ -640,7 +640,7 @@ self.onmessage = async (event: MessageEvent) => {
           const rime =
             2 *
             dry *
-            0.6 *
+            0.3 *
             // (on stony ground alone: other lands have a winter of their own)
             Math.min(1, stony) *
             frost *
@@ -709,7 +709,14 @@ self.onmessage = async (event: MessageEvent) => {
                   bare = face < 0.7 ? earthAt(top, face / 0.68, wx, wy) : 0;
               }
               if (close > 0) {
-                slopeLight(hill, wx, wy, X, Y, onSlope, winter > 0 ? 0.4 : 1);
+                let more = 0;
+                if (winter > 0) {
+                  // the treads carry more of it than level ground, as it slides off the banks
+                  const lie = open > 0 ? land.form() * open : 0,
+                    torn = open > 0 ? land.breaks() * open : 0;
+                  more = winterSnow(wx, wy, Math.min(0.98, winter + 0.5), lie, torn);
+                }
+                slopeLight(hill, wx, wy, X, Y, onSlope, winter > 0 ? 0.4 : 1, more);
                 k += (onSlope.light - k) * close;
                 bare += (onSlope.bare - bare) * close;
                 // the treads are of drier and of fresher ground, in patches larger than a step
@@ -719,10 +726,6 @@ self.onmessage = async (event: MessageEvent) => {
                 const calm = 0.3 * onSlope.shade * close * dry;
                 for (let c = 0; c < 3; c++) color[c] += (CALM[c] - color[c]) * calm;
                 if (winter > 0) {
-                  // the treads carry more of it than level ground, as it slides off the banks
-                  const lie = open > 0 ? land.form() * open : 0,
-                    torn = open > 0 ? land.breaks() * open : 0,
-                    more = winterSnow(wx, wy, Math.min(0.98, winter + 0.5), lie, torn);
                   fallen +=
                     (Math.max(fallen, more, onSlope.rim) * (1 - ice) * (1 - 0.7 * road) - fallen) *
                     close *

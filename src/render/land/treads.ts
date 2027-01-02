@@ -317,6 +317,8 @@ export function slopeLight(
   out: SlopeLight,
   /** how much of the grass over the edge is seen: little of it under snow */
   blades = 1,
+  /** how much snow lies on the tread there, 0 to 1 */
+  snow = 0,
 ) {
   const steep = Math.hypot(form.gx, form.gy),
     // the edge is a little uneven, and single blades of lit grass hang over it
@@ -333,7 +335,7 @@ export function slopeLight(
     lit =
       unit((t - 0.48) / 0.03) *
       (1 - unit((bed - level - 0.58) / (0.13 + 0.27 * brow))) *
-      (0.3 + 0.7 * front),
+      (0.48 + 0.52 * front),
     under = 1 - unit((t - 0.465) / 0.03),
     // a quiet line has a hairline of shade, a brow a broad one that runs out over the tread
     shade = under * unit((t - 0.33 + 0.37 * brow) / (0.13 + 0.25 * brow)) * front,
@@ -369,7 +371,25 @@ export function slopeLight(
     foot = unit((t - 0.34 + 0.3 * brow + 0.08 * (surfaceNoise(wx * 5, wy * 5, 691) - 0.5)) / 0.06),
     holds = surfaceNoise(wx * 3.1 + level, wy * 3.1, 693);
   out.open = below * foot * front * (0.55 + 0.4 * brow) * (1 - 0.55 * unit((holds - 0.62) / 0.1));
-  out.rim = (1 - below) * (1 - unit((t - 0.58) / (0.14 + 0.2 * brow))) * (0.3 + 0.7 * front);
+  // the drift along the edge: wide on a brow, on a quiet line short and broken, the more the less snow lies
+  // about, so that between two of them the grass edge alone tells the level. It ends sharp: thin snow is
+  // no glass
+  const lies = surfaceNoise(wx * 0.75 + level * 5.1, wy * 0.75 - level * 3.3, 717),
+    size = surfaceNoise(wx * 0.4 - level * 2.7, wy * 0.4 + level * 4.3, 719),
+    gap = 0.6 - 0.3 * brow - 0.3 * snow - 0.06 * front,
+    wide =
+      (0.07 + 0.2 * brow + 0.34 * unit((size - 0.42) / 0.3)) *
+      unit((lies - gap) / 0.14) *
+      (0.8 + 0.5 * (surfaceNoise(wx * 4.3, wy * 4.3, 721) - 0.5));
+  // on a flank that falls away the lines run close and straight: nothing but short drifts here and there
+  const flank = 1 - unit((front - 0.25) / 0.35),
+    short =
+      flank > 0
+        ? unit((surfaceNoise(wx * 1.9 + level * 3.7, wy * 1.9 - level * 2.9, 723) - 0.57) / 0.14) *
+          (0.16 + 0.3 * surfaceNoise(wx * 3.1, wy * 3.1, 721))
+        : 0,
+    deep = wide * (1 - flank) + short * flank;
+  out.rim = deep < 0.025 ? 0 : (1 - below) * unit((0.5 + deep - t) / 0.05 + 0.5);
   out.blue = Math.max(
     below * unit((t - 0.02 + 0.1 * brow) / 0.3) * front * (0.75 + 0.25 * brow),
     0.22 * unit(broad) * front,
