@@ -627,6 +627,7 @@ self.onmessage = async (event: MessageEvent) => {
             bankAt(map, relief, heightAt, tx, ty, land.breaks(), bank, shareAt(SOFT_BANKS, tx, ty));
           else bank.on = bank.face = bank.crest = bank.foot = bank.soft = 0;
           unshaded = lumaOf(color);
+          lawn = shareAt(LAWN_BANKS, tx, ty);
           if (grown > 0) {
             for (let c = 0; c < 3; c++) turf[c] = color[c];
             // the blades have one colour each, under the light and the season of the ground they stand on
@@ -634,12 +635,12 @@ self.onmessage = async (event: MessageEvent) => {
               land.lit(turf, open);
               if (winter > 0) {
                 const luma = lumaOf(turf);
-                for (let c = 0; c < 3; c++) turf[c] += (luma * WINTER_GRASS[c] - turf[c]) * 0.5;
+                for (let c = 0; c < 3; c++)
+                  turf[c] += (luma * WINTER_GRASS[c] - turf[c]) * (0.5 + 0.45 * lawn);
               }
             }
           }
           const share = (1 - red) * (1 - (steep ?? 0)) * (1 - Math.max(waterWeight, ice, rubble));
-          lawn = shareAt(LAWN_BANKS, tx, ty);
           if (lawn < 1) lightBank(color, bank, share * (1 - lawn), sand);
           const lit = lumaOf(color);
           if (lawn > 0) verdure.slopes.paint(py * width + px, color, share * lawn, winter);

@@ -198,13 +198,12 @@ export class TurfSlopes {
     const px = x + 0.8 * stray[0],
       py = y + 0.8 * stray[1],
       here = heightAt(px, py);
-    let sum = 0,
-      level = true;
-    for (const [a, b, r] of DISC) {
-      const z = heightAt(px + a, py + b);
-      level &&= z === here;
-      sum += z * r;
-    }
+    // most of the land is level as far as the widest ring: nothing has to be averaged there
+    let level = true;
+    for (let k = 2 * ROUND; k < DISC.length && level; k++)
+      level = heightAt(px + DISC[k][0], py + DISC[k][1]) === here;
+    let sum = 0;
+    if (!level) for (const [a, b, r] of DISC) sum += heightAt(px + a, py + b) * r;
     const mean = (level ? here : sum / DISC_SUM) / this.step,
       between = mean - Math.floor(mean);
     // spurs and bays about a tile across, where it is on its way from level to level
@@ -415,8 +414,11 @@ export class TurfSlopes {
       // straw and old leaves turn darker and no greener
       green = greenOf(color),
       moss =
-        0.6 *
+        0.5 *
         green *
+        green *
+        (1 - unit((v - 0.9) / 0.4)) *
+        (1 - 0.7 * winter) *
         unit(deep / 0.25) *
         unit((surfaceNoise(this.lineX[p] * 1.1 + 31, this.lineY[p] * 1.1, 5275) - 0.56) / 0.12),
       luma = 0.3 * color[0] + 0.59 * color[1] + 0.11 * color[2],
@@ -426,7 +428,7 @@ export class TurfSlopes {
       // shaded grass is a cooler green, not a dirty yellow
       let to = color[c] * light * (1 + deep * green * COOL[c]) * grain;
       // in winter it is dead, brown more than green
-      to += (DRY[c] * luma * light - to) * 0.62 * winter * Math.min(1, deep / 0.2);
+      to += (DRY[c] * luma * light - to) * 0.9 * winter * Math.min(1, deep / 0.2);
       to += (MOSS[c] * (luma / 112) * light * grain - to) * moss * (1 - earth);
       if (earth > 0) {
         // dark right under the turf, and a crumb of it lit here and there
@@ -457,8 +459,8 @@ export class TurfSlopes {
         0.9 *
         unit((v - 0.9) / 0.14) *
         (1 - unit((v - 1.25) / 0.4)) *
-        unit((surfaceNoise(x * 1.1 - 8, y * 1.1 + 15, 5297) - 0.4) / 0.14) *
-        front;
+        // behind a step that falls away it hides where the ground goes on lower down
+        Math.max(1 - front, unit((surfaceNoise(x * 1.1 - 8, y * 1.1 + 15, 5297) - 0.4) / 0.14));
     return Math.max(fallen * (1 - 0.94 * open), Math.min(1, 1.2 * winter) * Math.max(cap, drift));
   }
   /** Lights the snow at pixel `p`, `share` of the ground: white on the shoulder, blue below it. */
