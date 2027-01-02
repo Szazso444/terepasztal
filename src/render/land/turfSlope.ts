@@ -722,7 +722,7 @@ export class TurfSlopes {
       // here and there one of many is all but lost for a stretch
       seen =
         1 -
-        0.5 *
+        0.3 *
           close *
           (1 -
             unit(
@@ -734,7 +734,9 @@ export class TurfSlopes {
         // (and sooner where the next one follows, or all of the slope were blue)
         (1 - unit((v - 0.7 - 0.3 * away + 0.3 * close) / (0.8 - 0.3 * close))) *
         // (of a flank a few are seen and the others hinted)
-        (0.72 + 0.28 * this.weight[p] - 0.52 * this.flank[p] * (1 - this.weight[p])) *
+        (0.72 +
+          0.28 * Math.max(this.weight[p], close) -
+          0.52 * this.flank[p] * (1 - this.weight[p])) *
         (1 + 0.4 * close - 0.65 * this.flank[p]) *
         // (none of it on the edge of the next)
         (1 - close * (this.front[p] > 0 || this.low[p] <= 0 ? 0 : unit(this.crest[p] / 0.6))) *
@@ -746,15 +748,15 @@ export class TurfSlopes {
       next = this.front[p] > 0 || this.low[p] <= 0 ? v : this.crest[p] - 1,
       // where steps are close the white of their shoulders tells them more than any blue
       shoulder =
-        0.55 *
+        0.8 *
         close *
-        (1 - 0.6 * this.flank[p]) *
+        (1 - 0.7 * this.flank[p]) *
         unit((1 + next) / 0.7) *
         (1 - unit((next - 0.05) / 0.3)),
       lit = Math.max(Math.max(0, light - 1) * 3, shoulder) * seen * share;
     for (let c = 0; c < 3; c++) {
       color[c] *= 1 - deep * SNOW_SHADE[c];
-      color[c] += (255 - color[c]) * Math.min(0.6, lit);
+      color[c] += (255 - color[c]) * Math.min(0.6 + 0.2 * close, lit);
     }
   }
 
