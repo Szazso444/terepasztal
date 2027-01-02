@@ -28,7 +28,7 @@ import { rowLengths } from '../testing/modelFixtures';
 import { STR } from '../strings';
 import { forAll } from '../testing/property';
 import { simWorld, line, station, type SimWorld } from '../testing/simWorld';
-import { storeWith, townWith } from '../testing/storeFixtures';
+import { asFounded, storeWith, townWith } from '../testing/storeFixtures';
 
 vi.mock('../engine/audio', () => ({ sfx: vi.fn() }));
 
@@ -1269,7 +1269,7 @@ describe('freight on a game with a global stock', () => {
 
   /** A Normal game on grass. */
   const normalGame = () =>
-    simWorld({ terrain: 'grass', size: SIZE, supply: 'full', mode: 'normal' });
+    asFounded(simWorld({ terrain: 'grass', size: SIZE, supply: 'full', mode: 'normal' }));
 
   /**
    * A Normal game with a depot at the west end of a line along ROW, and on the line a warehouse

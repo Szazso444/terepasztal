@@ -2995,6 +2995,8 @@ export const HU: Strings = {
   stores: {
     grid: 'Elektromos hálózat',
     global: 'Közös készlet',
+    townOpens: (town: string) =>
+      `${town} megalakult. Amit a körzetében termelnek, mostantól a saját raktárába kerül.`,
     famine: (name: string) => `${name}: elfogyott a személyzet élelme, a termelés a felére esett`,
     fed: (name: string) => `${name}: újra van élelem; a személyzet jóllakott`,
     noStoreNear: (range: number) => `${range} csempén belül nincs készlet`,
@@ -3612,6 +3614,8 @@ export const HU: Strings = {
       townsHead: 'Városok',
       found:
         'Rakj le egy {townhouse} épületet, majd tőle legfeljebb {radius} csempére egy {house} és egy {warehouse} épületet: ezzel megalapítod a várost. A városházák legalább {spacing} csempére állnak egymástól.',
+      foundStore:
+        'Addig a városháza semmit nem raktároz: ami körülötte készül, pályaudvar közelében a közös készletbe kerül, távolabb vonatra vár.',
       growth:
         'Egy lakóház {built} nap alatt épül fel, és {first} lakossal nyit. Utána {days} naponként költözik be egy lakos a ház férőhelyéig, amíg van {food} a város készletében. A város magától nem épít házat: rakj le egy új {house} épületet, vagy emeld a szintjét.',
       houses: 'Egy lakóház befogadóképessége szintenként: {list} lakos.',

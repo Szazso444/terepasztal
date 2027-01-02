@@ -781,6 +781,10 @@ export class Builder {
     this.onStationChanged?.(s, removed);
     this.stores.refresh();
   }
+  /** A home founds a town, and its removal may undo that: the stores follow. */
+  private homeChanged(d: Decor) {
+    if (decorDef(d.id).residents) this.stores.refresh();
+  }
   /** A works or a platform changed: it is told; a power plant also changes the grid's cap. */
   private buildingChanged(b: Building, removed: boolean) {
     this.onBuildingChanged?.(b, removed);
@@ -3417,11 +3421,13 @@ export class Builder {
     this.decor.set(this.key(d.x, d.y), d);
     this.onDecorChanged?.(d, false);
     this.refreshStationBoosts();
+    this.homeChanged(d);
   }
   dropDecor(d: Decor) {
     this.decor.delete(this.key(d.x, d.y));
     this.onDecorChanged?.(d, true);
     this.refreshStationBoosts();
+    this.homeChanged(d);
   }
   standBuilding(b: Building) {
     this.buildings.set(this.key(b.x, b.y), b);

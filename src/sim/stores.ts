@@ -4,7 +4,7 @@ import { daySeconds, rules, weekSeconds } from './rules';
 import { gameMode, hasGlobalStock } from './gameMode';
 import { needsStore, type Building } from './buildings';
 import type { Station } from './stations';
-import type { TownRegistry } from './towns';
+import type { Town, TownRegistry } from './towns';
 import { CARGO, cargoWord } from './cargo';
 import { STR } from '../strings';
 import { chipToken } from './chipToken';
@@ -514,6 +514,10 @@ export class StoreRegistry {
   private deps: StoreDeps | null = null;
   private clock: FlowClock = { time: 0, tracking: false };
   private stores = new Map<string, Store>();
+  /** towns that have no store to put goods in (Normal), found by the last refresh */
+  private unfounded = new Set<number>();
+  /** the stores a load is about to fill, so that the refresh before it keeps their places */
+  private arriving = new Set<string>();
   /** power plants at work, counted by the last refresh */
   private plants = 0;
   /** the levels of all depots added up, counted by the last refresh */
@@ -603,12 +607,23 @@ export class StoreRegistry {
     const levels = this.townWarehouseLevels();
     // Easy keeps no town or warehouse store: the one stock is every place's
     const easy = gameMode() === 'easy';
+    const waited = new Set(this.unfounded);
+    this.unfounded.clear();
     for (const t of easy ? [] : towns.towns) {
       const hall = towns.station(t);
       if (!hall) continue;
-      const townCap = rules.townStoreCap + rules.warehouseCap * (levels.get(t.id) ?? 0);
+      const key = `town:${t.id}`;
+      // with a common stock to fall back on, a Townhouse alone is no store: that comes with the
+      // Warehouse and the House that found the town. Goods a town held before it lost them stay,
+      // for trains to take away, and no more join them
+      const open = !hasGlobalStock() || towns.founded(t);
+      if (!open) {
+        this.unfounded.add(t.id);
+        if (!this.holdsGoods(key)) continue;
+      } else if (waited.has(t.id)) this.onMessage?.(STR.stores.townOpens(t.name), 'good');
+      const townCap = !open ? 0 : rules.townStoreCap + rules.warehouseCap * (levels.get(t.id) ?? 0);
       want.push({
-        key: `town:${t.id}`,
+        key,
         kind: 'town',
         anchor: { x: hall.x, y: hall.y },
         capOf: (id) => (id === 'power' ? 0 : townCap),
@@ -625,7 +640,7 @@ export class StoreRegistry {
           anchor,
           capOf: (id) => (id === 'power' ? 0 : rules.depotCap),
         });
-      } else if (!easy && s.def.stockpile && !towns.townAt(s.x, s.y)) {
+      } else if (!easy && s.def.stockpile && !this.openTownAt(s.x, s.y)) {
         const level = s.level;
         want.push({
           key: stationKey(s),
@@ -768,11 +783,25 @@ export class StoreRegistry {
     const k = tileKey(x, y);
     const have = this.townAtTile.get(k);
     if (have !== undefined) return have;
-    const t = this.d.towns.townAt(x, y);
+    const t = gameMode() === 'easy' ? this.d.towns.townAt(x, y) : this.openTownAt(x, y);
     const out =
       (t && (gameMode() === 'easy' ? this.global : this.stores.get(`town:${t.id}`))) || null;
     if (k >= 0) this.townAtTile.set(k, out);
     return out;
+  }
+  /** The town whose reach covers the tile, when it has a store for what is made there. */
+  private openTownAt(x: number, y: number): Town | null {
+    const t = this.d.towns.townAt(x, y);
+    return t && !this.unfounded.has(t.id) ? t : null;
+  }
+  /** Whether the store only keeps what a town held before it lost its House or its Warehouse. */
+  private isLeftover(key: string): boolean {
+    return key.startsWith('town:') && this.unfounded.has(Number(key.slice(5)));
+  }
+  /** Whether the store of this key holds goods, or is about to (a load). */
+  private holdsGoods(key: string): boolean {
+    if (this.arriving.has(key)) return true;
+    return [...(this.stores.get(key)?.amounts.values() ?? [])].some((n) => n > 1e-6);
   }
   /** The id of the town whose reach covers the tile, kept like `townStore`; null for none. */
   townIdAt(x: number, y: number): number | null {
@@ -793,7 +822,11 @@ export class StoreRegistry {
       return hasGlobalStock() ? this.global : (this.stores.get(stationKey(st)) ?? null);
     // a Townhouse stands at the heart of its own town's reach
     if (gameMode() === 'easy') return st.def.id === 'town' || st.def.stockpile ? this.global : null;
-    if (st.def.id === 'town') return this.townStore(st.x, st.y);
+    if (st.def.id === 'town') {
+      // what an unfounded town still holds is taken from its Townhouse
+      const t = this.d.towns.byStation(st.id);
+      return (t && this.stores.get(`town:${t.id}`)) ?? null;
+    }
     if (st.def.stockpile)
       return this.townStore(st.x, st.y) ?? this.stores.get(stationKey(st)) ?? null;
     return null;
@@ -805,7 +838,7 @@ export class StoreRegistry {
   nearest(x: number, y: number, range = rules.buildReach): Store[] {
     const found: { s: Store; d: number }[] = [];
     for (const s of this.stores.values()) {
-      if (!hasPlace(s)) continue;
+      if (!hasPlace(s) || this.isLeftover(s.key)) continue;
       const d = Math.max(Math.abs(s.anchor.x - x), Math.abs(s.anchor.y - y));
       if (d <= range) found.push({ s, d });
     }
@@ -1031,7 +1064,13 @@ export class StoreRegistry {
    * good it brings, past the caps too.
    */
   load(list: StoreJSON[]) {
+    this.arriving = new Set(
+      list
+        .filter((j) => typeof j?.key === 'string' && [...savedGoods(j)].some(([, n]) => n > 1e-6))
+        .map((j) => j.key),
+    );
     this.refresh();
+    this.arriving.clear();
     for (const s of this.stores.values()) {
       s.amounts.clear();
       s.famine = false;
