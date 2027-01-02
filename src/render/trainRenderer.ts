@@ -4,6 +4,7 @@ import { SurfaceAssets, windowSprite } from './surfaceAssets';
 import { setOwnTint } from './atmosphere';
 import { SwingSprite } from './swingSprite';
 import type { AtlasRegistry, FrameInfo } from '../engine/atlas';
+import type { VehicleTextures } from '../engine/vehicleTextures';
 import { tileToWorld, depthKey } from '../engine/iso';
 import type { Train } from '../sim/trains';
 import type { TrackClass } from '../world/track';
@@ -26,6 +27,11 @@ import { pitchOnRail, LEVEL_GROUND, type Ground } from './slope';
 import { PhaseCounter, WheelRolls, phaseIndex, phaseKey } from './runningGear';
 import { layerPortals, type TunnelPortals } from './tunnelPortals';
 import { layerTubes, type HyperTubes } from './hyperTube';
+import { layerBeams, type RaisedBeams } from './raisedBeam';
+import { layerBores, type BoreView } from './boreView';
+import { layerSpans, type SpanView } from './spanView';
+import { BEAM_RIDE } from '../art/trackIllustrated';
+import { seatRigid } from './rigidSeat';
 import { bodyStrips, depthOn, layerSlices, type BodyStrip, type Slices } from './slices';
 import { TUBE_FLOOR_PX } from '../art/tubeArt';
 import { advanceSpin, DistanceGlide, spinPhase } from './wheelSpin';
@@ -73,6 +79,8 @@ interface DrawnEnd {
   /** at its back and at its front, along `angle` */
   z: [number, number];
   visible: boolean;
+  /** the level it is on (`Train.levelAt`) */
+  level: number;
 }
 
 /** How a rendered model's sprite was last placed: what its window light is placed like. */
@@ -138,6 +146,18 @@ export class TrainRenderer {
   /** train under the cursor (bright outline pulse) and the selected one (steady tint) */
   hoverId: number | null = null;
   selectedId: number | null = null;
+  /** told where each model stands, to keep its pictures on the card; none when absent */
+  textures: VehicleTextures | null = null;
+  /**
+   * The trains out of view, by id, and since when (`clock`). Their sprites are kept as last drawn
+   * and not rendered, with all that moves of them: wheels, rolls, pantographs.
+   */
+  private readonly offView = new Map<
+    number,
+    { train: Train; since: number; tube: boolean; guideway: boolean }
+  >();
+  /** seconds the train being drawn has been out of view; 0 for one that was not */
+  private away = 0;
   /** the shadow the trains lay on the ground (trainShadow.ts); none when absent */
   shadows: TrainShadows | null = null;
   /** whether a place is under the ground, where no light throws one */
@@ -149,7 +169,7 @@ export class TrainRenderer {
   onGuideway = false;
   /** The train being drawn is a pod in the Hyperloop Tube, high over the ground. */
   private onTube = false;
-  /** The depth of the pod body being drawn, inside its tube; null for any other vehicle. */
+  /** The depth of the body being drawn in its tube or on its beam; null for one on the ground. */
   private podZ: number | null = null;
   /** How much of its shadow each body part throws now: it comes and goes softly at a portal. */
   private shade = new WeakMap<Container, number>();
@@ -182,8 +202,31 @@ export class TrainRenderer {
   private readonly frameKeys: FrameKeys;
   /** The portals in the layer: a car near one is masked, and one inside is hidden. */
   private readonly portals: TunnelPortals | undefined;
+  /** The stretches of line below the ground, where one can be. */
+  private readonly bores: BoreView | undefined;
+  /** The bridges in the layer (`spanView.ts`), which any line's trains may be on. */
+  private readonly spans: SpanView | undefined;
+  /** The next pictures are of vehicle `i`: it may be on one of those stretches. */
+  private enter(t: Train, i: number) {
+    const p = t.poses?.[i];
+    if (p) this.enterAt(p.x, p.y, t.levelAt?.(i) ?? 0);
+  }
+  /** The level of what is being drawn: 0 the ground and the ramps, -1 below, 1 and 2 on bridges. */
+  private level = 0;
+  private enterAt(x: number, y: number, level: number) {
+    this.level = level;
+    this.bores?.enter(x, y, level);
+    this.spans?.enter(x, y, level);
+  }
+  private leave() {
+    this.level = 0;
+    this.bores?.leave();
+    this.spans?.leave();
+  }
   /** The tubes in the layer, which the pods ride in. */
   private readonly tubes: HyperTubes | undefined;
+  /** The raised guideway in the layer, which the maglevs ride on. */
+  private readonly beams: RaisedBeams | undefined;
   /** The layer's pictures drawn in strips: a car is longer than a tile, and one depth is not enough. */
   private readonly slices: Slices | undefined;
   /** The strips of the body being drawn; null when it is drawn whole. */
@@ -204,19 +247,33 @@ export class TrainRenderer {
     private readonly atlas: AtlasRegistry,
     private readonly layer: Container,
     /** The rail at a tile position; trains climb hills on it. Level when absent. */
-    private readonly rail: (x: number, y: number) => Ground = () => LEVEL_GROUND,
+    private readonly rail: (x: number, y: number, axis?: 'x' | 'y') => Ground = () => LEVEL_GROUND,
   ) {
     this.frameKeys = new FrameKeys(atlas);
     this.phases = new PhaseCounter(atlas);
     this.portals = layerPortals.get(layer);
     this.tubes = layerTubes.get(layer);
+    this.beams = layerBeams.get(layer);
+    this.bores = layerBores.get(layer);
+    this.spans = layerSpans.get(layer);
     this.slices = layerSlices.get(layer);
     layer.on('destroyed', () => this.surfaces.destroy());
   }
 
+  /** The axis a maglev or a pod runs along, whose line may pass over another there. */
+  private axis: 'x' | 'y' | undefined;
+  private heads(angle: number) {
+    this.axis =
+      this.onTube || this.onGuideway ? (Math.abs(Math.cos(angle)) > 0.7 ? 'x' : 'y') : undefined;
+  }
   /** What the train being drawn runs on at a tile position: the rail, or the floor of the tube. */
   private ground(x: number, y: number): Ground {
-    const g = this.rail(x, y);
+    const below = this.bores?.ground(x, y) ?? this.spans?.ground(x, y),
+      g = !below
+        ? this.rail(x, y, this.axis)
+        : this.onGuideway
+          ? { ...below, dz: below.dz - BEAM_RIDE * UP_TILE_PX }
+          : below;
     return this.onTube ? { ...g, dz: g.dz - TUBE_FLOOR_PX } : g;
   }
 
@@ -244,8 +301,103 @@ export class TrainRenderer {
 
   /** Where each car stands in the layer (world px), for what must not hide a train. */
   *positions(): Iterable<{ x: number; y: number }> {
-    for (const cars of this.cars.values())
-      for (const c of cars) if (c.parts[0]?.visible) yield c.parts[0];
+    for (const [id, cars] of this.cars)
+      if (!this.offView.has(id)) for (const c of cars) if (c.parts[0]?.visible) yield c.parts[0];
+    // a train out of view still stands among its trees: they are as they should be when it is seen
+    for (const { train, tube, guideway } of this.offView.values())
+      for (let i = 0; i < train.poses.length; i++) {
+        const at = this.standsAt(train, i, tube, guideway);
+        if (at) yield at;
+      }
+  }
+
+  /**
+   * Where car `i` of a train that is not drawn stands in the layer, as it would be drawn: on the
+   * ground, a bridge, a guideway or in its tube; null where nothing of it would show (below the
+   * ground, in a shed or a mountain, off the track).
+   */
+  private standsAt(t: Train, i: number, tube: boolean, guideway: boolean) {
+    const { x, y, heading } = t.poses[i];
+    // `ground` goes by the train it is asked about, here as while it draws
+    const was = { tube: this.onTube, guideway: this.onGuideway, axis: this.axis };
+    this.onTube = tube;
+    this.onGuideway = guideway;
+    this.heads(heading);
+    this.enter(t, i);
+    let at: { x: number; y: number } | null = null;
+    const level = this.level;
+    if (
+      level >= 0 &&
+      !this.hideAt?.(Math.floor(x + 0.5), Math.floor(y + 0.5)) &&
+      // a stretch has its track there, over the ground
+      !(!level && this.trackAt && !this.trackAt(Math.round(x), Math.round(y))) &&
+      (this.spans?.riding || !this.portals?.inside(x, y))
+    ) {
+      const w = tileToWorld(x, y);
+      at = { x: snapTrainPixel(w.x), y: snapTrainPixel(w.y) + this.ground(x, y).dz };
+    }
+    this.leave();
+    this.onTube = was.tube;
+    this.onGuideway = was.guideway;
+    this.axis = was.axis;
+    return at;
+  }
+
+  /**
+   * A train that is not drawn still takes the bridges it is on apart (`SpanView.ride`). Pieces of one
+   * shape share a picture, painted by the first of them that wants it, so what a bridge looks like
+   * goes by where its trains have run; that is not to differ with where the camera was, or with how
+   * soon the pictures of the trains were in.
+   */
+  private rideUnseen(t: Train) {
+    if (!this.spans || !t.poses) return;
+    for (let i = 0; i < t.poses.length; i++) {
+      const { x, y } = t.poses[i];
+      this.enter(t, i);
+      if (this.spans.riding) this.spans.ride(x, y, t.vehicleSpecs[i].L / 2, depthKey(x, y, 15));
+    }
+    this.leave();
+  }
+
+  /** Stop rendering a train that has left the view; it stays as it is until it is back. */
+  private hide(t: Train) {
+    if (this.offView.has(t.id)) return;
+    const since = this.clock - this.dt;
+    this.offView.set(t.id, { train: t, since, tube: this.onTube, guideway: this.onGuideway });
+    this.setRendered(t.id, false);
+  }
+
+  /** A train is drawn: the seconds it was out of view, 0 when it was not. */
+  private reveal(id: number): number {
+    const gone = this.offView.get(id);
+    if (!gone) return 0;
+    this.offView.delete(id);
+    this.setRendered(id, true);
+    // the track run meanwhile is not rolled through in one frame
+    this.glide.drop(id);
+    return this.clock - this.dt - gone.since;
+  }
+
+  /** Show or keep from the screen all a train has in the layer; what is `visible` stays so. */
+  private setRendered(id: number, on: boolean) {
+    const set = (s: Container | null | undefined) => {
+      if (s) s.renderable = on;
+    };
+    for (const c of this.cars.get(id) ?? []) {
+      for (const s of c.parts) {
+        set(s);
+        set(this.windowLights.get(s));
+        set(this.modelLights.get(s));
+        set(this.wheelLayers.get(s));
+        this.pantographs?.setRendered(s, on);
+        // under a portal it comes and goes softly: out of view it is simply as it should be
+        this.shade.delete(s);
+      }
+      set(c.undercarriage);
+      set(c.load);
+      for (const s of c.loadMore) set(s);
+    }
+    for (const g of this.links.get(id) ?? []) set(g);
   }
 
   private ensure(train: Train): VehicleSprites[] {
@@ -305,6 +457,7 @@ export class TrainRenderer {
   }
 
   remove(trainId: number) {
+    this.offView.delete(trainId);
     for (const c of this.cars.get(trainId) ?? []) this.destroyCar(c);
     this.cars.delete(trainId);
     this.rolls.drop(trainId);
@@ -350,7 +503,9 @@ export class TrainRenderer {
     s.zIndex = this.podZ ?? depthKey(x, y, layer);
     s.visible =
       !this.offTrack && !(this.hideAt && this.hideAt(Math.floor(x + 0.5), Math.floor(y + 0.5)));
-    this.portals?.dress(s, x, y, half, angle);
+    if (this.spans?.riding) s.mask = null;
+    else this.portals?.dress(s, x, y, half, angle);
+    this.bores?.dress(s, x, y, half);
     return key;
   }
 
@@ -423,7 +578,9 @@ export class TrainRenderer {
     s.zIndex = this.podZ ?? depthKey(x, y, layer);
     s.visible =
       !this.offTrack && !(this.hideAt && this.hideAt(Math.floor(x + 0.5), Math.floor(y + 0.5)));
-    this.portals?.dress(s, x, y, half, angle);
+    if (this.spans?.riding) s.mask = null;
+    else this.portals?.dress(s, x, y, half, angle);
+    this.bores?.dress(s, x, y, half);
     return { key, frame: fr, flip: !drawn };
   }
 
@@ -488,6 +645,19 @@ export class TrainRenderer {
     y: number,
   ): Ground {
     const n = seg.bogies.length;
+    // one that floats stands on no bogies: it lies along what it rides as well as a rigid body can
+    if (this.onGuideway || this.onTube) {
+      const angle = prev ? lerpAngle(prev.angle, seg.angle, alpha) : seg.angle;
+      this.heads(angle);
+      const track = this.trackAt,
+        on = track
+          ? (px: number, py: number) =>
+              !!this.bores?.on(px, py) ||
+              !!this.spans?.under(px, py) ||
+              track(Math.round(px), Math.round(py))
+          : undefined;
+      return seatRigid(this.ground.bind(this), x, y, angle, seg.L / 2, on);
+    }
     if (n < 2) return this.ground(x, y);
     const first = seg.bogies[0],
       last = seg.bogies[n - 1],
@@ -510,20 +680,33 @@ export class TrainRenderer {
   }
 
   /**
-   * Whether a train's rendered models can be drawn. Their pages load on demand: this asks for
-   * them, and a train whose models are not all in yet is not drawn (its sprites, if any, go) until
-   * they are, a frame or a few later. A model train not on the map yet asks for nothing.
+   * What to do with a train. Its rendered models' pages load on demand: this asks for them, and a
+   * train whose models are not all in yet is 'gone' (its sprites, if any, go) until they are, a
+   * frame or a few later. A model train not on the map yet asks for nothing.
+   *
+   * With `textures`, a train with no vehicle in or near the view is 'off': only its vehicles'
+   * centres are read, and the bodies (`vehiclePoses`) are worked out for drawn trains alone.
    */
-  private modelsIn(t: Train) {
-    const placed = t.vehiclePoses.some(Boolean);
+  private standing(t: Train): 'draw' | 'off' | 'gone' {
+    const textures = this.textures;
+    const placed = textures ? t.poses.length > 0 : t.vehiclePoses.some(Boolean);
     let ready = true;
+    let inView = !textures;
+    // a model still of the season the screen has left is not shown: it is off until it is made
+    let held = false;
+    // one that is drawn stays so a little further out, or it would come and go at the edge
+    const shown = this.cars.has(t.id) && !this.offView.has(t.id);
     for (let i = 0; i < t.vehicleSpecs.length; i++) {
       const stem = modelStem(t, i);
+      const at = textures && t.poses[i];
+      if (at && textures.see(at.x, at.y, t.speed, stem, shown)) inView = true;
       if (!stem) continue;
       this.pagesAsked = true;
+      if (textures && !textures.usable(stem)) held = true;
       ready = placed && this.atlas.want(stem) && ready;
     }
-    return ready;
+    if (!ready || !placed) return 'gone';
+    return inView && !held ? 'draw' : 'off';
   }
 
   /** Update sprites; alpha interpolates between the last two sim poses. */
@@ -535,12 +718,23 @@ export class TrainRenderer {
     this.bodies.length = 0;
     const seen = new Set<number>();
     this.shadows?.begin();
+    this.textures?.begin();
     this.tubes?.begin();
+    this.bores?.begin();
+    this.spans?.begin();
     for (const t of trains) {
       this.onTube = CLASS_LINE[classOf(vehicleDef(t, 0))] === 'hyperloop';
       this.onGuideway = t.locoDef?.gauge === 'maglev';
-      if (!this.modelsIn(t)) continue;
+      this.axis = undefined;
+      const standing = this.standing(t);
+      if (standing !== 'draw') this.rideUnseen(t);
+      if (standing === 'gone') continue;
       seen.add(t.id);
+      if (standing === 'off') {
+        this.hide(t);
+        continue;
+      }
+      this.away = this.reveal(t.id);
       const list = this.ensure(t);
       // a hovered train flashes bright for a moment; the selected one stays lit
       let tint = 0xffffff;
@@ -557,22 +751,28 @@ export class TrainRenderer {
       /** each rendered model's drawn parts this frame, for the couplings between them */
       const drawn = list.map((c, i): DrawnEnd[] => {
         // at night a wagon's bright paint is taken down further: blue stays vivid under a blue night
+        this.enter(t, i);
         const own = i < t.locos.length ? tint : mix(tint, WAGON_NIGHT, this.night);
         if (c.stem !== null) return this.drawModel(t, i, c, alpha, rolled, own);
         this.drawPlain(t, i, c, alpha, roll, own);
         return [];
       });
+      this.leave();
       this.couple(t, drawn, tint);
       this.coverOverhead(t, list, alpha);
       this.throwShadow(t, list, alpha, dt);
     }
+    this.textures?.end();
     this.shadows?.end();
     this.tubes?.end();
+    this.bores?.end();
+    this.spans?.end();
     this.onTube = false;
     this.lines?.end();
     this.lines?.glint(this.bodies);
     this.pantographs?.settle();
-    for (const id of [...this.cars.keys()]) if (!seen.has(id)) this.remove(id);
+    for (const id of [...this.cars.keys(), ...this.offView.keys()])
+      if (!seen.has(id)) this.remove(id);
     // vehicles no longer shown give their pages back after a while
     if (this.pagesAsked) this.atlas.sweep();
   }
@@ -599,6 +799,7 @@ export class TrainRenderer {
             angle,
             p.half,
             s.zIndex - p.under,
+            t.levelAt?.(i) ?? 0,
           );
         const dx = (Math.cos(angle) * seg.L) / 2,
           dy = (Math.sin(angle) * seg.L) / 2,
@@ -652,6 +853,7 @@ export class TrainRenderer {
       here,
       {
         collector: engine.collector,
+        level: this.level,
         visible: s.visible,
         speed,
         z: this.depthOn(s.zIndex, 0),
@@ -663,6 +865,7 @@ export class TrainRenderer {
         night: this.night,
       },
       this.dt,
+      this.away,
     );
   }
 
@@ -675,13 +878,17 @@ export class TrainRenderer {
       const cur = t.vehiclePoses[i],
         previous = t.prevVehiclePoses[i]?.segments,
         narrow = vehicleDef(t, i).gauge === 'narrow';
+      this.enter(t, i);
       cur?.segments.forEach((seg, k) => {
         const ps = previous?.[k],
           s = c.parts[k],
           x = ps ? lerp(ps.x, seg.x, alpha) : seg.x,
           y = ps ? lerp(ps.y, seg.y, alpha) : seg.y,
           angle = ps ? lerpAngle(ps.angle, seg.angle, alpha) : seg.angle,
-          shown = s?.visible && !s.mask && !this.onTube && !this.shadeless?.(x, y) ? 1 : 0,
+          shown =
+            s?.visible && !s.mask && !this.spans?.riding && !this.onTube && !this.shadeless?.(x, y)
+              ? 1
+              : 0,
           was = this.shade.get(s) ?? shown,
           strength = was + Math.sign(shown - was) * Math.min(Math.abs(shown - was), dt * 4),
           box = c.stem === null ? undefined : this.boxes.get(`${c.stem}_${seg.part}`);
@@ -698,19 +905,26 @@ export class TrainRenderer {
         grounds.push(this.bodyGround(seg, ps, alpha, x, y));
       });
     });
+    this.leave();
     this.shadows.add(bodies, grounds);
   }
 
-  /** The depth of a pod's body inside its tube (`HyperTubes.ride`); null for any other vehicle. */
+  /** The depth of a body inside its tube or on its beam (`ride`); null for any other vehicle. */
   private rideDepth(x: number, y: number, angle: number, half: number) {
-    if (!this.onTube) return null;
-    const own = depthKey(x, y, 15);
-    return this.tubes?.ride(x, y, angle, half, own) ?? own;
+    this.heads(angle);
+    const bridge = this.spans?.ride(x, y, half, depthKey(x, y, 15)) ?? null;
+    if (bridge !== null) return bridge;
+    const under = this.onTube ? this.tubes : this.onGuideway ? this.beams : undefined;
+    return under?.ride(x, y, angle, half, depthKey(x, y, 15)) ?? null;
   }
 
-  /** The strips of a body `L` long at (x, y); a pod is drawn whole, within its tube. */
+  /**
+   * The strips of a body `L` long at (x, y); a pod is drawn whole, within its tube, and so is what
+   * is on a bridge or a raised guideway, which takes its depth from that (`rideDepth`).
+   */
   private stripsOf(x: number, y: number, angle: number, L: number) {
-    if (!this.slices || this.onTube) return null;
+    if (!this.slices || this.onTube || this.level) return null;
+    if (this.podZ !== null && this.podZ !== depthKey(x, y, 15)) return null;
     return bodyStrips(x, y, angle, L, depthKey(x, y, 15), this.slices.lines);
   }
   /** The depth of the body being drawn, itself at `own`, `along` tiles ahead of its middle. */
@@ -734,7 +948,9 @@ export class TrainRenderer {
     const cur: VehiclePose | undefined = t.vehiclePoses[i];
     if (!cur) return;
     const prev = t.prevVehiclePoses[i];
-    this.offTrack = !!this.trackAt && !this.trackAt(Math.round(cur.x), Math.round(cur.y));
+    // one on a stretch has its track there, over or under the ground
+    this.offTrack =
+      !this.level && !!this.trackAt && !this.trackAt(Math.round(cur.x), Math.round(cur.y));
     this.share = nightShare(t, i);
     const flip = t.reversed ? Math.PI : 0;
     const engine = engineAt(t, i);
@@ -878,7 +1094,9 @@ export class TrainRenderer {
     const cur: VehiclePose | undefined = t.vehiclePoses[i];
     if (!cur) return ends;
     const prev = t.prevVehiclePoses[i];
-    this.offTrack = !!this.trackAt && !this.trackAt(Math.round(cur.x), Math.round(cur.y));
+    // one on a stretch has its track there, over or under the ground
+    this.offTrack =
+      !this.level && !!this.trackAt && !this.trackAt(Math.round(cur.x), Math.round(cur.y));
     this.share = nightShare(t, i);
     const flip = t.reversed ? Math.PI : 0;
     const engine = engineAt(t, i);
@@ -984,6 +1202,7 @@ export class TrainRenderer {
         L: seg.L,
         z: [this.depthOn(s.zIndex, -half), this.depthOn(s.zIndex, half)],
         visible: s.visible,
+        level: this.level,
       });
       // wheels fixed in this part's frame (coupled wheels and their rods, a rigid tender's, a
       // two-axle wagon's): a layer of their own drawn right over the body, posed as it is
@@ -1100,7 +1319,7 @@ export class TrainRenderer {
             );
             // every copy takes the depth of the wagon's middle: placed by its own position the far ones
             // would be drawn under the body they lie on
-            sprite.zIndex = s.zIndex + 1;
+            sprite.zIndex = this.podZ === null ? s.zIndex + 1 : s.zIndex + 0.02;
             setOwnTint(sprite, hex(loadTint(kind, thin, col)), this.share);
             this.slices?.carry(sprite, middle, this.strips);
           });
@@ -1193,6 +1412,7 @@ export class TrainRenderer {
         return;
       }
       const { ax, ay, bx, by, a, b, za, zb } = best;
+      this.enterAt(a.x, a.y, a.level);
       const far = Math.min(za, zb),
         near = Math.max(za, zb),
         // a gap to see between two cars, one of them nearer the camera than the other
@@ -1225,7 +1445,10 @@ export class TrainRenderer {
       const mid = depthKey((ax + bx) / 2, (ay + by) / 2, 15);
       g.zIndex = between ? Math.min(near - 1.05, Math.max(far + 0.02, mid)) : far - 0.01;
       // after that: a portal has the last word, or a coupling at its mouth would draw over the dark
-      this.portals?.dress(g, (ax + bx) / 2, (ay + by) / 2);
+      if (this.spans?.riding) g.mask = null;
+      else this.portals?.dress(g, (ax + bx) / 2, (ay + by) / 2);
+      if (this.bores?.within) this.bores.dress(g, (ax + bx) / 2, (ay + by) / 2);
+      this.leave();
     });
   }
 }

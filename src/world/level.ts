@@ -1,3 +1,4 @@
+import type { Bore } from './below';
 import type { GameMap } from './tiles';
 import { TRACK_ITEMS, nearForm, type TrackTuple } from './track';
 import { DEFAULT_SUPPLY, type SupplyMode } from '../sim/supply';
@@ -34,6 +35,8 @@ export interface LevelData {
   /** 2: wide curves and switches are 2×2 (missing: an older level with one-tile ones) */
   trackFormat?: 2;
   stations: LevelStation[];
+  /** the bridges and tunnels, whole, as a save holds them (`Builder.boresToJSON`) */
+  bores?: Bore[];
   decor: [number, number, string, number][];
   /** processing buildings */
   buildings?: LevelBuilding[];
@@ -86,6 +89,14 @@ export function mapFromLevel(level: LevelData, supply: SupplyMode = DEFAULT_SUPP
   decorateProps(map, level.seed);
   placeOilFields(map, level.seed, supply);
   return map;
+}
+
+/** A level's stretches, laid into a world whose track is down, as a save's are. */
+export function loadLevelStretches(
+  world: { builder: { loadBores(saved: unknown): void } },
+  level: Pick<LevelData, 'bores'>,
+) {
+  world.builder.loadBores(level.bores);
 }
 
 /** A level without the tickets an older file's start block holds. */

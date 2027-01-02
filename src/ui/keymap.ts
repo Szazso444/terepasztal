@@ -279,11 +279,11 @@ const ACTIONS: Record<KeyAction, (h: KeyHost, b: KeyBinding) => boolean> = {
 };
 
 /**
- * Undo and redo work in a game, not in the level editor, with nothing in front of the world, and
+ * Undo and redo work in a game and in the level editor, with nothing in front of the world, and
  * not during a route recording, which could hold a stop at a station an undo takes away.
  */
 function historyOpen(h: KeyHost) {
-  return h.mode === 'play' && !h.screenOpen && !h.recording;
+  return (h.mode === 'play' || h.mode === 'editor') && !h.screenOpen && !h.recording;
 }
 
 /** The letter keys open their screens in a game, not in the level editor. */

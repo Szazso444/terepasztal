@@ -274,6 +274,13 @@ describe.each(SUPPLY_MODES)('every def of the %s chain', (mode) => {
   const offered = () => [
     ...[...TRACK_ITEMS, ...SWITCH3_ITEMS.filter((i) => BUILDABLE_CLASSES.includes(i.cls))]
       .filter((i) => inGame(trackKey(i)))
+      // no piece that would lay a guideway or a tube level across a line is offered any more
+      .filter(
+        (i) =>
+          i.kind !== 'crossing' ||
+          !(i.cls === 'maglev' || i.cls2 === 'maglev' || i.cls === 'hyperloop') ||
+          (i.cls === 'hyperloop' && i.cls2 !== 'hyperloop'),
+      )
       .map((i) => `track:${itemKey(i)}`),
     ...STATION_DEFS.filter((d) => inSupplyMode(d) && inGame(`station:${d.id}`)).map(
       (d) => `station:${d.id}`,

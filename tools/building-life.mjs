@@ -71,7 +71,8 @@ const modelFrames = (id) => JSON.parse(readFileSync(`${MODELS}/models.json`, 'ut
 /**
  * The chimneys, by picture. `keys` are frames that share the seeds (the same picture, or the same
  * placement in a turn); `at` are texels in the picture, one per stack; `work` is a works chimney.
- * `exact` seeds are the demo's numbers, taken as they stand.
+ * `exact` seeds are the demo's numbers, taken as they stand, and so are `byEye` ones, for a chimney
+ * whose top lies on the picture and not on its outline.
  */
 export const POT_GROUPS = [
   // the 3D models' pictures (assets/source/models), every level the same picture:
@@ -200,11 +201,18 @@ export const POT_GROUPS = [
   { keys: names(...levels('power_plant')), work: true, stack: true, at: [[521, 27]] },
   { keys: names(...levels('ironworks')), work: true, stack: true, at: [[75, 15]] },
   { keys: names(...levels('diesel_refinery')), work: true, stack: true, at: [[182, 90]] },
-  // the Workshop: its chimney, but seen from behind (r2), where it stands before the roof: its top
-  // does not rise out of the outline there, so it is not in the pixels to be found
+  // the Workshop: its chimney; seen from behind (r2) it stands before the roof and its top does not
+  // rise out of the outline, so its mouth is read off the picture by eye
   { keys: modelFrames('workshop-r0'), work: true, stack: true, at: [[235, 20]] },
   { keys: modelFrames('workshop-r1'), work: true, stack: true, at: [[413, 24]] },
+  { keys: modelFrames('workshop-r2'), work: true, byEye: true, at: [[242, 71]] },
   { keys: modelFrames('workshop-r3'), work: true, stack: true, at: [[62, 20]] },
+  // the Plastics Works: the head of its tall column; at r2 and r3 its pipe rises over it: read off
+  // the picture by eye
+  { keys: modelFrames('plastics_works-r0'), work: true, stack: true, at: [[228, 8]] },
+  { keys: modelFrames('plastics_works-r1'), work: true, stack: true, at: [[525, 8]] },
+  { keys: modelFrames('plastics_works-r2'), work: true, byEye: true, at: [[379, 130]] },
+  { keys: modelFrames('plastics_works-r3'), work: true, byEye: true, at: [[75, 51]] },
   // the harbour: the smokery's chimney, in each of its four views
   { keys: modelFrames('harbour-r0'), work: true, stack: true, at: [[126, 17]] },
   { keys: modelFrames('harbour-r1'), work: true, stack: true, at: [[293, 18]] },
@@ -536,7 +544,7 @@ export function buildLife(frames) {
     for (const key of g.keys) {
       const f = frame(key);
       pots[key] = g.at.map((seed) => {
-        const at = g.exact ? seed : g.stack ? stackAt(f, seed) : potAt(f, seed);
+        const at = g.exact || g.byEye ? seed : g.stack ? stackAt(f, seed) : potAt(f, seed);
         const [dx, dy] = world(f, ...at);
         return { dx, dy, work: g.work };
       });

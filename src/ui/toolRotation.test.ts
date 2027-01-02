@@ -5,14 +5,20 @@ import { BUILDING_DEFS } from '../sim/buildings';
 import { DECOR_DEFS } from '../sim/build';
 import { TRACK_ITEMS, rotationCount } from '../world/track';
 import type { Tool } from './toolbar';
+import structures from '../../public/assets/structures.json';
+import more from '../../public/assets/structures-2.json';
 import {
   hasAxisPictures,
   nextToolRotation,
   stationGhostFrame,
   toolRotations,
+  turnsFrom,
   turnsStation,
 } from './toolRotation';
 
+/** The pictures the game ships, as painted. */
+const sheets = [structures, more].flatMap((s) => Object.keys(s.frames));
+const shipped = { painted: (k: string) => sheets.includes(k) };
 /** 0 to n - 1. */
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 
@@ -52,12 +58,38 @@ describe('R in the build tools', () => {
     }
   });
 
-  it('keeps every works at r0: it has one picture', () => {
+  it('turns a works whose turns are painted at every level, and no other', () => {
+    turnsFrom(shipped);
+    const turning = BUILDING_DEFS.filter(
+      (def) => toolRotations({ kind: 'building', defId: def.id }) === BUILDING_ROTATIONS,
+    ).map((def) => def.id);
+    expect(turning.sort()).toEqual(
+      [
+        'electronics_works',
+        'fuel_works',
+        'laboratory',
+        'luxury_works',
+        'plastics_works',
+        'reactor',
+        'workshop',
+      ].sort(),
+    );
     for (const def of BUILDING_DEFS) {
       const tool: Tool = { kind: 'building', defId: def.id };
-      expect(toolRotations(tool), def.id).toBe(1);
-      expect(cycle(tool), def.id).toEqual([0]);
+      const n = turning.includes(def.id) ? BUILDING_ROTATIONS : 1;
+      expect(cycle(tool), def.id).toEqual(range(n));
     }
+    // a level painted without its turns keeps the works as it is
+    turnsFrom({ painted: (k) => shipped.painted(k) && !/reactor_lv3_r2$/.test(k) });
+    expect(toolRotations({ kind: 'building', defId: 'reactor' })).toBe(1);
+    turnsFrom({});
+  });
+
+  it('turns the uranium mine, painted at all four, by the same rule', () => {
+    turnsFrom(shipped);
+    expect(toolRotations({ kind: 'station', defId: 'uranium_mine' })).toBe(BUILDING_ROTATIONS);
+    expect(toolRotations({ kind: 'station', defId: 'farm' })).toBe(1);
+    turnsFrom({});
   });
 
   it('turns decor through the rotations its def gives it', () => {

@@ -13,6 +13,7 @@ import {
   nextPayoutRef,
   payoutSize,
   spatialize,
+  underground,
   streakAfter,
   VoiceBudget,
   VOICE_SPECS,
@@ -728,6 +729,7 @@ class AudioBus {
       const s = this.listener.project(opts.pos.x, opts.pos.y);
       sp = spatialize(s.x, s.y, this.listener);
       if (!sp.audible) return;
+      if (opts.below) sp = underground(sp);
     }
     if (name === 'train.whistle') {
       const id = opts.trainId ?? -1;

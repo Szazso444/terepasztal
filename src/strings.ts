@@ -173,6 +173,8 @@ const EN = {
     renamed: (was: string, now: string) => `Renamed ${was} to ${now}`,
     recoloured: (train: string, colour: string) => `Marked ${train} ${colour}`,
     groundMoved: 'Reshaped the ground',
+    bridgeOf: (line: string) => `${line} bridge`,
+    tunnelOf: (line: string) => `${line} tunnel`,
     tunnelDug: 'Dug a tunnel',
     tunnelFilled: 'Filled a dug tile',
     /** why an undo or a redo cannot be done */
@@ -188,6 +190,10 @@ const EN = {
           ? `Refund ${refund}${store ? ` to ${store}` : ''}.`
           : 'No refund: the share is under one unit.'
       } Ctrl+Z brings it back.`,
+    removedFree: (what: string) => `${what}. Ctrl+Z brings it back.`,
+    painted: 'Painted the ground',
+    filled: 'Filled the map',
+    regenerated: 'Regenerated the map',
     removedThing: 'Removed a piece',
   },
   ages: {
@@ -376,6 +382,11 @@ const EN = {
     hint: 'M / scroll in: return to field view',
   },
   tile: {
+    /** a stretch below the ground through this tile: its ramp on it, or the line under it */
+    belowRamp: (line: string) => `${line}: the ramp of a stretch below`,
+    belowLine: (line: string) => `${line} runs below`,
+    aboveRamp: (line: string) => `${line}: the ramp of a bridge`,
+    aboveLine: (line: string) => `${line}: a bridge passes over`,
     /** a land terrain's name, the title of its tile, by `TERRAIN_NAMES` */
     terrain: {
       grass: 'Grass',
@@ -768,8 +779,66 @@ const EN = {
     tooTallInside: 'Too tall to stand inside a mountain',
     /** a works over two floors of a mountain, or on a ramp */
     roomLevel: 'A works inside stands on one floor, off the ramps',
+    /** one line passing over another with no room for its ramps: how many tiles are wanting */
+    noRampRoom: (n: number) =>
+      `No room for the ramps: ${n} more straight ${n === 1 ? 'tile' : 'tiles'} with nothing on them, or the end of the line, needed`,
+    tooHigh: 'What runs below stands too high: a line rises eight levels at most',
+    /** anything that would take the room of a line that passes over another */
+    intoRamp: 'A line passes over another here: keep this stretch as it is',
+    crossTunnel: 'No line passes over another in a tunnel or a cutting',
+    rampIntoCutting: 'The ramps would run into a tunnel cutting: cross farther from it',
+    poleInWay:
+      'A power pole with wires on it stands where the line passes overhead: remove it first',
+    poleUnder: 'No pole fits here: a line passes overhead',
+    wiresTooLow: 'The wires would not clear what passes overhead here',
+    crossStation: 'No line passes over another in a station or on its platform tiles',
+    threeLines: 'Two lines cross on a tile, never three: cross them one tile apart',
+    bridgeStatus: (cost: string, tiles: number, above: number) =>
+      `${cost}   ${tiles} tiles, ${above} of them above`,
+    tunnelStatus: (cost: string, tiles: number, below: number) =>
+      `${cost}   ${tiles} tiles, ${below} of them below`,
+    bridgeHover: (min: number) =>
+      `Drag to lay a bridge: at least ${min} tiles, a ramp at each end (B: tunnel)`,
+    tunnelHover: (min: number) =>
+      `Drag to lay a tunnel: at least ${min} tiles, a ramp at each end (B: ground)`,
+    bridgeRemove: (refund: string, tiles: number) =>
+      `Remove the whole bridge (${tiles} tiles): ${refund} back`,
+    tunnelRemove: (refund: string, tiles: number) =>
+      `Remove the whole tunnel (${tiles} tiles): ${refund} back`,
+    bridgeSelected: (line: string, tiles: number) => `${line} bridge of ${tiles} tiles`,
+    tunnelSelected: (line: string, tiles: number) => `${line} tunnel of ${tiles} tiles`,
+    autoBridges: (n: number) => (n === 1 ? 'A bridge is put in' : `${n} bridges are put in`),
+    autoTunnels: (n: number) => (n === 1 ? 'A tunnel is put in' : `${n} tunnels are put in`),
+    tunnelInstead: 'B: tunnel instead',
+    bridgeWhole: 'B: all of it as a bridge',
+    boreShort: (n: number) =>
+      `Too short to go below: ${n} more ${n === 1 ? 'tile' : 'tiles'} needed`,
+    bridgeShort: (n: number) =>
+      `Too short for a bridge: ${n} more ${n === 1 ? 'tile' : 'tiles'} needed`,
+    rampRoom: (n: number) => `No room for the ramp: ${n} more ${n === 1 ? 'tile' : 'tiles'} needed`,
+    boreShape: 'A stretch runs from one straight ramp to the other, without crossing itself',
+    boreRampRock: 'No ramp stands on rock',
+    underBridge: 'No room under the bridge here',
+    boreThird: 'At most two bridges go above each other',
+    levelsNeeded: (need: number, most: number) => `${need} levels needed, ${most} is the most`,
+    tooTall: (name: string) => `${name} is too tall for a bridge to pass over`,
+    bridgeStation: 'A bridge cannot pass over a station or its platform tiles',
+    bridgeCutting: 'A bridge cannot pass over a tunnel cutting',
+    poleBridge: 'A power pole with wires stands in the way of the bridge',
+    rampThere: 'A ramp of another bridge or tunnel stands here',
+    stationThere: 'A station stands here',
+    boreEnds: 'Both ends of a bridge stand on the same level',
+    boreRampNeeds: (why: string, n: number) =>
+      `${why} (${n} more ${n === 1 ? 'tile' : 'tiles'} of ramp needed)`,
+    boreRampWater: 'A ramp starts on dry land',
+    boreRampLevel: 'A ramp needs level ground',
+    boreRampInWay: (why: string) => `The ramp comes up here. ${why}`,
+    boreRamp: 'The ramp of a bridge or a tunnel: nothing else goes here',
+    boreCross: 'There is one level below: two lines cannot cross there',
+    boreHere: 'A line runs below this tile',
+    boreTrain: 'A train is on this bridge or in this tunnel',
     /** a piece of tube laid over another tube line */
-    tubeAcross: 'A tube does not cross a tube',
+    tubeAcross: 'Cross a tube with a crossing piece, or drag across it',
     /** a line laid through a depot of another gauge, or through its walls */
     depotThrough: "Only a depot's own track runs through it, from gate to gate",
     tubeNoWire: 'The tube carries its own current: it takes no wire',
@@ -823,6 +892,7 @@ const EN = {
       size: 'This curve or switch is too small or too big for that line: lay it again',
       noLine: 'No line to convert to that way',
       nothing: 'Nothing to convert here',
+      stretch: 'A bridge or a tunnel keeps its line: take it down and build it anew',
     } as Record<string, string>,
     /** the Repair tool: its line over the bar, and why a click mends nothing */
     repairCost: (cost: string) => `Repair: ${cost}`,
@@ -1030,6 +1100,14 @@ const EN = {
     /** Raise and Lower's cost line: the price depends on how far the slope spreads */
     groundCost: 'per tile and level',
     drill: 'Drill',
+    /** the three ways of a line's straight, and Demolish's switch for what runs below */
+    wayGround: 'Ground',
+    wayBridge: 'Bridge',
+    wayTunnel: 'Tunnel',
+    wayGroundTip: 'On the ground; a bridge is put in where the line may not cross another (B)',
+    wayBridgeTip: 'Over everything: drag to lay a bridge with a ramp at each end (B)',
+    wayTunnelTip: 'Under the ground and water: drag to lay a line with a ramp at each end (B)',
+    wayDemolishTip: 'Take a tunnel by any of its tiles (B)',
     drillHint:
       'Digs rooms into a mountain on the floor chosen with [ and ], and turns every mountain to glass while it is on. Its Ramp mode digs a way between floors. Track tools then lay on dug tiles and in cuttings. Portals make themselves where a line comes out.',
     /** the Drill's cost line: the ghost over the map has the sum */
@@ -1088,13 +1166,15 @@ const EN = {
       turn: 'R: turn',
       cancel: 'Right-click: remove or cancel',
     },
-    bridges: 'Bridges',
+    bridges: 'Bridges over water',
     /** `carries` is `bridgeCarried` (src/ui/ruleText.ts) */
     bridgeDesc: (capacity: number, carries: string, flavor: string) =>
-      `${capacity} t capacity. Carries ${carries}. ${flavor}`,
+      `${capacity} t capacity. Carries ${carries}. Its track lies on the level over the water. ${flavor}`,
     place: {
       track: '✓ grass · forest · sand · hill\n✗ rock\nwater → bridge',
-      tube: '✓ grass · forest · sand · hill · water\n✓ over track, roads and wires\n✗ rock, buildings, another tube',
+      tube: '✓ grass · forest · sand · hill · water\n✓ over track, roads, wires and tubes\n✗ rock, buildings\nB: Bridge or Tunnel, with 6 flat dry tiles of ramp at each end',
+      guideway:
+        '✓ grass · forest · sand · hill · water\n✓ over track, roads and guideways\n✗ rock\nB: Bridge or Tunnel, with 8 flat dry tiles of ramp at each end',
       bridge: 'Only on a water tile, joining track on both banks.',
       bridgePlatform:
         'A Bridge over water, a Viaduct on land or once raised. Drag from bank to bank to lay it with its rail; R lays up to 4 tracks side by side. Shift+click a bridge to raise it, right-click to lower it. Laid over a weaker bridge it rebuilds it.',
@@ -1174,20 +1254,21 @@ const EN = {
       switch3_trunk:
         'Seven by four tiles: a Trunk Line splits three ways, a branch to each side of the straight. R rotates.',
       straight_maglev:
-        'Maglev Guideway straight, for maglev sets only. It needs no wire. A railway crosses it at a crossing piece; no road can cross it. Drag to lay a stretch of guideway.',
+        'Maglev Guideway straight, for maglev sets only. It needs no wire. It goes over railways, roads and other guideways by itself, and stands in water without a bridge. Drag to lay a stretch of guideway.',
       curve_maglev:
         'Five by five tiles of level ground, radius four and a half: a curve the maglev takes at speed. The inner tiles are blocked. R rotates.',
       switch_maglev:
         'Maglev switch, five by five tiles: the guideway splits into two. R rotates through both handings.',
-      crossing_maglev_maglev: 'Two guideways cross without connecting.',
+      crossing_maglev_maglev:
+        'One guideway rises over another: it needs six straight tiles on each side, or its end. Neither train waits. R swaps which one is above.',
       crossing_maglev_narrow:
-        'Maglev Guideway crosses a Narrow Gauge line on the level without joining it. One train at a time passes. R swaps which line runs which way.',
+        'Maglev Guideway rises over a Narrow Gauge line: it needs six straight tiles on each side, or its end. Neither train waits. R swaps which line runs which way.',
       crossing_maglev_branch:
-        'Maglev Guideway crosses a Branch Line on the level without joining it. One train at a time passes. R swaps which line runs which way.',
+        'Maglev Guideway rises over a Branch Line: it needs six straight tiles on each side, or its end. Neither train waits. R swaps which line runs which way.',
       crossing_maglev_main:
-        'Maglev Guideway crosses a Main Line on the level without joining it. One train at a time passes. R swaps which line runs which way.',
+        'Maglev Guideway rises over a Main Line: it needs six straight tiles on each side, or its end. Neither train waits. R swaps which line runs which way.',
       crossing_maglev_trunk:
-        'Maglev Guideway crosses a Trunk Line on the level without joining it. One train at a time passes. R swaps which line runs which way.',
+        'Maglev Guideway rises over a Trunk Line: it needs six straight tiles on each side, or its end. Neither train waits. R swaps which line runs which way.',
       switch3_maglev:
         'Maglev three-way switch: one guideway splits three ways, a branch to each side of the straight. R rotates.',
       crossing_trunk_trunk: 'Two Trunk Lines cross without connecting.',
@@ -1203,6 +1284,8 @@ const EN = {
         'The tube passes over a Trunk Line on its pylons. Neither waits for the other. R swaps which line runs which way.',
       crossing_hyperloop_maglev:
         'The tube passes over a Maglev Guideway on its pylons. Neither waits for the other. R swaps which line runs which way.',
+      crossing_hyperloop_hyperloop:
+        'One tube rises over another: it needs five straight tiles on each side, or its end. Neither pod waits. R swaps which one is above.',
       crossing_branch_trunk:
         'A Branch Line crosses a Trunk Line without connecting. R swaps which line runs which way.',
       crossing_main_trunk:
@@ -1745,6 +1828,8 @@ const EN = {
     },
   },
   outliner: {
+    /** a train's status while its head is below the ground */
+    below: (status: string) => `${status} · below`,
     tab: { trains: 'Trains', stations: 'Stations', contracts: 'Contracts', works: 'Works' },
     jobNote: (delivered: number, amount: number, left: string) =>
       `Contract: ${delivered} / ${amount} delivered, ${left} left`,
@@ -2540,6 +2625,7 @@ const EN = {
           { keys: ['Q', 'E'], text: 'Previous and next type' },
           { keys: ['Shift+Q', 'Shift+E'], text: 'Previous and next category' },
           { keys: ['R'], text: 'Turn the piece' },
+          { keys: ['B'], text: 'A line in hand: ground, bridge, tunnel' },
           { keys: ['U', 'Shift+U'], text: 'Upgrade and downgrade track' },
           { keys: ['X'], text: 'Demolish' },
           { keys: ['Right-click', 'Delete'], text: 'Remove' },
@@ -2993,6 +3079,9 @@ const EN = {
     clear: 'Clear',
   },
   editor: {
+    fillAsk: 'Everything built and painted on the map is cleared. Fill it?',
+    fillYes: 'Fill',
+    stretchHolds: 'A bridge or a tunnel stands here: take it down before the ground changes',
     terrainDesc: 'Paint this terrain. Anything built on the tile is cleared.',
     title: 'Level editor',
     name: 'Name',
@@ -4028,8 +4117,15 @@ const EN = {
       standard: '{lines} are one network and join each other directly.',
       classes: 'A train runs on the line of its class and on every bigger line of its network.',
       alone: 'A network of its own, joining no other line: {lines}.',
+      belowHead: 'Ground, bridge and tunnel',
+      belowDrag:
+        "With any line's straight in hand there are three ways: Ground, Bridge and Tunnel, chosen by the buttons or B, also in the middle of a drag. With Bridge or Tunnel one drag is one stretch: a ramp at each end and the line over or under everything between. With Ground the line lies on the land; where it may not cross another on the level (a guideway a railway, a road or a guideway; a tube another tube; a railway a guideway) a bridge is put in by itself, and B makes it a tunnel. Start or end a drag on the end of a line of the same kind and the stretch joins it.",
+      belowPass:
+        "A bridge passes over lines, roads, water, houses and low works, and a second bridge over the first; not over a station. A tunnel passes under everything but the Drill's work, and there is one level below. Ramps take free, level, dry ground, and nothing else goes on them; the wider the line's curve, the longer the ramp, and a higher bridge takes a longer one. Between the ramps a line curves as it does on the ground; the tube runs straight.",
+      belowKeep:
+        'A tile of a bridge or a tunnel costs twice a piece, a tunnel under water three times. Demolish takes a whole stretch: by a ramp or by the bridge itself, and a tunnel by any of its tiles while Demolish has Tunnel on. It stays while a train is in it. Stations and terminals stand on the surface.',
       tubeLaid:
-        'The tube stands on high pylons and is dragged as one straight line: it has no curves and no switches. It passes over other lines, roads, wires and water without a bridge, and what runs below never waits for a pod. It does not cross another tube, a building or a station other than a Tube Terminal.',
+        'The tube stands on high pylons and is dragged as one straight line: it has no curves and no switches. Drag it over anything: it passes over railways, roads, wires, water, a guideway and another tube, rising on its own ramps as far as it must, and what runs below never waits for a pod. It does not go through a building, or through any station but a Tube Terminal.',
       tubeTerminal:
         'A Tube Terminal stands on the line, at its ends or anywhere along it. Pods are bought and kept there, and it is a store of its own. A straight stretch is live while one of its terminals is on the power grid.',
       tubeRiders:
@@ -4051,7 +4147,7 @@ const EN = {
       ground:
         'The ground multiplies what track costs. Water needs a bridge. Rock and mountain take track only where it continues a line already there.',
       colGround: 'Ground',
-      bridgesHead: 'Bridges',
+      bridgesHead: 'Bridges over water',
       bridges:
         'Bridge platforms carry rails over water or a dip. A line of track dragged over water brings its bridge with it; the Bridge tool lays up to 4 tracks side by side (R). Above {share} of its capacity a train crosses at {speed} of its speed, and a train too heavy finds another route.',
       bridgesBraced:
@@ -4161,7 +4257,7 @@ const EN = {
         'The {loco} carries its own reactor: it needs no wire, coal, oil or water. Each one uses {n} {rod} a week from the store of its depot (the stock on Easy and Normal). With none left it stands until some arrive.',
       electricHead: 'Electric running',
       maglev:
-        'Maglev sets need no wire and no {battery}: the guideway feeds them from the grid, so a power plant is all they ask. Their guideway is a network of its own. It crosses a railway on a plain straight with a crossing piece, but no road can cross it. Stations, Warehouses and Town Halls are served from it like from any line.',
+        'Maglev sets need no wire and no {battery}: the guideway feeds them from the grid, so a power plant is all they ask. Their guideway is a network of its own. Drag it over a railway, a road or another guideway and it rises over it by itself: no train waits. A railway or a guideway takes a ramp of six straight tiles on each side, a road three (or up to where the line ends); no curve, switch or station goes into a ramp, and crossings close by share one hump. Over water it stands on its own piers, curves and switches too, with no bridge. No line passes over another in a station or in a tunnel. Stations, Warehouses and Town Halls are served from it like from any line.',
       tube: 'Long-distance travellers: a Station beside a live tube that joins it to another such Station at least 40 tiles away, with people living round it, has three times the passengers a week, though still no more than the people around it give. Pods need no wire: a Tube Terminal on the power grid feeds its whole straight stretch.',
       highVoltage:
         'To carry power far, put up {pylon}s from the plant: a span reaches {span} tiles, and {end} tiles at a plant or a {battery}. They power nothing on the ground and do not join poles. End the line at a {battery}: from there it feeds the wires, and poles beside it carry on.',

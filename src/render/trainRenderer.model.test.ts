@@ -1,17 +1,23 @@
-import { describe, it, expect } from 'vitest';
-import { Container, Graphics, Sprite, Texture, type Matrix } from 'pixi.js';
+import { afterAll, beforeAll, describe, it, expect, vi } from 'vitest';
+import { Container, Graphics, Sprite, Texture, type Matrix, type Mesh } from 'pixi.js';
 import { CouplingSprites } from './couplingSprites';
 import { ENGINE_NIGHT_SHARE, NIGHT_SHARE, CAB_LIGHT, TrainRenderer } from './trainRenderer';
 import { layerPortals, type TunnelPortals } from './tunnelPortals';
 import { SwingSprite } from './swingSprite';
+import { HyperTubes } from './hyperTube';
+import { layerSpans, SpanView } from './spanView';
+import { layerBores, type BoreView } from './boreView';
+import { TUBE_FLOOR_PX } from '../art/tubeArt';
 import { spriteFacing } from './spriteFacing';
 import { facingOf, residualRotation } from '../sim/body';
 import { AtmosphereTint, shareOf } from './atmosphere';
 import type { Ground } from './slope';
-import { tileToWorld } from '../engine/iso';
+import { Dir, ELEV_PX, tileToWorld } from '../engine/iso';
+import { straightStretch } from '../testing/bores';
 import type { AtlasRegistry, FrameInfo } from '../engine/atlas';
 import type { LocoDef, WagonDef } from '../data/content';
 import type { Train } from '../sim/trains';
+import type { VehicleTextures } from '../engine/vehicleTextures';
 import { Polyline, poseVehicle, vehicleSpec, type BodyFields, type VehiclePose } from '../sim/body';
 
 /** A diesel on two trucks of its own, whose frames turn its wheels. */
@@ -142,6 +148,140 @@ function trainOf(defs: (BodyFields & { id: string })[], locos: number, theta = 0
 
 /** The undercarriage of the first vehicle: its bogies are the sprites in it. */
 const trucksOf = (layer: Container) => layer.children.find((c) => c.sortableChildren)!;
+
+describe('TrainRenderer told where the view is', () => {
+  /** A train with its vehicles' centres, whose bodies must not be read unless `posed`. */
+  const unposed = () => {
+    const train = trainOf([DIESEL], 1) as unknown as Record<string, unknown>;
+    train.poses = [{ x: 3, y: 4, heading: 0 }];
+    for (const key of ['vehiclePoses', 'prevVehiclePoses'])
+      Object.defineProperty(train, key, {
+        get: () => {
+          throw new Error(`${key} read`);
+        },
+      });
+    return train as unknown as Train;
+  };
+
+  it('neither draws nor poses a train out of view, and still asks for its pages', () => {
+    const { atlas } = modelAtlas(),
+      layer = new Container(),
+      wanted: string[] = [],
+      seen: unknown[] = [],
+      renderer = new TrainRenderer(atlas, layer);
+    atlas.want = (stem) => wanted.push(stem!) > 0;
+    renderer.textures = {
+      begin: () => {},
+      end: () => {},
+      usable: () => true,
+      see: (...at: unknown[]) => (seen.push(at), false),
+    } as unknown as VehicleTextures;
+    renderer.update([unposed()], 1);
+    expect(layer.children).toHaveLength(0);
+    expect(wanted).toEqual(['rolling/loco_dsl']);
+    expect(seen).toEqual([[3, 4, undefined, 'rolling/loco_dsl', false]]);
+  });
+
+  it('takes a train with a vehicle in view as it takes any train', () => {
+    const { atlas } = modelAtlas(),
+      renderer = new TrainRenderer(atlas, new Container());
+    renderer.textures = {
+      begin: () => {},
+      end: () => {},
+      usable: () => true,
+      see: () => true,
+    } as unknown as VehicleTextures;
+    expect(() => renderer.update([unposed()], 1)).toThrow(/vehiclePoses read/i);
+  });
+});
+
+describe('a train that leaves the view and comes back', () => {
+  function world() {
+    const train = trainOf([DIESEL], 1) as Train & { distance: number };
+    (train as unknown as Record<string, unknown>).poses = [{ x: 0, y: 0, heading: 0 }];
+    const { atlas, keyOf } = modelAtlas(),
+      layer = new Container(),
+      renderer = new TrainRenderer(atlas, layer),
+      view = { inView: true, asked: [] as boolean[] };
+    renderer.textures = {
+      begin: () => {},
+      end: () => {},
+      usable: () => true,
+      see: (_x: number, _y: number, _v: number, _stem: string, shown: boolean) => {
+        view.asked.push(shown);
+        return view.inView;
+      },
+    } as unknown as VehicleTextures;
+    const phase = () => /_w(\d)_/.exec(keyOf(trucksOf(layer).children[0]))![1];
+    return { train, layer, renderer, view, phase };
+  }
+  const drawn = (layer: Container) => layer.children.filter((c) => c.renderable).length;
+
+  it('keeps its sprites and its wheels’ turn, only not rendered meanwhile', () => {
+    const { train, layer, renderer, view, phase } = world();
+    renderer.update([train], 1);
+    for (let i = 0; i < 3; i++) {
+      train.distance += 0.02;
+      renderer.update([train], 1);
+    }
+    const sprites = [...layer.children],
+      turned = phase();
+    expect(turned).not.toBe('0');
+    view.inView = false;
+    renderer.update([train], 1);
+    expect(drawn(layer)).toBe(0);
+    view.inView = true;
+    train.distance += 50;
+    renderer.update([train], 1);
+    expect(layer.children).toEqual(sprites);
+    expect(drawn(layer)).toBe(sprites.length);
+    // no rush of turning for the track run meanwhile
+    expect(phase()).toBe(turned);
+    // a train that is drawn is asked about as such, one out of view is not
+    expect(view.asked.slice(-3)).toEqual([true, true, false]);
+  });
+
+  it('still counts for the trees while out of view, and not once it is gone', () => {
+    const { train, renderer, view } = world();
+    view.inView = false;
+    renderer.update([train], 1);
+    const at = tileToWorld(0, 0);
+    expect([...renderer.positions()]).toEqual([{ x: at.x, y: at.y }]);
+    renderer.hideAt = () => true;
+    expect([...renderer.positions()]).toEqual([]);
+    renderer.hideAt = null;
+    renderer.update([], 1);
+    expect([...renderer.positions()]).toEqual([]);
+  });
+
+  it('keeps a pod out of view at its height in the tube, and asks the tube nothing of it', () => {
+    const train = trainOf([{ ...DIESEL, class: 'submarine' } as LocoDef], 1),
+      layer = new Container(),
+      tubes = new HyperTubes(layer),
+      ridden: number[] = [],
+      view = { inView: true };
+    tubes.ride = (_x, _y, _angle, _half, own) => (ridden.push(own), own);
+    const renderer = new TrainRenderer(modelAtlas().atlas, layer);
+    renderer.textures = {
+      begin: () => {},
+      end: () => {},
+      usable: () => true,
+      see: () => view.inView,
+    } as unknown as VehicleTextures;
+    (train as unknown as Record<string, unknown>).poses = [{ x: 0, y: 0, heading: 0 }];
+    renderer.update([train], 1);
+    const rides = ridden.length;
+    expect(rides).toBeGreaterThan(0);
+    view.inView = false;
+    renderer.update([train], 1);
+    expect(ridden).toHaveLength(rides);
+    const at = tileToWorld(0, 0);
+    expect([...renderer.positions()]).toEqual([{ x: at.x, y: at.y - TUBE_FLOOR_PX }]);
+    view.inView = true;
+    renderer.update([train], 1);
+    expect(ridden.length).toBeGreaterThan(rides);
+  });
+});
 
 describe('TrainRenderer with a rendered model', () => {
   it('shows its own frames at its own number of headings, trucks and wheels included', () => {
@@ -606,5 +746,234 @@ describe('TrainRenderer with a rendered model', () => {
       renderer.update([train], 1);
       expect(layer.children[0].visible).toBe(true);
     });
+  });
+});
+
+describe('where a train out of view stands among the trees', () => {
+  /** A layer with a bridge (levels 1 and up) and a bore (below the ground), as the views give them. */
+  function stretches() {
+    const layer = new Container();
+    const lift = (level: number) => ({ dz: -30 * level, sgx: 0, sgy: 0 });
+    let on = 0,
+      under = false;
+    layerSpans.set(layer, {
+      begin: () => {},
+      end: () => {},
+      enter: (_x: number, _y: number, level: number) => (on = Math.max(0, level)),
+      leave: () => (on = 0),
+      ground: () => (on ? lift(on) : null),
+      get riding() {
+        return on > 0;
+      },
+      ride: () => null,
+      under: () => true,
+    } as unknown as SpanView);
+    layerBores.set(layer, {
+      begin: () => {},
+      end: () => {},
+      enter: (_x: number, _y: number, level: number) => (under = level < 0),
+      leave: () => (under = false),
+      ground: () => (under ? lift(-1) : null),
+      get within() {
+        return under;
+      },
+      on: () => undefined,
+      dress: (s: Sprite) => {
+        if (under) s.visible = false;
+      },
+    } as unknown as BoreView);
+    return layer;
+  }
+
+  /** The same one-car train drawn, then left out of view: what it yields either way. */
+  function both({ level = 0, pod = false, maglev = false, noGroundTrack = false }) {
+    const def = { ...DIESEL, ...(pod && { class: 'submarine' }) } as LocoDef;
+    const train = trainOf([def], 1, 0) as unknown as Train;
+    const seg = train.vehiclePoses[0].segments[0];
+    Object.assign(train, {
+      poses: [{ x: seg.x, y: seg.y, heading: 0 }],
+      levelAt: () => level,
+      locoDef: maglev ? { gauge: 'maglev' } : undefined,
+    });
+    const view = { inView: true };
+    const renderer: TrainRenderer = new TrainRenderer(
+      modelAtlas().atlas,
+      stretches(),
+      (_x, _y, axis) => ({ dz: renderer.onGuideway && axis ? -17 : -4, sgx: 0, sgy: 0 }),
+    );
+    renderer.textures = {
+      begin: () => {},
+      end: () => {},
+      usable: () => true,
+      see: () => view.inView,
+    } as unknown as VehicleTextures;
+    if (noGroundTrack) renderer.trackAt = () => false;
+    const stand = () => [...renderer.positions()].map(({ x, y }) => [x, y]);
+    renderer.update([train], 1);
+    const drawn = stand();
+    view.inView = false;
+    renderer.update([train], 1);
+    return { drawn, off: stand(), guideway: renderer.onGuideway, ground: seg };
+  }
+
+  it.each([
+    ['on the ground', {}, -4],
+    ['on a bridge', { level: 1 }, -30],
+    [
+      'on a bridge over a bridge, its column without ground track',
+      { level: 2, noGroundTrack: true },
+      -60,
+    ],
+    ['on a guideway', { maglev: true }, -17],
+    ['in a tube', { pod: true }, -4 - TUBE_FLOOR_PX],
+  ] as const)('is where it is drawn %s', (_, how, dz) => {
+    const { drawn, off, ground } = both(how);
+    expect(drawn).toHaveLength(1);
+    expect(off).toHaveLength(1);
+    expect(off[0][0]).toBeCloseTo(drawn[0][0], 6);
+    expect(off[0][1]).toBeCloseTo(drawn[0][1], 6);
+    expect(off[0][1]).toBeCloseTo(tileToWorld(ground.x, ground.y).y + dz, 0);
+  });
+
+  it.each([
+    ['in a bore', { level: -1 }],
+    ['off the track on the ground', { noGroundTrack: true }],
+  ] as const)('is nowhere %s, drawn or not', (_, how) => {
+    const { drawn, off } = both(how);
+    expect([drawn, off]).toEqual([[], []]);
+  });
+});
+
+describe('a bridge under a train that was out of view', () => {
+  /** A canvas that draws nothing and writes down what was asked of it. */
+  let asked: string[] = [];
+  beforeAll(() => {
+    const note = (name: PropertyKey, args: unknown[]) =>
+      asked.push(`${String(name)} ${args.filter((a) => typeof a === 'number').join()}`);
+    const inner: unknown = new Proxy(() => undefined, {
+      get: (_, k) => (k === Symbol.toPrimitive ? () => 0 : inner),
+      set: () => true,
+      apply: () => inner,
+    });
+    const context = new Proxy(
+      {},
+      {
+        get:
+          (_, k) =>
+          (...args: unknown[]) => (note(k, args), inner),
+        set: () => true,
+      },
+    );
+    vi.stubGlobal('document', {
+      createElement: () => ({ width: 0, height: 0, getContext: () => context }),
+    });
+    vi.stubGlobal('Path2D', class {});
+    vi.stubGlobal('DOMMatrix', class {});
+  });
+  afterAll(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  const ROW = 40;
+  /** A long viaduct stood in a layer of its own, and what it draws there. */
+  function viaduct() {
+    // every picture is what was asked of its canvas
+    const painted = new Map<Texture, string>();
+    vi.spyOn(Texture, 'from').mockImplementation(() => {
+      const texture = new Texture();
+      painted.set(texture, asked.splice(0).join(';'));
+      return texture;
+    });
+    const layer = new Container(),
+      stone = {} as CanvasImageSource,
+      spans = new SpanView({
+        objects: layer,
+        shade: new Container(),
+        levelAt: () => 0,
+        levelPx: () => ELEV_PX,
+        water: () => false,
+        under: () => 'open',
+        lines: () => [],
+        tint: () => 0xffffff,
+        stone: () => ({ top: stone, wall: stone, trim: stone }),
+        track: () => null,
+      }),
+      bore = straightStretch(0, 0, Dir.E, { cls: 'main', rise: 4, tier: 1, high: 16 });
+    for (const p of bore.path) {
+      p[0] += 28;
+      p[1] += ROW;
+    }
+    asked = [];
+    spans.sync([bore]);
+    const list = () =>
+      layer.children
+        .filter((c) => painted.has((c as Mesh).texture))
+        .map((c) => [c.x, c.y, c.zIndex, c.visible, painted.get((c as Mesh).texture)])
+        .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+    return { layer, spans, painted, list };
+  }
+
+  /** What a long viaduct draws, after a train has run along it from tile 34 to tile 45. */
+  function drawnList(away: boolean) {
+    const { layer, list } = viaduct();
+    const train = trainOf([DIESEL], 1, 0) as unknown as Train,
+      view = { inView: true },
+      renderer = new TrainRenderer(modelAtlas().atlas, layer);
+    renderer.textures = {
+      begin: () => {},
+      end: () => {},
+      usable: () => true,
+      see: () => view.inView,
+    } as unknown as VehicleTextures;
+    Object.assign(train, { levelAt: () => 1 });
+    const bodies = train.vehiclePoses;
+    let at = 0;
+    const move = (x: number) => {
+      for (const p of bodies) {
+        shiftPose(p, x - at, at ? 0 : ROW);
+        for (const s of p.segments)
+          for (const b of s.bogies) Object.assign(b, { drawX: b.drawX + x - at });
+      }
+      at = x;
+      Object.assign(train, { poses: [{ x, y: ROW, heading: 0 }] });
+      renderer.update([train], 1);
+    };
+    view.inView = !away;
+    for (let x = 34; x <= 45; x++) move(x);
+    view.inView = true;
+    move(45);
+    return list();
+  }
+
+  it('is left as before the first train after a hundred have crossed', () => {
+    const { layer, spans, painted, list } = viaduct(),
+      before = { children: layer.children.length, list: list() };
+    const cross = () => {
+      for (let x = 30; x <= 56; x++) {
+        spans.begin();
+        spans.enter(x, ROW, 1);
+        spans.ride(x, ROW, 1, 0);
+        spans.leave();
+        spans.end();
+      }
+      // gone: the pieces it was on are joined again
+      spans.begin();
+      spans.end();
+    };
+    cross();
+    const pictures = painted.size;
+    for (let i = 1; i < 100; i++) cross();
+    expect(layer.children.length).toBe(before.children);
+    expect(list()).toEqual(before.list);
+    // the pictures of the pieces taken apart are kept for the next, not painted anew
+    expect(painted.size).toBe(pictures);
+  });
+
+  it('is drawn as under a train that was never out of view', () => {
+    const never = drawnList(false),
+      back = drawnList(true);
+    expect(never.length).toBeGreaterThan(10);
+    expect(back).toEqual(never);
   });
 });

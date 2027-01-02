@@ -444,11 +444,11 @@ describe('the level-crossing deck', () => {
     expect(at(world.crossings)).toBeLessThan(at(world.lights));
     expect(at(world.lights)).toBeLessThan(at(world.harvest.layer));
     expect(at(world.harvest.layer)).toBeLessThan(at(world.objects));
-    // the game puts the night overlay in at the harvest layer's index: over the decks
+    // the night lies under the decks, which take its colour themselves
     const night = new Container();
-    world.root.addChildAt(night, at(world.harvest.layer));
-    expect(at(world.crossings)).toBeLessThan(at(night));
-    expect(at(night)).toBeLessThan(at(world.harvest.layer));
+    world.layNight(night);
+    expect(at(night)).toBeLessThan(at(world.platforms));
+    expect(at(night)).toBeLessThan(at(world.track));
   });
 
   const PIECES: { name: string; piece: TrackPiece; deck: string | null }[] = [

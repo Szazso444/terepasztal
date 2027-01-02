@@ -3,6 +3,7 @@
  * the number keys, the stepping, and what the tooltips say. `BuildBar` holds the state; toolbar.ts
  * draws it. DOM-free, so Node tests read every rule.
  */
+import type { WayChoice } from './buildController';
 import { LAB_REACH } from './researchView';
 import type { BuildingDef, Cost, DecorDef, StationDef, SupplyMode } from '../data/content';
 import type { AgeStatus } from '../sim/ages';
@@ -239,6 +240,18 @@ function worksRecipe(d: BuildingDef): ToolItem['recipe'] {
 }
 
 /**
+ * A crossing piece that would lay a guideway level across a line, or a tube across a tube: not
+ * offered, as a drag puts a bridge or a tunnel there. One that stands in a save stays.
+ */
+function levelCrossingOfAirs(it: TrackItem): boolean {
+  if (it.kind !== 'crossing') return false;
+  const lines = [it.cls, it.cls2 ?? it.cls];
+  return lines.includes('hyperloop')
+    ? lines.every((c) => c === 'hyperloop')
+    : lines.includes('maglev');
+}
+
+/**
  * Every item the bar can offer, by category. `hasFrame` asks the atlas for a station's sprite.
  */
 export function buildCatalog(hasFrame: (frame: string) => boolean): Category[] {
@@ -267,7 +280,9 @@ export function buildCatalog(hasFrame: (frame: string) => boolean): Category[] {
           ? STR.toolbar.place.bridge
           : it.cls === 'hyperloop'
             ? STR.toolbar.place.tube
-            : STR.toolbar.place.track,
+            : it.cls === 'maglev'
+              ? STR.toolbar.place.guideway
+              : STR.toolbar.place.track,
       group: trackGroupOf(it),
       slot: trackSlot(it),
       label: shortName(it, base),
@@ -278,6 +293,7 @@ export function buildCatalog(hasFrame: (frame: string) => boolean): Category[] {
   // the three-way switch of the lines the bar lists (Maglev has no type here yet)
   const switch3 = SWITCH3_ITEMS.filter((i) => BUILDABLE_CLASSES.includes(i.cls));
   const track = [...TRACK_ITEMS, ...switch3]
+    .filter((i) => !levelCrossingOfAirs(i))
     .map(trackItem)
     .sort((a, b) => typeAt(a) - typeAt(b) || a.slot! - b.slot!);
   const stationItem = (d: StationDef): ToolItem => ({
@@ -796,6 +812,8 @@ export class BuildBar {
   drillFloor = 0;
   /** the Drill digs a ramp (`BuildController.rampMode`) */
   rampMode = false;
+  /** what the tool in hand offers of Ground, Bridge and Tunnel (`BuildController.wayChoice`) */
+  ways: WayChoice = { offered: null, way: 'ground' };
   /** the build controller's line (`setStatus`) */
   status = '';
   editor = false;

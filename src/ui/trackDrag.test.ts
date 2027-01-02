@@ -138,11 +138,11 @@ describe('R while dragging track', () => {
     expect([...h.track.pieces.values()].some((p) => p.kind === 'curve')).toBe(false);
   });
 
-  it('refuses a line over other track with its reason, laying nothing', () => {
+  it('refuses a line over a curve with its reason, laying nothing', () => {
     const h = harness();
-    h.frame({ x: 3, y: 10 }, { press: true });
-    h.frame({ x: 8, y: 10 });
-    h.frame({ x: 8, y: 10 }, { release: true });
+    h.builder.free = true;
+    expect(h.builder.placeTrack(5, 10, { kind: 'curve', cls: 'branch' }, 0)).toBe(true);
+    h.builder.free = false;
     const before = h.track.pieces.size;
     h.b.setTool({ kind: 'track', item: { kind: 'straight', cls: 'main' } });
     h.frame({ x: 5, y: 8 }, { press: true });
@@ -151,7 +151,7 @@ describe('R while dragging track', () => {
     expect(during).not.toContain(STR.build.autoCrossings(1));
     h.frame({ x: 5, y: 12 }, { release: true });
     expect(h.track.pieces.size).toBe(before);
-    expect(h.track.get(5, 10)?.kind).toBe('straight');
+    expect(h.track.get(5, 10)?.kind).toBe('curve');
     expect(h.track.get(5, 9)).toBeUndefined();
     // the reason stays in the status bar after the release
     expect(h.status[h.status.length - 1]).not.toBe('');
@@ -220,10 +220,11 @@ describe('a dragged line lays in one go', () => {
 
   it('lays nothing of a line the planner refuses', () => {
     const h = counted();
-    // a line over other track has a refused piece
-    h.frame({ x: 3, y: 10 }, { press: true });
-    h.frame({ x: 8, y: 10 });
-    h.frame({ x: 8, y: 10 }, { release: true });
+    // a line over a curve has a refused piece
+    h.builder.free = true;
+    expect(h.builder.placeTrack(5, 10, { kind: 'curve', cls: 'branch' }, 0)).toBe(true);
+    h.builder.free = false;
+    h.b.setTool({ kind: 'track', item: { kind: 'straight', cls: 'branch' } });
     const before = h.track.pieces.size;
     h.frame({ x: 5, y: 8 }, { press: true });
     h.frame({ x: 5, y: 12 });

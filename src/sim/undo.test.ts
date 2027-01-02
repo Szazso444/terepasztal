@@ -1553,7 +1553,7 @@ describe('a train renamed or recoloured, a step of its own', () => {
     expect(g.commands.recolourTrain(t, 1)).toEqual({ ok: false, message: STR.train.gone });
   });
 
-  it('the level editor records nothing', () => {
+  it('free building records nothing, outside the level editor', () => {
     const g = game();
     run(g, 10, 22);
     const t = train(g, 12);

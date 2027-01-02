@@ -60,6 +60,7 @@ function partsOf(world: SaveParts['world']): SaveParts {
     supply: 'simple',
     mode: 'normal',
     people: { rng: 7 },
+    bores: [],
     roads: [],
     underground: { dug: [], cuts: [], portals: [] },
     groundLevel: [],

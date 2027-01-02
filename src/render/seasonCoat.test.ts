@@ -3,14 +3,21 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { SEASONS } from '../sim/weather';
 import { SEASON_LOOK, coatFrames, coatOf, coatVertices, hueOf, roofBox } from './seasonCoat';
+// @ts-expect-error untyped node tool
+import { sheetFile, webpSize } from '../../tools/sheet.mjs';
 
 type Frames = Record<string, { x: number; y: number; w: number; h: number }>;
 const page = (name: string) =>
   JSON.parse(readFileSync(`public/assets/${name}.json`, 'utf8')).frames as Frames;
-/** A PNG's size, from its header. */
-const sizeOf = (name: string) => {
-  const png = readFileSync(`public/assets/${name}.png`);
-  return { w: png.readUInt32BE(16), h: png.readUInt32BE(20) };
+/** A sheet's file, its PNG or its WebP. */
+const bytesOf = (name: string) => readFileSync(sheetFile(`public/assets/${name}.png`));
+/** A sheet's size, from its header. */
+const sizeOf = (name: string): { w: number; h: number } => {
+  const bytes = bytesOf(name);
+  if (bytes.toString('latin1', 1, 4) === 'PNG')
+    return { w: bytes.readUInt32BE(16), h: bytes.readUInt32BE(20) };
+  const { width, height } = webpSize(bytes);
+  return { w: width, h: height };
 };
 
 describe('what a season does to a picture', () => {
@@ -115,7 +122,7 @@ describe('the mask of the roofs', () => {
   it.each(['structures', 'structures-2'])(
     '%s: was made from the sheet of buildings that ships: run roof_snow.py again when it changes',
     (name) => {
-      const sheet = readFileSync(`public/assets/${name}.png`),
+      const sheet = bytesOf(name),
         mask = readFileSync(`public/assets/${name}-snow.png`),
         size = sizeOf(name);
       expect(sizeOf(`${name}-snow`)).toEqual({

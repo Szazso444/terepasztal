@@ -16,6 +16,7 @@ import {
   tubeDir,
   type TubeSite,
 } from './hyperTube';
+import { RaisedBeams } from './raisedBeam';
 
 describe('the Hyperloop Tube', () => {
   it('stands only on the tube line and reads its direction from the frame', () => {
@@ -166,5 +167,52 @@ describe('the depth of the tube', () => {
     tubes.begin();
     tubes.end();
     expect([6, 7, 8, 9, 10, 11, 12, 13].map((k) => half(k, 'near'))).toEqual(rest);
+  });
+
+  it('passes over a raised guideway and its train, and over another tube and its pods', () => {
+    const layer = new Container(),
+      tubes = new HyperTubes(layer),
+      beams = new RaisedBeams(layer),
+      p = { x: 0, y: 0 },
+      half = (x: number, y: number, dir: 0 | 1, below?: 'raised') => {
+        const before = new Set(layer.children);
+        tubes.set(x, y, p, { dir, below, heights: [below ? 40 : 0] });
+        return layer.children.filter((c) => !before.has(c));
+      };
+    // both lower lines run along y; the tube over them along x
+    for (let y = 12; y <= 28; y++) {
+      half(10, y, 0);
+      const heights = [40, 40],
+        over = y === 18 || y === 22;
+      beams.set(20, y, p, { dir: 0, heights, ground: 0, over });
+    }
+    for (const x of [10, 20]) {
+      const [far] = half(x, 20, 1, 'raised').slice(-4);
+      for (let y = 17; y <= 23; y += 0.1) {
+        const own = depthKey(x, y, 15);
+        tubes.begin();
+        const z =
+          x === 10
+            ? tubes.ride(x, y, Math.PI / 2, 0.96, own)
+            : beams.ride(x, y, Math.PI / 2, 1.7, own);
+        tubes.end();
+        // as far as its body reaches under the crossing
+        if (Math.abs(y - 20) < (x === 10 ? 0.96 : 1.7) + 0.5)
+          expect(far.zIndex, `${x} ${y}`).toBeGreaterThan(z + 1);
+      }
+    }
+    // each of two on a tile stands and goes by itself
+    tubes.remove(10, 20, 1);
+    expect(tubes.has(10, 20)).toBe(true);
+    tubes.remove(10, 20);
+    expect(tubes.has(10, 20)).toBe(false);
+  });
+  it('tells the height of its top where it climbs', () => {
+    const tubes = new HyperTubes(new Container());
+    tubes.set(5, 5, { x: 0, y: 0 }, { dir: 1, heights: [0, 10, 20] });
+    const [low, mid, high] = [4.5, 5, 5.49].map((x) => tubes.topAt(x, 5)!);
+    expect(mid - low).toBeCloseTo(10);
+    expect(high - mid).toBeCloseTo(9.8);
+    expect(tubes.topAt(6, 5)).toBeUndefined();
   });
 });

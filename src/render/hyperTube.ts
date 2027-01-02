@@ -1,7 +1,10 @@
-import { Container, Sprite, Texture } from 'pixi.js';
-import { depthKey, HALF_W } from '../engine/iso';
+import { Texture, type MeshGeometry, Container, type Mesh } from 'pixi.js';
+import { depthKey, tileToWorld, type Vec2 } from '../engine/iso';
+import { bothBelow, CAR_OVER, RIDE_OVER, RIDE_REACH, type Below } from './rideDepth';
+import { cutAgain, cutGeometry, cutMesh, hullOf } from './cutPicture';
+import { UPPER } from '../world/clearance';
 import { setOwnTint, steelNight, steelShare } from './atmosphere';
-import { TUBE_TOP_PX, tubePainter, type TubeDir } from '../art/tubeArt';
+import { TUBE_AXIS, TUBE_HEAD, TUBE_TOP_PX, tubePainter, UP, type TubeDir } from '../art/tubeArt';
 
 export type { TubeDir } from '../art/tubeArt';
 
@@ -17,12 +20,17 @@ export type { TubeDir } from '../art/tubeArt';
 
 /** The far half lies over what stands on the tile behind it (layers to 20), the near half under
  * what stands on the tile in front. */
-const FAR_LAYER = -72,
-  NEAR_LAYER = 112;
+export const FAR_LAYER = -72;
+const NEAR_LAYER = 112;
 /** Over a line that crosses below: both halves over its trains and wires, up to what stands on the
  * tile diagonally in front. */
-const OVER_FAR = 196,
-  OVER_NEAR = 212;
+export const OVER_FAR = 196;
+const OVER_NEAR = 212;
+/**
+ * How much further over what crosses below while that stands off the ground itself, a raised
+ * guideway or another tube: what rides those lies over as many of their pieces as it reaches into.
+ */
+export const OVER_RAISED = 300;
 /** Within this many tiles of the selected pod the near half is gone; it is whole again by FADE_TO. */
 export const OPEN_FROM = 1.6,
   FADE_TO = 2.6;
@@ -43,8 +51,18 @@ export const tubeCrosses = (frame: string) => frame.startsWith('track/crossing_h
 /** What the tile a piece stands on asks of it. */
 export interface TubeSite {
   dir: TubeDir;
-  /** a line or a road crosses below: no pylon; a line also lifts the piece over its trains */
-  below?: 'line' | 'road';
+  /**
+   * a line or a road crosses below: no pylon; a line also lifts the piece over its trains, and
+   * `raised` over those of a line that stands off the ground
+   */
+  below?: 'line' | 'raised' | 'road';
+  /**
+   * how high the bed the tube stands over is at even steps along the tile, world px over sea level;
+   * level at 0 without
+   */
+  heights?: readonly number[];
+  /** the height of the ground the pylon stands on, world px over sea level; the bed's without */
+  foot?: number;
   /** the pylon stands in water */
   wet?: boolean;
   /** inside a terminal: no pylon, and not under this depth, that of the hall's picture */
@@ -71,47 +89,131 @@ export function terminalLayer(frame: string): number | undefined {
 
 const W = 72,
   FOOT = 24,
-  OY = Math.ceil(TUBE_TOP_PX) + 20,
-  H = OY + FOOT,
+  ROOF = Math.ceil(TUBE_TOP_PX) + 20,
   SS = 4;
-type Part = 'pylon' | 'wet' | 'far' | 'farCollar' | 'near' | 'nearCollar' | 'snow' | 'glow';
-const textures = new Map<string, Texture>();
-function texture(part: Part, dir: TubeDir): Texture | null {
+export type TubePart =
+  'pylon' | 'wet' | 'far' | 'farCollar' | 'near' | 'nearCollar' | 'snow' | 'glow';
+interface Picture {
+  texture: Texture;
+  /** the part of it that anything is painted in, from the lowest of the bed */
+  geometry: MeshGeometry;
+}
+const pictures = new Map<string, Picture>();
+/** `part` over a bed `lifts` high at even steps, world px over the lowest of them. */
+function picture(part: TubePart, dir: TubeDir, lifts: readonly number[], more = 0): Picture | null {
   if (typeof document === 'undefined') return null;
-  const key = `${part}${dir}`;
-  let t = textures.get(key);
-  if (t) return t;
-  const cv = document.createElement('canvas');
+  const post = part === 'pylon' || part === 'wet',
+    level = post || lifts.every((l) => l < 0.05),
+    key = [part, dir, ...(post ? [more.toFixed(1)] : level ? [] : lifts.map((l) => l.toFixed(1)))];
+  let made = pictures.get(key.join());
+  if (made) return made;
+  const oy = ROOF + Math.ceil(Math.max(0, ...(post ? [more] : lifts))),
+    h = oy + FOOT,
+    cv = document.createElement('canvas');
   cv.width = W * SS;
-  cv.height = H * SS;
+  cv.height = h * SS;
   const c = cv.getContext('2d')!;
   c.scale(SS, SS);
-  const paint = tubePainter(c, dir, W / 2, OY);
-  if (part === 'pylon' || part === 'wet') paint.pylon(part === 'wet');
+  const paint = tubePainter(c, dir, W / 2, oy, level ? undefined : (t) => heightAt(lifts, t));
+  if (post) paint.pylon(part === 'wet', more / UP);
   else if (part === 'far' || part === 'farCollar') paint.far(part === 'farCollar');
   else if (part === 'near' || part === 'nearCollar') paint.near(part === 'nearCollar');
   else paint[part]();
-  t = Texture.from({ resource: cv, autoGenerateMipmaps: true });
-  textures.set(key, t);
-  return t;
+  made = {
+    texture: Texture.from({ resource: cv, autoGenerateMipmaps: true }),
+    geometry: cutGeometry(
+      { x: -W / 2, y: -oy, w: W, h },
+      hullOf(post ? postOutline(dir, more) : tubeOutline(dir, level ? LEVEL : lifts)),
+    )!,
+  };
+  pictures.set(key.join(), made);
+  return made;
+}
+/** `t` tiles along the line, `v` beside it and `z` up, on the screen from its tile's middle. */
+const spot = (dir: TubeDir, t: number, v: number, z: number): Vec2 => {
+  const p = dir ? tileToWorld(t, v) : tileToWorld(v, t);
+  return { x: p.x, y: p.y - z * UP };
+};
+/** What the glass over a tile, its hoops and its snow lie in, over a bed `lifts` high. */
+const tubeOutline = (dir: TubeDir, lifts: readonly number[]) =>
+  [-0.53, -0.25, 0, 0.25, 0.53].flatMap((t) =>
+    [-TUBE_REACH, TUBE_REACH].flatMap((v) =>
+      [-TUBE_REACH, TUBE_REACH].map((z) =>
+        spot(dir, t, v, TUBE_AXIS + z + heightAt(lifts, t) / UP),
+      ),
+    ),
+  );
+/** What a pylon and the water or the shade round its foot lie in. */
+const postOutline = (dir: TubeDir, more: number) => [
+  ...[-0.4, 0.4].flatMap((t) => [-0.4, 0.4].map((v) => spot(dir, t, v, -0.04))),
+  ...[-0.14, 0.14].flatMap((t) =>
+    [-0.26, 0.26].map((v) => spot(dir, t, v, TUBE_HEAD + more / UP + 0.04)),
+  ),
+];
+/** How far from its axis the tube's picture reaches, tiles. */
+const TUBE_REACH = 0.25;
+/** The height at `t`, -0.5 to 0.5 along a tile, of what is `heights` high at even steps along it. */
+export function heightAt(heights: readonly number[], t: number): number {
+  const n = heights.length - 1;
+  if (n < 1) return heights[0] ?? 0;
+  const u = Math.min(n, Math.max(0, (t + 0.5) * n)),
+    i = Math.min(n - 1, Math.floor(u));
+  return heights[i] + (heights[i + 1] - heights[i]) * (u - i);
+}
+const LEVEL = [0],
+  TOP_PX = UPPER.hyperloop.top * UP;
+/** A part of the tube of `site` as a sprite, the tile's middle at world px `p` at sea level. */
+export function tubePart(site: TubeSite, part: TubePart, p: { x: number; y: number }): Mesh | null {
+  const heights = site.heights ?? LEVEL,
+    post = part === 'pylon' || part === 'wet',
+    middle = heightAt(heights, 0),
+    foot = site.foot ?? middle;
+  // a tube that comes down to the ground needs no pylon
+  if (post && TUBE_HEAD + (middle - foot) / UP < 0.3) return null;
+  const base = post ? foot : Math.min(...heights),
+    art = picture(
+      part,
+      site.dir,
+      post ? LEVEL : heights.map((h) => h - base),
+      post ? middle - foot : 0,
+    );
+  if (!art) return null;
+  const s = cutMesh(art.texture, art.geometry);
+  s.position.set(p.x, p.y - base);
+  return s;
+}
+/** The whole tube of a site, back to front: its ghost. */
+export function tubeSprites(site: TubeSite, footed: boolean, p: { x: number; y: number }): Mesh[] {
+  return (
+    footed
+      ? ([site.wet ? 'wet' : 'pylon', 'farCollar', 'nearCollar'] as const)
+      : (['far', 'near'] as const)
+  )
+    .map((part) => tubePart(site, part, p))
+    .filter((s) => s !== null);
 }
 
 interface Piece {
   x: number;
   y: number;
   site: TubeSite;
-  pylon: Sprite | null;
-  far: Sprite;
-  near: Sprite;
-  snow: Sprite;
-  glow: Sprite;
+  /** what it was made from */
+  made: string;
+  pylon: Container | null;
+  far: Container;
+  near: Container;
+  snow: Container;
+  glow: Container;
+  /** it is cut to a ramp's window */
+  shaped?: boolean;
   /** the halves' own depths; `nearNow` is where the near half is while a pod is in it */
   farZ: number;
   nearZ: number;
   nearNow: number;
 }
 const parts = (p: Piece) => [p.pylon, p.far, p.near, p.snow, p.glow].filter((s) => s !== null);
-const tileKey = (x: number, y: number) => y * 65536 + x;
+/** Two tubes may cross on a tile, one over the other: a piece is known by its direction too. */
+const pieceKey = (x: number, y: number, dir: TubeDir) => (y * 65536 + x) * 2 + dir;
 
 /** The tubes in each objects layer, for the trains that ride in them. */
 export const layerTubes = new WeakMap<Container, HyperTubes>();
@@ -129,68 +231,72 @@ export class HyperTubes {
     layerTubes.set(layer, this);
   }
 
-  /** Stand a piece on tile (x, y), its foot at world px `p`; `site` undefined: none. */
-  set(x: number, y: number, p: { x: number; y: number }, site: TubeSite | undefined) {
-    const key = tileKey(x, y);
-    this.remove(x, y);
-    if (!site || !texture('far', site.dir)) return;
-    const footed = onPylon(x, y, site);
-    const { farZ, nearZ } = this.depths(x, y, site);
-    const sprite = (part: Part, z: number) => {
-      const s = new Sprite({ texture: texture(part, site.dir)!, cullable: true });
-      s.anchor.set(0.5, OY / H);
-      s.scale.set(1 / SS);
-      s.position.set(p.x, p.y);
-      s.zIndex = z;
-      this.layer.addChild(s);
-      return s;
-    };
+  /**
+   * Stand the piece of `site` on tile (x, y), whose middle is at world px `p` at sea level, in place
+   * of the one that ran the same way.
+   */
+  set(x: number, y: number, p: { x: number; y: number }, site: TubeSite) {
+    const key = pieceKey(x, y, site.dir),
+      made = JSON.stringify([site, p]);
+    if (this.pieces.get(key)?.made === made) return;
+    this.remove(x, y, site.dir);
+    const footed = onPylon(x, y, site),
+      sprite = (part: TubePart) => {
+        const s = tubePart(site, part, p);
+        return s && this.layer.addChild(s);
+      };
+    const pylon = footed ? sprite(site.wet ? 'wet' : 'pylon') : null,
+      far = sprite(footed ? 'farCollar' : 'far');
+    if (!far) return;
     const piece: Piece = {
       x,
       y,
       site,
-      pylon: footed ? sprite(site.wet ? 'wet' : 'pylon', farZ - 0.5) : null,
-      far: sprite(footed ? 'farCollar' : 'far', farZ),
-      near: sprite(footed ? 'nearCollar' : 'near', nearZ),
-      snow: sprite('snow', nearZ + 0.2),
-      glow: sprite('glow', nearZ + 0.1),
-      farZ,
-      nearZ,
-      nearNow: nearZ,
+      made,
+      pylon,
+      far,
+      near: sprite(footed ? 'nearCollar' : 'near')!,
+      snow: sprite('snow')!,
+      glow: sprite('glow')!,
+      farZ: NaN,
+      nearZ: NaN,
+      nearNow: NaN,
     };
     piece.glow.label = 'emissive';
     piece.glow.blendMode = 'add';
     this.pieces.set(key, piece);
+    this.sort(x, y, site.dir);
     this.fade(piece);
     this.dim(piece);
-    // the tile down the line towards the camera shares the crossing's room in front
-    if (site.below === 'line') this.resort(x, y, site.dir);
   }
-  /** Whether a line crosses under the tile next to (x, y) up the screen. */
-  private depths(x: number, y: number, site: TubeSite) {
-    const { dir, below, hall } = site,
-      before = this.pieces.get(dir ? tileKey(x - 1, y) : tileKey(x, y - 1))?.site,
-      base = depthKey(x, y);
-    let far = base + FAR_LAYER,
-      near = base + NEAR_LAYER;
-    if (below === 'line') {
-      far = base + OVER_FAR;
-      near = base + OVER_NEAR;
-    } else if (before?.below === 'line' && before.dir === dir) far = base - 100 + OVER_FAR;
-    if (hall !== undefined) {
-      far = Math.max(far, hall + 1);
-      near = Math.max(near, hall + 2);
+  /**
+   * The depths of the piece on (x, y) and, as far as they follow from it, of those after it down the
+   * line: over what crosses below, each over the far half of the one before it.
+   */
+  private sort(x: number, y: number, dir: TubeDir) {
+    for (;;) {
+      const p = this.pieces.get(pieceKey(x, y, dir));
+      if (!p) return;
+      const { below, hall } = p.site,
+        before = this.pieces.get(dir ? pieceKey(x - 1, y, dir) : pieceKey(x, y - 1, dir)),
+        crosses = below === 'line' || below === 'raised',
+        lifted = below === 'raised' ? OVER_RAISED : 0,
+        base = depthKey(x, y);
+      let far = base + (crosses ? OVER_FAR + lifted : FAR_LAYER);
+      if (before && before.site.hall === undefined) far = Math.max(far, before.farZ + 1);
+      let near = Math.max(base + (crosses ? OVER_NEAR + lifted : NEAR_LAYER), far + 1);
+      if (hall !== undefined) {
+        far = Math.max(far, hall + 1);
+        near = Math.max(near, hall + 2, far + 1);
+      }
+      if (far === p.farZ && near === p.nearZ) return;
+      p.farZ = p.far.zIndex = far;
+      p.nearZ = near;
+      if (p.pylon) p.pylon.zIndex = far - 0.5;
+      this.raise(p, near);
+      if (dir) x++;
+      else y++;
     }
-    return { farZ: far, nearZ: near };
-  }
-  /** Sort the piece after (x, y) along the line anew: a crossing came or went here. */
-  private resort(x: number, y: number, dir: TubeDir) {
-    const p = this.pieces.get(dir ? tileKey(x + 1, y) : tileKey(x, y + 1));
-    if (!p || p.site.dir !== dir) return;
-    ({ farZ: p.farZ, nearZ: p.nearZ } = this.depths(p.x, p.y, p.site));
-    p.far.zIndex = p.farZ;
-    if (p.pylon) p.pylon.zIndex = p.farZ - 0.5;
-    this.raise(p, p.nearZ);
   }
   private raise(p: Piece, z: number) {
     p.nearNow = z;
@@ -198,34 +304,60 @@ export class HyperTubes {
     p.glow.zIndex = z + 0.1;
     p.snow.zIndex = z + 0.2;
   }
-  /**
-   * Seat the piece on ground that climbs: `from` and `to` are the ground's height, world px down,
-   * at the two ends of its tile along the line. The pylon stays upright.
-   */
-  seat(x: number, y: number, foot: number, from: number, to: number) {
-    const p = this.pieces.get(tileKey(x, y));
-    if (!p) return;
-    const skew = Math.atan(((to - from) / HALF_W) * (p.site.dir ? 1 : -1)),
-      mid = foot + (from + to) / 2;
-    for (const s of parts(p)) {
-      s.position.y = mid;
-      if (s === p.pylon) continue;
-      s.skew.y = skew;
-      s.scale.x = 1 / SS / Math.cos(skew);
+  /** Take off the pieces on tile (x, y), or the one that runs along `dir`. */
+  remove(x: number, y: number, dir?: TubeDir) {
+    for (const d of dir === undefined ? ([0, 1] as const) : [dir]) {
+      const key = pieceKey(x, y, d),
+        p = this.pieces.get(key);
+      if (!p) continue;
+      for (const s of parts(p)) s.destroy();
+      this.pieces.delete(key);
+      this.moved.delete(p);
+      this.wanted.delete(p);
+      if (d) this.sort(x + 1, y, d);
+      else this.sort(x, y + 1, d);
     }
   }
-  remove(x: number, y: number) {
-    const key = tileKey(x, y),
-      p = this.pieces.get(key);
-    if (!p) return;
-    for (const s of parts(p)) s.destroy();
-    this.pieces.delete(key);
-    this.moved.delete(p);
-    this.wanted.delete(p);
-    if (p.site.below === 'line') this.resort(x, y, p.site.dir);
+  /** Show the tube along `dir` on tile (x, y) as far as it lies in `shape`, on a ramp that goes below. */
+  window(x: number, y: number, dir: TubeDir, shape: readonly Vec2[]) {
+    const p = this.pieces.get(pieceKey(x, y, dir));
+    if (!p || p.shaped) return;
+    p.shaped = true;
+    for (const part of ['pylon', 'far', 'near', 'snow', 'glow'] as const) {
+      const s = p[part];
+      if (s) p[part] = cutAgain(s as Mesh, shape) ?? this.layer.addChild(new Container());
+    }
+    this.fade(p);
+    this.dim(p);
+  }
+  private on(x: number, y: number): Piece[] {
+    return ([0, 1] as const).flatMap((d) => this.pieces.get(pieceKey(x, y, d)) ?? []);
   }
   has(x: number, y: number) {
-    return this.pieces.has(tileKey(x, y));
+    return this.on(x, y).length > 0;
+  }
+  /** The top of the tube over the tile position (x, y), world px over the sea; undefined: none. */
+  topAt(x: number, y: number): number | undefined {
+    const tx = Math.round(x),
+      ty = Math.round(y),
+      tops = this.on(tx, ty).map(
+        ({ site }) => heightAt(site.heights ?? LEVEL, site.dir ? x - tx : y - ty) + TOP_PX,
+      );
+    return tops.length ? Math.max(...tops) : undefined;
+  }
+
+  /** The greatest depth the tubes over tile (x, y), and pods in them, are drawn at, and their bed. */
+  below(x: number, y: number): Below | undefined {
+    return this.on(x, y)
+      .map(({ site }) => {
+        let z = depthKey(x, y) + CAR_OVER;
+        for (let d = -Math.ceil(RIDE_REACH); d <= RIDE_REACH; d++) {
+          const p = this.pieces.get(site.dir ? pieceKey(x + d, y, 1) : pieceKey(x, y + d, 0));
+          if (p) z = Math.max(z, p.nearZ + 0.5, p.farZ + RIDE_OVER);
+        }
+        return { z, bed: Math.min(...(site.heights ?? LEVEL)) };
+      })
+      .reduce<Below | undefined>(bothBelow, undefined);
   }
 
   /** A frame's pods come next (`ride`), until `end`. */
@@ -242,8 +374,8 @@ export class HyperTubes {
       along = dx ? x : y;
     const touched: Piece[] = [];
     for (let k = Math.ceil(along - reach); k <= along + reach; k++) {
-      const p = this.pieces.get(dx ? tileKey(k, Math.round(y)) : tileKey(Math.round(x), k));
-      if (p && p.site.dir === dx) touched.push(p);
+      const p = this.pieces.get(dx ? pieceKey(k, Math.round(y), 1) : pieceKey(Math.round(x), k, 0));
+      if (p) touched.push(p);
     }
     let z = own;
     for (const p of touched) z = Math.max(z, p.farZ + 1);

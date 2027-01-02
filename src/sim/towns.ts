@@ -170,13 +170,17 @@ export class TownRegistry {
     return m.houses > 0 && (gameMode() === 'easy' || m.warehouses > 0);
   }
   /** Housed residents; crews consume food separately and are not extra residents. */
-  population(t: Town, m = this.members(t)) {
+  population(t: Town, m?: TownMembers) {
     let n = 0;
-
-    for (const d of m.decor) {
+    // without the members at hand, only the houses are asked which town they stand in (`townAt`
+    // walks every town), not every signal and pole in reach as `members` does
+    const hall = m ? undefined : this.station(t);
+    if (!m && !hall) return 0;
+    for (const d of m ? m.decor : this.builder.decor.values()) {
+      if (hall && hall.distTo(d.x, d.y) > TOWN_RADIUS) continue;
       const def = decorDef(d.id);
-
-      if (def.residents) n += this.residentsAt?.(d.x, d.y) ?? def.residents;
+      if (!def.residents || (hall && this.townAt(d.x, d.y)?.id !== t.id)) continue;
+      n += this.residentsAt?.(d.x, d.y) ?? def.residents;
     }
     return n;
   }

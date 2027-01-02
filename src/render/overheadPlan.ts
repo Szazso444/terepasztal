@@ -3,11 +3,13 @@
  * stand. The wires follow the track graph's own lines, so the contact wire lies over the centre
  * line the trains run on, through curves, switches, crossings, slopes and bridges. Free of Pixi.
  */
-import { tileToWorld, type Vec2 } from '../engine/iso';
+import { DIR_DX, DIR_DY, DIRS, tileToWorld, type Vec2 } from '../engine/iso';
 import { MAST, MAST_END, MAST_TURNS, STAY_ANCHOR } from '../art/electric';
 import { UP_TILE_PX } from '../sim/body';
 import type { SupplyKind } from '../sim/catenary';
 import { linkPoints } from '../world/trackGeom';
+import { LOWER_TOPS, WIRE_UNDER_DECK } from '../world/clearance';
+import { levelOf, surfaceY } from '../world/below';
 import type { TrackGraph } from '../world/track';
 
 /** One tile of track, metres. */
@@ -58,6 +60,14 @@ const MOVES = [0, 0.5, -0.5, 1, -1, 1.5, -1.5];
  */
 export const TUNNEL_WIRE_M = 4.9;
 const RAMP = 2.5;
+/**
+ * Under a line that passes over the railway, a tube or a raised guideway, the carrier is brought
+ * down to this far over the contact wire, as under a low road bridge: whole within `BROUGHT` tiles of
+ * the crossing's middle, and let up again by `LET_UP`.
+ */
+export const CARRIER_LOW_M = 0.3;
+const BROUGHT = 0.6,
+  LET_UP = 1.5;
 /** A stay's block: how far out from the mast, away from the track, and past the end, tiles. */
 const STAY_OUT = 0.22,
   STAY_PAST = 0.3,
@@ -103,12 +113,24 @@ export interface OverheadSource {
   /** every wired tile */
   wired: Iterable<{ x: number; y: number; kind: SupplyKind }>;
   live(x: number, y: number): boolean;
-  /** screen y offset of the rail head at a tile position, world px (negative is up) */
-  rail(x: number, y: number): number;
+  /**
+   * screen y offset of the rail head at a tile position, world px (negative is up), on `level`: 0
+   * the ground and the ramps of the stretches, -1 below it, 1 and 2 the bridges (`levelOf`)
+   */
+  rail(x: number, y: number, level?: number): number;
+  /** how a stretch holds the line on `level` there; undefined off one */
+  stretch?(x: number, y: number, level: number): StretchHold | undefined;
+  /**
+   * the lowest bridge over the line of `level`: how high over its rail the underside is, tiles, and
+   * the depth the bridge is drawn at; undefined where none passes
+   */
+  under?(x: number, y: number, level: number): { room: number; body: number } | undefined;
   /** inside a mountain: the wire hangs there without masts */
   tunnel(x: number, y: number): boolean;
   /** what holds a tile against a mast: 'hard' is a station, a works, a house, decor or a road */
   ground(tx: number, ty: number): 'hard' | 'water' | null;
+  /** may a mast's foot stand just there; anywhere, when it is not told */
+  stands?(foot: Vec2): boolean;
   /** an engine shed stands over the tile (true: `SHED_WALL`): the wire ends on its wall */
   shed?(x: number, y: number): boolean | typeof SHED_WALL;
   /** tall poles of the power network that cross the railway, tiles: masts keep off them */
@@ -119,6 +141,17 @@ export interface OverheadSource {
   cap?(x: number, y: number): number;
   /** the depth it is drawn over, for a building that stands behind it (`standsBehind`) */
   floor?(x: number, y: number): number;
+}
+
+/** What a line on a stretch has to hold its wire by. */
+export interface StretchHold {
+  /** half the width between the parapets of a bridge, on which its masts stand, tiles */
+  deck?: number;
+  /** how deep the ramp of a tunnel lies there, tiles: a mast stands beside no deep one */
+  sunk?: number;
+  /** the depths of the bridge there: of its bed, over which its far masts are drawn, and its front */
+  body?: number;
+  front?: number;
 }
 
 /**
@@ -158,6 +191,9 @@ export interface WirePiece {
   y: number;
   kind: WireKind;
   live: boolean;
+  /** the level its line is on, and whether that is a stretch's, a ramp too */
+  level?: number;
+  held?: boolean;
   tunnel: boolean;
   contact: WirePoint[];
   /** the carrier wire in screen space; empty in a tunnel */
@@ -195,6 +231,9 @@ export interface MastPlan {
   far: boolean;
   hv: boolean;
   live: boolean;
+  level?: number;
+  held?: boolean;
+  floor?: number;
 }
 
 /** Where the two wires of a line end on the insulators of its last mast. */
@@ -380,6 +419,7 @@ interface Edge {
   index: number;
   kind: WireKind;
   live: boolean;
+  level: number;
   pts: Vec2[];
   length: number;
   a: Node;
@@ -389,6 +429,7 @@ interface Edge {
 interface Node {
   x: number;
   y: number;
+  level: number;
   edges: Edge[];
 }
 /** A run of wire from a junction or an end to the next: its edges, each the way it is walked. */
@@ -404,14 +445,14 @@ function* edgesOf(source: OverheadSource): Generator<void, { edges: Edge[]; node
     nodes: Node[] = [],
     edges: Edge[] = [];
   /** the node at p; lines that meet there end within a hair of each other */
-  const node = (p: Vec2): Node => {
+  const node = (p: Vec2, level: number): Node => {
     const cx = Math.floor(p.x * 10),
       cy = Math.floor(p.y * 10);
     for (let dx = -1; dx <= 1; dx++)
       for (let dy = -1; dy <= 1; dy++)
         for (const n of cells.get(`${cx + dx},${cy + dy}`) ?? [])
-          if (Math.hypot(n.x - p.x, n.y - p.y) < JOIN) return n;
-    const made = { x: p.x, y: p.y, edges: [] };
+          if (n.level === level && Math.hypot(n.x - p.x, n.y - p.y) < JOIN) return n;
+    const made = { x: p.x, y: p.y, level, edges: [] };
     const key = `${cx},${cy}`;
     cells.set(key, [...(cells.get(key) ?? []), made]);
     nodes.push(made);
@@ -426,8 +467,11 @@ function* edgesOf(source: OverheadSource): Generator<void, { edges: Edge[]; node
     const piece = source.track.get(x, y),
       // a guideway or a tube over a railway takes no wire: only the line it crosses does
       bare = piece?.kind === 'crossing' && (piece.cls === 'maglev' || piece.cls === 'hyperloop');
-    tileLines(source.track, x, y).forEach((pts, index) => {
+    const level = levelOf(y),
+      down = y - surfaceY(y);
+    tileLines(source.track, x, y).forEach((line, index) => {
       if (bare && index === 0) return;
+      const pts = down ? onSurface(line, down) : line;
       const at = arcs(pts),
         edge: Edge = {
           x,
@@ -435,10 +479,11 @@ function* edgesOf(source: OverheadSource): Generator<void, { edges: Edge[]; node
           index,
           kind,
           live,
+          level,
           pts,
           length: at[at.length - 1],
-          a: node(pts[0]),
-          b: node(pts[pts.length - 1]),
+          a: node(pts[0], endLevel(source.track, x, y, pts[0])),
+          b: node(pts[pts.length - 1], endLevel(source.track, x, y, pts[pts.length - 1])),
           used: false,
         };
       edge.a.edges.push(edge);
@@ -447,6 +492,28 @@ function* edgesOf(source: OverheadSource): Generator<void, { edges: Edge[]; node
     });
   }
   return { edges, nodes };
+}
+
+/** The lines of a tile off the ground on the rows of the map, told once. */
+const surfaced = new WeakMap<readonly Vec2[], Vec2[]>();
+function onSurface(line: readonly Vec2[], down: number): Vec2[] {
+  let out = surfaced.get(line);
+  if (!out) surfaced.set(line, (out = line.map((p) => ({ x: p.x, y: p.y - down }))));
+  return out;
+}
+/** The level a line of tile (x, y) ends on at `p`, on the map: at a mouth it is the ground's. */
+function endLevel(track: TrackGraph, x: number, y: number, p: Vec2): number {
+  const level = levelOf(y);
+  if (!level) return 0;
+  const row = surfaceY(y),
+    d = DIRS.find(
+      (d) => Math.abs(x + DIR_DX[d] / 2 - p.x) < 0.05 && Math.abs(row + DIR_DY[d] / 2 - p.y) < 0.05,
+    );
+  if (d === undefined) return level;
+  const next = track.get(x + DIR_DX[d], row + DIR_DY[d]);
+  return next?.bore === 'ramp' && next.leads === y - row && !track.get(x + DIR_DX[d], y + DIR_DY[d])
+    ? 0
+    : level;
 }
 
 function walk(start: Node, first: Edge): Run {
@@ -676,6 +743,36 @@ function shadeAt(supports: readonly number[], s: number): number {
 /** How many small things the planner does between two places where it can be set aside. */
 const PACE = 16;
 
+/** How far the carrier is brought down at `p`, 0 to 1, under what passes over the railway. */
+export function broughtDown(track: Pick<TrackGraph, 'overpass'>, p: Vec2): number {
+  const reach = Math.ceil(LET_UP),
+    tx = Math.round(p.x),
+    ty = Math.round(p.y);
+  let near = LET_UP;
+  for (let y = ty - reach; y <= ty + reach; y++)
+    for (let x = tx - reach; x <= tx + reach; x++)
+      if (track.overpass(x, y)) near = Math.min(near, Math.hypot(p.x - x, p.y - y));
+  const u = clamp01((LET_UP - near) / (LET_UP - BROUGHT));
+  return u * u * (3 - 2 * u);
+}
+
+const ease = (t: number) => {
+  const u = clamp01(t);
+  return u * u * (3 - 2 * u);
+};
+const OPEN_LINE = { share: 0, low: 0 };
+/** With less than this over the contact wire of open line it is brought down, tiles. */
+const UNDER_GAP = 0.08;
+/** A bridge this high over the rail, tiles, leaves the wires as they hang on open line. */
+const ROOM_ENOUGH = 1.35;
+/** A mast this near the middle of a bridge before it, towards the camera, tiles, runs into it. */
+const BEFORE_DECK = 1.15;
+/** How deep a ramp lies where no mast stands beside it any more, and where its carrier is low. */
+const SUNK = 0.3,
+  SUNK_LOW = 0.8;
+/** How far inside a bridge's parapet a mast's middle stands, tiles. */
+const DECK_IN = 0.03;
+
 export function planOverhead(source: OverheadSource): OverheadPlan {
   const steps = planSteps(source);
   let step = steps.next();
@@ -690,9 +787,9 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
 export function* planSteps(source: OverheadSource): Generator<void, OverheadPlan> {
   const runs = yield* runsOf(source),
     wires: WirePiece[] = [],
-    screen = (p: Vec2, over: Vec2, m: number): Vec2 => {
+    screen = (p: Vec2, over: Vec2, m: number, level: number): Vec2 => {
       const w = tileToWorld(p.x, p.y);
-      return { x: w.x, y: w.y + source.rail(over.x, over.y) - m * M_PX };
+      return { x: w.x, y: w.y + source.rail(over.x, over.y, level) - m * M_PX };
     };
 
   const lines = new Map<number, Vec2[]>(),
@@ -716,6 +813,24 @@ export function* planSteps(source: OverheadSource): Generator<void, OverheadPlan
     return out;
   };
 
+  /**
+   * Would a mast at `foot`, on the ground, stand up into the picture of a bridge: under it, or so
+   * close before it that its head lies over the deck?
+   */
+  const beforeDeck = (foot: Vec2) => {
+    if (!source.under) return false;
+    for (let y = Math.round(foot.y) - 1; y <= Math.round(foot.y); y++)
+      for (let x = Math.round(foot.x) - 1; x <= Math.round(foot.x); x++) {
+        const dx = foot.x - x,
+          dy = foot.y - y;
+        if (Math.max(dx, dy) < BEFORE_DECK && Math.min(dx, dy) < 0.6)
+          if ((source.under(x, y, 0)?.room ?? Infinity) < ROOM_ENOUGH) return true;
+      }
+    return false;
+  };
+  /** does the wire of an edge hang under the ground, where no mast holds it */
+  const within = (edge: Edge) => edge.level < 0 || (!edge.level && source.tunnel(edge.x, edge.y));
+
   /** the direction a run's end points in, away from the run */
   const outward = (run: Run, end: 0 | 1): Vec2 => {
     const a = onRun(run, end ? run.length : 0);
@@ -727,7 +842,12 @@ export function* planSteps(source: OverheadSource): Generator<void, OverheadPlan
   const free = (foot: Vec2) => {
     const tx = Math.round(foot.x),
       ty = Math.round(foot.y);
-    return !onRails(foot) && source.ground(tx, ty) !== 'hard' && !source.shed?.(tx, ty);
+    return (
+      !onRails(foot) &&
+      source.ground(tx, ty) !== 'hard' &&
+      !source.shed?.(tx, ty) &&
+      !beforeDeck(foot)
+    );
   };
   /**
    * The end mast of a dead end: past the end of the track on its line, else close behind it, else
@@ -789,7 +909,7 @@ export function* planSteps(source: OverheadSource): Generator<void, OverheadPlan
       }
       const { edge } = onRun(run, end ? run.length : 0);
       // inside a mountain the wire has no mast, and none is seen
-      if (source.tunnel(edge.x, edge.y)) return null;
+      if (within(edge)) return null;
       return endMast(node, o);
     });
   const fittings: (Fitting | null)[][] = [];
@@ -826,7 +946,8 @@ export function* planSteps(source: OverheadSource): Generator<void, OverheadPlan
       return list;
     };
   /** how much lower than on open line both wires hang at a tile position, metres */
-  const dropAt = (p: Vec2): number => {
+  const dropAt = (p: Vec2, level: number): number => {
+    if (level) return 0;
     let near = RAMP;
     for (const t of round(Math.round(p.x), Math.round(p.y))) {
       const ox = Math.max(0, Math.abs(p.x - t.x) - 0.5),
@@ -834,6 +955,60 @@ export function* planSteps(source: OverheadSource): Generator<void, OverheadPlan
       near = Math.min(near, Math.hypot(ox, oy));
     }
     return (WIRE_M - TUNNEL_WIRE_M) * (1 - near / RAMP);
+  };
+
+  /** the height of the carrier at `p`, metres, where it would hang at `m` on open line */
+  const carried = (p: Vec2, m: number, level: number) => {
+    const under = level ? 0 : broughtDown(source.track, p),
+      { share, low } = bridged(p, level),
+      open = m + (Math.min(m, WIRE_M + CARRIER_LOW_M) - m) * under;
+    return open + (Math.min(m, WIRE_M - low + CARRIER_LOW_M) - open) * share;
+  };
+  /** how much lower than on open line the contact wire hangs under a bridge, metres */
+  const lowered = (p: Vec2, level: number) => {
+    const { share, low } = bridged(p, level);
+    return low * share;
+  };
+  /**
+   * How near `p` is to passing under a bridge, 0 to 1, or to a tunnel's portal, and how far the
+   * contact wire comes down for it, metres.
+   */
+  const bridged = (p: Vec2, level: number) => {
+    const hold = source.stretch?.(p.x, p.y, level),
+      sunk = hold?.sunk;
+    // a ramp has nothing over it: what is near is the high part of its own bridge
+    if (!level && hold?.deck !== undefined) return OPEN_LINE;
+    if (sunk !== undefined) return { share: ease(sunk / SUNK_LOW), low: 0 };
+    if (!source.under) return OPEN_LINE;
+    const reach = Math.ceil(LET_UP),
+      tx = Math.round(p.x),
+      ty = Math.round(p.y);
+    let near = LET_UP,
+      low = 0;
+    for (let y = ty - reach; y <= ty + reach; y++)
+      for (let x = tx - reach; x <= tx + reach; x++) {
+        const d = Math.hypot(
+          Math.max(0, Math.abs(p.x - x) - 0.5),
+          Math.max(0, Math.abs(p.y - y) - 0.5),
+        );
+        if (d >= LET_UP) continue;
+        const room = source.under(x, y, level)?.room;
+        if (room === undefined || room > ROOM_ENOUGH) continue;
+        near = Math.min(near, d);
+        if (room < LOWER_TOPS.rail + UNDER_GAP) low = WIRE_M - WIRE_UNDER_DECK * TILE_M;
+      }
+    return near >= LET_UP ? OPEN_LINE : { share: ease((LET_UP - near) / LET_UP), low };
+  };
+  /** what holds a tile, for a mast: nothing stands under a tube or a guideway, nor beside it there */
+  const clearOf: OverheadSource = {
+    ...source,
+    stands: (foot) => !beforeDeck(foot),
+    ground: (x, y) => {
+      const cls = source.track.get(x, y)?.cls;
+      return cls === 'hyperloop' || cls === 'maglev' || source.under?.(x, y, 0) !== undefined
+        ? 'hard'
+        : source.ground(x, y);
+    },
   };
 
   // the other masts and the tall poles by where they are on the screen, and the pole line's wires
@@ -885,22 +1060,44 @@ export function* planSteps(source: OverheadSource): Generator<void, OverheadPlan
   /** the mast that would hold the run at arc `s`, on open line */
   const standAt = (run: Run, s: number) => {
     const { p, tx, ty, edge } = onRun(run, s);
-    if (source.tunnel(edge.x, edge.y)) return null;
+    if (within(edge)) return null;
+    const hold = source.stretch?.(p.x, p.y, edge.level);
+    if ((hold?.sunk ?? 0) > SUNK) return null;
+    if (hold?.deck !== undefined) {
+      // it would stand up through a bridge over this one
+      if (source.under?.(Math.round(p.x), Math.round(p.y), edge.level)) return null;
+      // on a bridge its masts stand within the parapets, on the side away from the camera
+      const side = ty - tx > 0 ? 1 : -1,
+        out = hold.deck - DECK_IN;
+      return {
+        foot: { x: p.x - ty * side * out, y: p.y + tx * side * out },
+        wet: false,
+        cost: 0,
+        p,
+        tx,
+        ty,
+        edge,
+        s,
+        hold,
+      };
+    }
     const ahead = onRun(run, Math.min(run.length, s + 0.5)),
       behind = onRun(run, Math.max(0, s - 0.5)),
       // positive: the line turns towards the normal (-ty, tx)
       turn = behind.tx * ahead.ty - behind.ty * ahead.tx,
       // at a switch, where two roads' masts meet, keeping apart outweighs the curve's outer side
       weight = run.ends.some((e) => e.edges.length > 2) ? 25 : 10,
-      place = mastFoot(source, railsNear(p.x, p.y), p, tx, ty, turn, (f) => crowded(f, weight));
+      place = mastFoot(clearOf, railsNear(p.x, p.y), p, tx, ty, turn, (f) => crowded(f, weight));
     if (!place) return null;
     let { cost } = place;
     const { foot } = place;
+    // where the carrier comes down a mast would need a bracket of its own
+    if (broughtDown(source.track, p) > 0.05) cost += 7;
     // a mast before a switch covers it
     switches.each(foot.x, foot.y, 1, (n) => {
       if (Math.hypot(foot.x - n.x, foot.y - n.y) < 1.3 && foot.x + foot.y > n.x + n.y) cost += 6;
     });
-    return { ...place, cost, p, tx, ty, edge, s };
+    return { ...place, cost, p, tx, ty, edge, s, hold };
   };
   const switches = new Near<Vec2>(2, 2);
   for (const n of new Set(runs.flatMap((run) => run.ends)))
@@ -920,7 +1117,7 @@ export function* planSteps(source: OverheadSource): Generator<void, OverheadPlan
   wanted.sort((a, b) => Math.abs(b.anchor) - Math.abs(a.anchor) || +b.bent - +a.bent);
 
   const masts: MastPlan[] = [],
-    taken: Vec2[] = [],
+    taken: (Vec2 & { level: number })[] = [],
     standing: (MastPlan | undefined)[][] = held.map(() => []),
     takenNear = new Near<number>(1, 1);
   for (const { run: r, i, anchor, bent } of wanted) {
@@ -928,7 +1125,7 @@ export function* planSteps(source: OverheadSource): Generator<void, OverheadPlan
     const run = runs[r],
       list = held[r],
       at0 = onRun(run, list[i]);
-    if (source.tunnel(at0.edge.x, at0.edge.y)) continue;
+    if (within(at0.edge)) continue;
     // where lines meet, all of them are held at one point
     const meet =
         (i === 0 && run.ends[0].edges.length > 2) ||
@@ -937,7 +1134,12 @@ export function* planSteps(source: OverheadSource): Generator<void, OverheadPlan
     // the first mast taken that is this near
     let shared = Infinity;
     takenNear.each(at0.p.x, at0.p.y, 1, (k) => {
-      if (k < shared && Math.hypot(taken[k].x - at0.p.x, taken[k].y - at0.p.y) < near) shared = k;
+      if (
+        k < shared &&
+        taken[k].level === at0.edge.level &&
+        Math.hypot(taken[k].x - at0.p.x, taken[k].y - at0.p.y) < near
+      )
+        shared = k;
     });
     if (shared < Infinity) {
       standing[r][i] = masts[shared];
@@ -962,20 +1164,25 @@ export function* planSteps(source: OverheadSource): Generator<void, OverheadPlan
       if (least < 4) break;
     }
     if (!found) continue;
-    const { foot, p, tx, ty, edge, s } = found;
+    const { foot, p, tx, ty, edge, s, hold } = found,
+      { level } = edge;
     list[i] = s;
-    const rail = source.rail(p.x, p.y),
-      drop = dropAt(p),
+    const // beside a sunk ramp it stands on the ground, and reaches down to the wire
+      ground = source.rail(p.x, p.y, level),
+      rail = ground - (hold?.sunk ?? 0) * UP_TILE_PX,
+      drop = dropAt(p, level) + ((hold?.sunk ?? 0) * UP_TILE_PX) / M_PX,
+      low = lowered(p, level),
+      high = carried(p, CARRIER_M, level),
       at = (q: Vec2, m: number): Vec2 => {
         const w = tileToWorld(q.x, q.y);
         return { x: w.x, y: w.y + rail - m * M_PX };
       },
       arm: Vec2[][] = [
         // the stay from the top of the mast, the bracket, and the arm that holds the contact wire
-        [at(foot, MAST_M), at(p, CARRIER_M - drop)],
-        [at(foot, CARRIER_M - 0.5 - drop), at(p, CARRIER_M - drop)],
-        [at(foot, WIRE_M + 0.3 - drop), at(p, WIRE_M - drop)],
-        [at(p, CARRIER_M - drop), at(p, WIRE_M - drop)],
+        [at(foot, MAST_M), at(p, high - drop)],
+        [at(foot, CARRIER_M - 0.5 - drop), at(p, high - drop)],
+        [at(foot, WIRE_M + 0.3 - drop), at(p, WIRE_M - drop - low)],
+        [at(p, high - drop), at(p, WIRE_M - drop - low)],
       ];
     let stay: MastPlan['stay'] = null;
     if (anchor) {
@@ -1004,7 +1211,7 @@ export function* planSteps(source: OverheadSource): Generator<void, OverheadPlan
       };
     }
     const mast: MastPlan = {
-      key: `${p.x.toFixed(2)},${p.y.toFixed(2)}`,
+      key: `${p.x.toFixed(2)},${p.y.toFixed(2)}${level ? `@${level}` : ''}`,
       foot,
       over: p,
       base: at(foot, 0),
@@ -1013,16 +1220,20 @@ export function* planSteps(source: OverheadSource): Generator<void, OverheadPlan
       arm,
       anchor: anchor !== 0,
       stay,
-      low: drop > 0.05,
-      cap: source.cap?.(Math.round(foot.x), Math.round(foot.y)),
+      low: drop > 0.05 || CARRIER_M - high > 0.05,
+      cap:
+        hold?.deck === undefined ? source.cap?.(Math.round(foot.x), Math.round(foot.y)) : undefined,
+      floor: hold?.body === undefined ? undefined : hold.body + 0.6,
+      level,
+      held: !!hold,
       far: foot.x + foot.y < p.x + p.y - 0.05,
       hv: edge.kind === 'hv_catenary',
       live: edge.live,
     };
     masts.push(mast);
-    takenNear.put(p.x, p.y, taken.push(p) - 1);
+    takenNear.put(p.x, p.y, taken.push({ ...p, level }) - 1);
     const o = tileToWorld(foot.x, foot.y);
-    feet.put(o.x, o.y, { q: foot, o });
+    if (!level) feet.put(o.x, o.y, { q: foot, o });
     standing[r][i] = mast;
   }
 
@@ -1040,7 +1251,7 @@ export function* planSteps(source: OverheadSource): Generator<void, OverheadPlan
       const fitting = i === 0 ? fittings[r][0] : i === last ? fittings[r][1] : null,
         { p, edge } = onRun(run, s),
         mast = standing[r][i];
-      if (!fitting && !mast && i > 0 && i < last && !source.tunnel(edge.x, edge.y)) return;
+      if (!fitting && !mast && i > 0 && i < last && !within(edge)) return;
       supports.push(s);
       points.push(fitting?.tie ?? mast?.over ?? p);
     });
@@ -1100,8 +1311,8 @@ export function* planSteps(source: OverheadSource): Generator<void, OverheadPlan
       const node = run.ends[end],
         s = end ? run.length : 0,
         { edge } = onRun(run, s),
-        screenAt = (q: Vec2, m: number) => screen(q, node, m),
-        drop = dropAt(node);
+        screenAt = (q: Vec2, m: number) => screen(q, node, m, edge.level),
+        drop = dropAt(node, edge.level);
       if (f.wall) {
         const low = f.wall.m - drop,
           top = low + WALL_CARRIER_M,
@@ -1168,7 +1379,8 @@ export function* planSteps(source: OverheadSource): Generator<void, OverheadPlan
         along = (u: number) => from + (back ? edge.length - u : u),
         local = (s: number) => (back ? edge.length - (s - from) : s - from),
         inside = (u: number) => u > 1e-6 && u < edge.length - 1e-6,
-        tunnel = source.tunnel(edge.x, edge.y),
+        tunnel = within(edge),
+        { level: tier } = edge,
         // past a run's end the rail is the one at its end
         level = edge.index >= EXTENSION ? run.ends[edge.index - EXTENSION] : null,
         /** the wires' points over arc `u` of the edge: on the chord, at the rail's height */
@@ -1179,10 +1391,20 @@ export function* planSteps(source: OverheadSource): Generator<void, OverheadPlan
             p = bowed[span - 1]
               ? bend(rail, off[span - 1], off[span], supports, span, along(u))
               : onChord(points, supports, along(u)),
-            drop = dropAt(rail),
-            low = screen(p, rail, WIRE_M - drop - lower(along(u)));
+            drop = dropAt(rail, tier),
+            low = screen(
+              p,
+              rail,
+              WIRE_M - drop - Math.max(lower(along(u)), lowered(rail, tier)),
+              tier,
+            );
           return {
-            top: screen(p, rail, carrierAt(supports, along(u), taut, high) - drop),
+            top: screen(
+              p,
+              rail,
+              carried(rail, carrierAt(supports, along(u), taut, high), tier) - drop,
+              tier,
+            ),
             low,
             wire: { x: p.x, y: p.y, sx: low.x, sy: low.y },
           };
@@ -1215,10 +1437,18 @@ export function* planSteps(source: OverheadSource): Generator<void, OverheadPlan
           droppers.push([h.top, h.low]);
         }
       }
+      // nothing shows of a wire below the ground
+      if (edge.level < 0) continue;
+      const middle = pointAt(edge.pts, at, edge.length / 2),
+        hold = source.stretch?.(middle.x, middle.y, tier),
+        above = source.under?.(edge.x, surfaceY(edge.y), tier)?.body,
+        row = surfaceY(edge.y);
       wires.push({
         key: `${edge.x},${edge.y}:${edge.index}`,
         x: edge.x,
-        y: edge.y,
+        y: row,
+        level: tier,
+        held: !!hold,
         kind: edge.kind,
         live: edge.live,
         tunnel,
@@ -1227,8 +1457,13 @@ export function* planSteps(source: OverheadSource): Generator<void, OverheadPlan
         droppers,
         contactShade,
         carrierShade,
-        cap: source.cap?.(edge.x, edge.y),
-        floor: source.floor?.(edge.x, edge.y),
+        cap:
+          above !== undefined
+            ? above - 0.5
+            : hold?.front === undefined
+              ? source.cap?.(edge.x, row)
+              : undefined,
+        floor: hold?.front === undefined ? source.floor?.(edge.x, row) : hold.front + 0.6,
       });
     }
   }
@@ -1249,15 +1484,27 @@ export function* planSteps(source: OverheadSource): Generator<void, OverheadPlan
       return side > 0.7 && side < 1.7 && Math.abs((q.x - mx) * tx + (q.y - my) * ty) < 0.4;
     });
   };
+  /** whether something passes over the railway between a and b */
+  const passed = (a: Vec2, b: Vec2) => {
+    const n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) * 4) || 1;
+    for (let i = 0; i <= n; i++) {
+      const x = Math.round(a.x + ((b.x - a.x) * i) / n),
+        y = Math.round(a.y + ((b.y - a.y) * i) / n);
+      if (source.track.overpass(x, y) || source.under?.(x, y, 0) !== undefined) return true;
+    }
+    return false;
+  };
   const feeders: Feeder[] = [];
   for (const [r, list] of standing.entries()) {
     for (let i = 1; i < held[r].length; i++) {
       if (i % PACE === 0) yield;
       const a = list[i - 1],
         b = list[i];
-      if (!a?.hv || !b?.hv || a === b) continue;
+      if (!a?.hv || !b?.hv || a === b || a.held || b.held) continue;
       // between lines side by side a feeder reads as a hairline across them
       if (beside(a.over, b.over)) continue;
+      // it lies in the ground under a tube or a guideway: at a mast's top it would run into it
+      if (passed(a.over, b.over)) continue;
       const from = { x: a.base.x, y: a.base.y - FEEDER_M * M_PX },
         to = { x: b.base.x, y: b.base.y - FEEDER_M * M_PX },
         points: Vec2[] = [];
@@ -1327,7 +1574,7 @@ function mastFoot(
         const on = [foot, { x: foot.x + nx * BEHIND, y: foot.y + ny * BEHIND }].map((q) =>
           source.ground(Math.round(q.x), Math.round(q.y)),
         );
-        if (on.includes('hard')) continue;
+        if (on.includes('hard') || source.stands?.(foot) === false) continue;
         // no bracket over a shed's roof
         if (
           [0.2, 0.4, 0.6, 0.8].some((u) =>

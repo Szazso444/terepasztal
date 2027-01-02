@@ -50,8 +50,8 @@ import type { Uniforms, WaterPart } from './parts';
  * w)`. It is drawn by a second mesh over the night overlay, added, at night only, with the same
  * `w` before any part has written to it. That mesh does not exist while no part has `light`, and it
  * costs a second pass over the view while it is dark. The night overlay lies under everything that
- * stands on the map, so in either way boats, trees and houses stand in front of the light, but
- * track, piers and the shadows on the ground lie under it.
+ * stands on the map and under platforms, piers and track, so in either way all of that stands in
+ * front of the light; only the shadows on the ground and what shows through the water lie under it.
  *
  * What every part can call:
  *   void lay(inout Water w, vec3 c, float a)   lays colour c over what is there with cover a: the

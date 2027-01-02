@@ -2,6 +2,7 @@
  * The numbers behind the loading screen (`loadingScreen.ts`): the progress clamp, the reveal's
  * timeline, the iris and the picture pick. DOM-free, so they are tested under Node.
  */
+import { pictureFile } from '../engine/pictureFile';
 
 /** The fade to black that opens the reveal. */
 export const FADE_MS = 1000;
@@ -16,7 +17,7 @@ export const FEATHER = 0.1;
  * "Click to begin" does not skip what it just started.
  */
 export const SKIP_GUARD_MS = 400;
-/** `public/assets/loading-1.png` to `loading-<this>.png`; a test keeps it equal to the files. */
+/** `public/assets/loading-1` to `loading-<this>` (`.webp` or `.png`); a test keeps it equal to the files. */
 export const LOADING_PICTURES = 3;
 
 /** `x` held to 0..1; NaN reads as 0. */
@@ -109,5 +110,5 @@ export function pickIndex(r: number, count: number): number {
 
 /** The URL of loading picture `n` (1-based) under Vite's `BASE_URL` (`/`, `/sub/` or `./`). */
 export function pictureUrl(base: string, n: number): string {
-  return `${base}assets/loading-${n}.png`;
+  return `${base}assets/${pictureFile(`loading-${n}`)}`;
 }

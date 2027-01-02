@@ -233,21 +233,23 @@ Sources: `src/art/industry.ts`, `src/art/civic.ts`, `src/art/ageWorks.ts`,
 
 ![Current track pieces and rotations](images/current-track.png)
 
-| Family                      | Art direction                                                               | Invariant                                                                                        |
-| --------------------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| Regular rail                | Warm timber sleepers, neutral ballast, clear steel railheads.               | Existing gauge, endpoints and 1×1 curve/switch geometry.                                         |
-| High-speed rail             | Pale concrete sleepers, tidier ballast, same coherent steel.                | 2×2 curves/switches, radius 1.5 tiles; unused member still reads as occupied apron.              |
-| Switches                    | Small purposeful point mechanism; routes remain legible.                    | Every rotation and handedness connects exactly.                                                  |
-| Crossings                   | Clear interleaved railheads and restrained sleeper texture.                 | Regular/regular, regular/high-speed and high-speed/high-speed variants.                          |
-| Transition                  | Gradual sleeper/material change along one track.                            | Class transition, not an extra curve or platform.                                                |
-| Wooden bridge               | Connected timber truss, real bracing and grounded piers.                    | Independent platform, then ordinary track; preserve span phases, both axes and upgrades.         |
-| Stone bridge                | Continuous cream masonry arch, thicker supports, restrained joints.         | Same independent platform behaviour; art does not change capacity or clearance.                  |
-| Water tower                 | Banded timber tank, stone/wood legs, recognisable water spout.              | Service structure, not a passenger building.                                                     |
-| Coaling Stage (`fuel_stop`) | Coal bunker and chute/handling arm.                                         | Distinct from water tank and production colliery.                                                |
-| Semaphore                   | Slim readable post, distinct arm silhouette and lamp.                       | Preserve every `semaphore_m*_d*` state and the renderer's orientation; colour plus arm position. |
-| Third rail                  | Low insulated conductor beside track.                                       | Does not become an extra running rail or obscure switch route.                                   |
-| Catenary / HV               | Slender posts, simple wires and insulators; HV structurally differentiated. | Contact height, live-state cues and route overlays remain functional.                            |
-| Power line                  | Timber utility poles and restrained wire spans.                             | Distinguish supply network from railway overhead wires.                                          |
+| Family                      | Art direction                                                                                                             | Invariant                                                                                                               |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Regular rail                | Warm timber sleepers, neutral ballast, clear steel railheads.                                                             | Existing gauge, endpoints and 1×1 curve/switch geometry.                                                                |
+| High-speed rail             | Pale concrete sleepers, tidier ballast, same coherent steel.                                                              | 2×2 curves/switches, radius 1.5 tiles; unused member still reads as occupied apron.                                     |
+| Switches                    | Small purposeful point mechanism; routes remain legible.                                                                  | Every rotation and handedness connects exactly.                                                                         |
+| Crossings                   | Clear interleaved railheads and restrained sleeper texture.                                                               | Regular/regular, regular/high-speed and high-speed/high-speed variants.                                                 |
+| Transition                  | Gradual sleeper/material change along one track.                                                                          | Class transition, not an extra curve or platform.                                                                       |
+| Wooden bridge               | Connected timber truss, real bracing and grounded piers.                                                                  | Independent platform, then ordinary track; preserve span phases, both axes and upgrades.                                |
+| Stone bridge                | Continuous cream masonry arch, thicker supports, restrained joints.                                                       | Same independent platform behaviour; art does not change capacity or clearance.                                         |
+| Bridge of a rail line       | Viaduct of the same stone: an arch a tile, piers between the tiles, walled banks at the feet of its ramps, a low parapet. | Any rise, curves and a second tier; what crosses under it runs through the middle of an arch. Drawn by `viaductArt.ts`. |
+| Tunnel of a rail line       | Concrete cutting down to a portal, the line's own track on its floor; revealed, a glass bore.                             | The same as the guideway's and the tube's, at each line's width (`belowArt.ts`).                                        |
+| Water tower                 | Banded timber tank, stone/wood legs, recognisable water spout.                                                            | Service structure, not a passenger building.                                                                            |
+| Coaling Stage (`fuel_stop`) | Coal bunker and chute/handling arm.                                                                                       | Distinct from water tank and production colliery.                                                                       |
+| Semaphore                   | Slim readable post, distinct arm silhouette and lamp.                                                                     | Preserve every `semaphore_m*_d*` state and the renderer's orientation; colour plus arm position.                        |
+| Third rail                  | Low insulated conductor beside track.                                                                                     | Does not become an extra running rail or obscure switch route.                                                          |
+| Catenary / HV               | Slender posts, simple wires and insulators; HV structurally differentiated.                                               | Contact height, live-state cues and route overlays remain functional.                                                   |
+| Power line                  | Timber utility poles and restrained wire spans.                                                                           | Distinguish supply network from railway overhead wires.                                                                 |
 
 Sleepers keep one spacing across every tile join. Each rail line, whether a one-tile link or the
 whole road of a 2×2 curve or switch, lays a whole number of equal pitches,
@@ -322,7 +324,7 @@ Sources: `src/art/rolling.ts`, `src/art/frames.ts`, `src/sim/body.ts`,
 
 ![Current resource icons](images/current-icons.png)
 
-The picture above shows the generators' 16×16 fallbacks. What ships is `public/assets/icons.png`:
+The picture above shows the generators' 16×16 fallbacks. What ships is `public/assets/icons.webp`:
 twelve painted icons (money, wood, stone, iron, coal, water, oil, power, wheat, food, passengers,
 population) cut from one ChatGPT sheet by `tools/resource-icons.mjs`, in square 64×64 texel frames
 because every icon slot in the UI is square, and the six of the full chain still in their older
@@ -446,7 +448,7 @@ feathered interlocks, painted stones and contour-following foundation features. 
 the v4 checkpoint, which had rolled v3's ground and hill relief back to the illustrated atlas
 ([terrain-v4.md](terrain-v4.md), kept as history).
 
-Water and mountain materials are painted swatches in a second sheet, `public/assets/wild-surfaces.png`,
+Water and mountain materials are painted swatches in a second sheet, `public/assets/wild-surfaces.webp`,
 finished and packed by `tools/wild-surfaces.mjs` from `assets/source/water-2026-10-11/` and
 `assets/source/mountain-2026-10-11/`. The per-tile `terrain/river_*`, `beach_*`, `glacier_*` and
 `waterfall_*` frames and `fx/headwater_f*` are the fallback while painting loads. A waterfall is a steep

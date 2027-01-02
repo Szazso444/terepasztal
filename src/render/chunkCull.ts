@@ -1,9 +1,20 @@
 import { Bounds, Matrix, type Container, type Renderer } from 'pixi.js';
 import { worldToTile } from '../engine/iso';
 import { CHUNK_TILES } from '../world/chunks';
+import { ALL_FLAGS, canSkipPass, revive, skip, skipTick, type Passed } from './passSkip';
+import { ShownWalk } from './shownWalk';
 
 /** Pixi's change counters: a transform, tint or visibility change bumps one, a texture the other. */
-type Counted = Container & { _didContainerChangeTick: number; _didViewChangeTick: number };
+type Counted = Passed & { _didContainerChangeTick: number; _didViewChangeTick: number };
+
+/** A child's numbers in `ChunkCull.seen`, and where each stands. */
+const STRIDE = 4,
+  DEEP = 2,
+  CULL = 3;
+/** `CULL`: shown, culled, or left out of a transform pass since it was last shown. */
+const SHOWN = 0,
+  CULLED = 1,
+  LEFT = 2;
 
 /**
  * What a layer knows of one child beside its change counters (`ChunkCull.seen`): its bounds in
@@ -13,6 +24,8 @@ interface Member {
   child: Counted;
   /** where it is in the layer's list of members */
   index: number;
+  /** its mark in the layer's walk (`ShownWalk`), 0 for none */
+  slot: number;
   /** a child with children of its own and no cull area: its counters do not see them move */
   deep: boolean;
   minX: number;
@@ -43,6 +56,14 @@ const OUT = 0,
  * neither draws them nor writes their moves into a batch they are not in.
  */
 export const stoodInFor = new WeakSet<Container>();
+/** Draw others in place of `child`, or `child` itself again: its layer's cull settles it next. */
+export function standIn(child: Container, others: boolean) {
+  if (others) stoodInFor.add(child);
+  else stoodInFor.delete(child);
+  // counts as a change of its picture, so that the cull looks at it again and its walk follows
+  (child as Counted)._didViewChangeTick++;
+  child.culled = others;
+}
 
 /** How far (screen px) past the screen's edge a chunk still counts as in view. */
 const SLACK = 2;
@@ -66,6 +87,11 @@ const bounds = new Bounds(),
  * A child that is not cullable (at its last change) is never culled, as with Pixi's culler. Only
  * ever too much is drawn, never too little: a chunk's area grows with what is filed in it and
  * starts afresh only when it empties.
+ *
+ * A hidden layer is not culled, and its transform pass is left out as one (`passOver`).
+ *
+ * Pixi's walk that builds the draw list leaves the culled children out (`ShownWalk`), and so does
+ * its transform pass when the camera or anything else above the layer has changed (`passSkip`).
  */
 export class ChunkCull {
   /**
@@ -75,8 +101,8 @@ export class ChunkCull {
    */
   private members: Member[] = [];
   private kids: Counted[] = [];
-  /** per child: its two change counters when last measured, and 1 when it is `deep` */
-  private seen = new Float64Array(3 * 64);
+  /** per child: its two change counters when last measured, 1 when it is `deep`, and `CULL` */
+  private seen = new Float64Array(STRIDE * 64);
   private byChild = new Map<Container, Member>();
   private chunks = new Map<number, Chunk>();
   /** chunks whose children changed since the last update */
@@ -86,9 +112,18 @@ export class ChunkCull {
   private looked = false;
   /** How many children the last update measured. */
   measured = 0;
+  /** the layer's walk over its children; null where Pixi's own stays */
+  readonly walk: ShownWalk | null;
+  /** told of a child uncovered, as `culled` is cleared and before the transform pass */
+  onShown?: (child: Container) => void;
+  /** whether culled children are left out of Pixi's transform pass */
+  private readonly skips = canSkipPass();
+  /** whether the hidden layer as a whole was left out of a transform pass since it was last shown */
+  private leftAll = false;
 
   constructor(readonly layer: Container) {
     layer.cullableChildren = false;
+    this.walk = ShownWalk.over(layer);
     for (const child of layer.children) this.join(child);
     layer.on('childAdded', (child: Container) => this.join(child));
     layer.on('childRemoved', (child: Container) => this.forget(child));
@@ -100,37 +135,59 @@ export class ChunkCull {
    * by default worked out from its parents now.
    */
   update(width: number, height: number, toScreen?: Matrix) {
-    const layer = this.layer;
-    if (!layer.visible) return;
+    const layer = this.layer as Passed;
+    if (this.hidden()) {
+      this.passOver();
+      return;
+    }
+    if (this.leftAll) {
+      // all under it is computed anew, from the layer and what is above it as they are now
+      this.leftAll = false;
+      revive(layer);
+    }
     this.look(toScreen ?? layer.getGlobalTransform(matrix, false), width, height);
     const kids = this.kids,
       seen = this.seen;
     this.measured = 0;
-    for (let i = 0, k = 0; i < kids.length; i++, k += 3) {
+    const tick = this.skips ? skipTick(layer) : -1;
+    for (let i = 0, k = 0; i < kids.length; i++, k += STRIDE) {
       const child = kids[i];
       if (
         seen[k] === child._didContainerChangeTick &&
         seen[k + 1] === child._didViewChangeTick &&
-        !seen[k + 2]
-      )
+        !seen[k + DEEP]
+      ) {
+        // shown after all by the chunk loop below, it is revived there
+        if (tick >= 0 && seen[k + CULL] && skip(child, tick)) seen[k + CULL] = LEFT;
         continue;
+      }
       const m = this.members[i];
+      // one that changed after a pass was told to leave it out may have been passed over with that
+      // change, and Pixi does not queue a child twice: it is queued again here, culled or not
+      if (
+        seen[k + CULL] === LEFT &&
+        (seen[k] !== child._didContainerChangeTick || seen[k + 1] !== child._didViewChangeTick)
+      ) {
+        revive(child);
+        seen[k + CULL] = CULLED;
+      }
       seen[k] = child._didContainerChangeTick;
       seen[k + 1] = child._didViewChangeTick;
       this.measured++;
       if (!child.cullable || !child.measurable || !child.includeInBuild || stoodInFor.has(child)) {
         if (m.chunk) this.leave(m, m.chunk);
         m.deep = false;
-        seen[k + 2] = 0;
+        seen[k + DEEP] = 0;
         this.setCulled(m, stoodInFor.has(child));
         continue;
       }
       this.measure(m);
-      seen[k + 2] = m.deep ? 1 : 0;
+      seen[k + DEEP] = m.deep ? 1 : 0;
       this.file(m);
       const chunk = m.chunk!;
       if (chunk.shown !== null && !this.dirty.has(chunk))
         this.setCulled(m, this.hides(chunk.shown, m));
+      if (tick >= 0 && seen[k + CULL] && skip(child, tick)) seen[k + CULL] = LEFT;
     }
     const v = this.view;
     for (const chunk of this.looked ? this.chunks.values() : this.dirty) {
@@ -146,6 +203,45 @@ export class ChunkCull {
       for (const m of chunk.members) this.setCulled(m, this.hides(shown, m));
     }
     this.dirty.clear();
+  }
+
+  /** Is the layer, or anything it stands in, switched off with `visible`? */
+  private hidden() {
+    for (let c: Container | null = this.layer; c; c = c.parent) if (!c.visible) return true;
+    return false;
+  }
+
+  /**
+   * A hidden layer is not culled. Where something above it has changed, the transform pass would
+   * compute all it holds for nothing: the layer itself is left out instead, with all under it. Only
+   * once a pass has taken it for hidden, as what changes under it takes its visibility from it. It
+   * is left with every flag set, so that whatever takes it through a pass again computes all of it,
+   * and revived when it is shown, for a change Pixi may not have queued.
+   */
+  private passOver() {
+    if (!this.skips) return;
+    const layer = this.layer as Passed,
+      tick = skipTick(layer);
+    if (tick >= 0 && layer.globalDisplayStatus < 7 && skip(layer, tick)) {
+      this.leftAll = true;
+      layer._updateFlags = ALL_FLAGS;
+    }
+  }
+
+  /**
+   * `write` each child that is not culled. It may change only what moves no bounds, such as a tint:
+   * a child measured as it stands keeps counting as measured, so it is not measured for it again.
+   */
+  eachShown(write: (child: Container) => void) {
+    const kids = this.kids,
+      seen = this.seen;
+    for (let i = 0, k = 0; i < kids.length; i++, k += STRIDE) {
+      if (seen[k + CULL] !== SHOWN) continue;
+      const child = kids[i],
+        current = seen[k] === child._didContainerChangeTick;
+      write(child);
+      if (current) seen[k] = child._didContainerChangeTick;
+    }
   }
 
   /** Is `m`, filed in a chunk found `shown`, to be culled? */
@@ -186,6 +282,7 @@ export class ChunkCull {
     const m: Member = {
       child: child as Counted,
       index: this.members.length,
+      slot: this.walk?.join(child) ?? 0,
       deep: false,
       minX: 0,
       minY: 0,
@@ -196,14 +293,15 @@ export class ChunkCull {
     this.byChild.set(child, m);
     this.members.push(m);
     this.kids.push(m.child);
-    if (this.seen.length < 3 * this.kids.length) {
+    if (this.seen.length < STRIDE * this.kids.length) {
       const grown = new Float64Array(this.seen.length * 2);
       grown.set(this.seen);
       this.seen = grown;
     }
-    const k = 3 * m.index;
+    const k = STRIDE * m.index;
     this.seen[k] = this.seen[k + 1] = -1;
-    this.seen[k + 2] = 0;
+    this.seen[k + DEEP] = 0;
+    this.seen[k + CULL] = SHOWN;
   }
 
   /** `m`'s bounds in the layer's space, by its cull area where it has one. */
@@ -281,27 +379,38 @@ export class ChunkCull {
     this.kids.pop();
     if (last !== m) {
       const to = m.index,
-        from = 3 * this.members.length;
+        from = STRIDE * this.members.length;
       this.members[to] = last;
       this.kids[to] = last.child;
       last.index = to;
-      this.seen.copyWithin(3 * to, from, from + 3);
+      this.seen.copyWithin(STRIDE * to, from, from + STRIDE);
     }
     this.byChild.delete(child);
+    this.walk?.leave(child);
     if (!child.destroyed && child.culled) child.culled = false;
   }
 
   /**
    * Set `m.child.culled`. That bumps the change counter it is measured by; a child measured as it
-   * stands keeps counting as measured, so being culled is no change that measures it again.
+   * stands keeps counting as measured, so being culled is no change that measures it again. A child
+   * to be shown that a transform pass left out is revived, also when something else has unculled it.
    */
   private setCulled(m: Member, culled: boolean) {
-    const child = m.child;
-    if (child.culled === culled) return;
-    const k = 3 * m.index,
-      current = this.seen[k] === child._didContainerChangeTick;
-    child.culled = culled;
-    if (current) this.seen[k] = child._didContainerChangeTick;
+    const child = m.child,
+      seen = this.seen,
+      k = STRIDE * m.index,
+      was = seen[k + CULL],
+      left = !culled && was === LEFT;
+    const change = child.culled !== culled,
+      shows = !culled && (change || was !== SHOWN);
+    if (m.slot) this.walk!.hidden[m.slot] = culled ? 1 : 0;
+    seen[k + CULL] = culled ? was || CULLED : SHOWN;
+    if (!change && !left && !shows) return;
+    const current = seen[k] === child._didContainerChangeTick;
+    if (change) child.culled = culled;
+    if (left) revive(child);
+    if (shows) this.onShown?.(child);
+    if (current) seen[k] = child._didContainerChangeTick;
   }
 }
 
@@ -360,7 +469,6 @@ export function cullByChunk(root: Container, layers: Container[]) {
   const previous = root.onRender;
   root.onRender = (renderer: Renderer) => {
     previous?.(renderer);
-    if (!root.visible) return;
     const { width, height } = renderer.screen;
     for (const cull of culls) cull.update(width, height);
   };

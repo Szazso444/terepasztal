@@ -235,7 +235,8 @@ function openEnds(track: TrackGraph, px: number, py: number, r: number) {
       const piece = track.get(x, y);
       if (!piece || !track.railOn(x, y)) continue;
       for (const d of DIRS) {
-        if (!track.opensTo(x, y, d) || track.nearLaneEnds(piece, d)) continue;
+        // a mouth's edge leads below: it is no open end of a line
+        if (!track.opensTo(x, y, d) || track.nearLaneEnds(piece, d) || piece.mouth === d) continue;
         const nx = x + DIR_DX[d],
           ny = y + DIR_DY[d];
         if (!track.inBounds(nx, ny) || track.has(nx, ny)) continue;

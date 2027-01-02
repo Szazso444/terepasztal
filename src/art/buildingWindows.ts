@@ -1,9 +1,10 @@
 import WINDOWS from './buildingWindows.json';
 
 /**
- * Where the glass is in the pictures drawn from a 3D model of our own: the works of the later ages
- * and the Tube Terminal (assets/source/models). Taken from the model's own glass, as seen in each
- * picture, so that Rendering can light it at night. Each pane is a polygon `[x, y, x, y, ...]` in
+ * Where the glass is in the pictures of the works of the later ages, the Laboratory and the Tube
+ * Terminal (assets/source/models), so that Rendering can light it at night. Taken from the model's
+ * own glass as seen in each picture, and for the Laboratory from the painted glass itself. A turn
+ * that shows no window, as the Uranium Mine's from behind, is not here. Each pane is a polygon `[x, y, x, y, ...]` in
  * texels from the frame's top-left. A few windows are left out: they stay dark.
  */
 export interface WindowPanes {

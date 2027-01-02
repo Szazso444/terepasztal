@@ -194,6 +194,8 @@ interface Drawn {
   foot: Vec2;
   z: number;
   lift: number;
+  /** seconds its engine was out of view that the lift has yet to move by */
+  owed: number;
   /** what it touched when it was last up, to fold from */
   wire: { sx: number; sy: number } | null;
 }
@@ -205,6 +207,8 @@ interface Spark {
 
 /** What one engine's pantograph is asked to do this frame. */
 export interface PantographState {
+  /** the level its line is on (`Train.levelAt`) */
+  level?: number;
   collector: Collector | undefined;
   visible: boolean;
   /** tiles per second */
@@ -241,7 +245,18 @@ export class Pantographs {
       shadow = view.addChild(new StrokeMesh([], this.lines.screenScale, shadowPaint)),
       stand = fit.painted ? null : view.addChild(new Sprite()),
       arms = view.addChild(new Sprite());
-    return { view, shadow, cast: '', stand, arms, foot: { x: 0, y: 0 }, z: 0, lift: 0, wire: null };
+    return {
+      view,
+      shadow,
+      cast: '',
+      stand,
+      arms,
+      foot: { x: 0, y: 0 },
+      z: 0,
+      lift: 0,
+      owed: 0,
+      wire: null,
+    };
   }
 
   /** Show `frame` on `s` with its anchor at (x, y); nothing where the atlas lacks it. */
@@ -256,25 +271,35 @@ export class Pantographs {
     s.position.set(x, y);
   }
 
-  /** Draw the pantographs of the engine whose body sprite is `owner`. */
+  /** Render the pantographs on `owner`, or keep them from the screen as they are. */
+  setRendered(owner: Container, on: boolean) {
+    for (const d of this.drawn.get(owner) ?? []) d.view.renderable = on;
+  }
+
+  /**
+   * Draw the pantographs of the engine whose body sprite is `owner`. `away` is how long the engine
+   * was out of view: a lift moves by that too, so it is as if it had been drawn all along.
+   */
   draw(
     owner: Container,
     carrier: Carrier,
     fits: readonly PantographFit[],
     state: PantographState,
     dt: number,
+    away = 0,
   ) {
     let list = this.drawn.get(owner);
     if (!list) this.drawn.set(owner, (list = fits.map((f) => this.make(f))));
     fits.forEach((fit, i) => {
       const d = list[i];
       if (!d) return;
+      d.owed += away;
       const foot = footOf(carrier, fit.at);
       d.z = (state.zAt?.(fit.at) ?? state.z) + 0.012;
       if (!state.visible || !this.lines.seen(foot.x, foot.y)) {
         d.view.visible = false;
         // out of sight in a shed it is put away
-        if (!state.visible) d.lift = 0;
+        if (!state.visible) d.lift = d.owed = 0;
         return;
       }
       const wire = this.lines.wireAt(
@@ -282,9 +307,12 @@ export class Pantographs {
         foot.y,
         Math.cos(carrier.angle),
         Math.sin(carrier.angle),
+        state.level,
       );
       const usable = !!wire && wire.live && collectorCeiling(state.collector, wire.kind) !== null;
-      d.lift = Math.min(1, Math.max(0, d.lift + (usable ? dt : -dt) / RISE_S));
+      const passed = dt + d.owed;
+      d.owed = 0;
+      d.lift = Math.min(1, Math.max(0, d.lift + (usable ? passed : -passed) / RISE_S));
       if (wire) d.wire = wire;
       else if (!d.lift) d.wire = null;
       const pose = pantographPose(carrier, fit, wire ?? d.wire, d.lift);
@@ -360,7 +388,7 @@ export class Pantographs {
   settle() {
     for (const list of this.drawn.values())
       for (const d of list) {
-        if (!d.view.visible) continue;
+        if (!d.view.visible || !d.view.renderable) continue;
         const z = this.lines.over(d.foot.x, d.foot.y, d.z);
         if (d.view.zIndex !== z) d.view.zIndex = z;
       }

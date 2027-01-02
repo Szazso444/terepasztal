@@ -23,6 +23,7 @@ import { PNG } from 'pngjs';
 import { capPng } from './atlas-cap.mjs';
 import { packFrames } from './illustrated-sprites.mjs';
 import { isMain } from './is-main.mjs';
+import { readSheet } from './sheet.mjs';
 
 export const SOURCE_DIR = 'assets/source/pantograph-2026-12-24';
 const ATLAS = 'public/assets/pantograph';
@@ -115,7 +116,7 @@ export function run({ source = SOURCE_DIR, atlas = ATLAS, check = false } = {}) 
   const { sheet, frames } = packFrames(pantographFrames(source), 2048);
   const text = JSON.stringify({ resolution: RESOLUTION, frames }) + '\n';
   if (check) {
-    const shipped = PNG.sync.read(readFileSync(`${atlas}.png`));
+    const shipped = readSheet(`${atlas}.png`);
     const same =
       readFileSync(`${atlas}.json`, 'utf8') === text &&
       shipped.width === sheet.width &&

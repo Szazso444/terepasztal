@@ -113,12 +113,13 @@ def roof(px, name=''):
         keep &= np.asarray(im) == 0
     return nd.gaussian_filter(keep.astype(np.float32), 1.6) * a
 if __name__ == '__main__':
-    p = sys.argv[1]; j = json.load(open(p + '.json')); im = np.asarray(Image.open(p + '.png').convert('RGBA')).astype(np.float32) / 255
+    p = sys.argv[1]; j = json.load(open(p + '.json')); sheet = p + ('.png' if os.path.exists(p + '.png') else '.webp')
+    im = np.asarray(Image.open(sheet).convert('RGBA')).astype(np.float32) / 255
     masks = model_masks(); h, w = im.shape[:2]; H, W = -(-h // SCALE), -(-w // SCALE); out = np.zeros((H * SCALE, W * SCALE), np.float32)
     for k, f in j['frames'].items():
         x, y, fw, fh = f['x'], f['y'], f['w'], f['h']; c = im[y:y + fh, x:x + fw]; m = np.asarray(Image.open(masks[k])).astype(np.float32) / 255 if k in masks else battery(c) if re.match(r'structures/substation', k) else post(c, k); out[y:y + fh, x:x + fw] = roof(c, k) if m is None else m
     s = out.reshape(H, SCALE, W, SCALE).mean((1, 3))
     # the sheet it belongs to, which a test compares (src/render/seasonCoat.test.ts)
-    note = PngImagePlugin.PngInfo(); note.add_text('Sheet', hashlib.sha256(open(p + '.png', 'rb').read()).hexdigest())
+    note = PngImagePlugin.PngInfo(); note.add_text('Sheet', hashlib.sha256(open(sheet, 'rb').read()).hexdigest())
     Image.fromarray((s * 255 + .5).astype(np.uint8)).save(p + '-snow.png', optimize=True, pnginfo=note)
     print(W, H)

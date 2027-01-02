@@ -214,6 +214,14 @@ describe('the light edge of a wire', () => {
     expect(layer.children).toHaveLength(plain);
   });
 
+  it('forgets a vehicle that goes in the frame the edges are found anew', () => {
+    const { lines } = hung();
+    lines.edgeMs = 1000;
+    frame(lines, [body(), body()]);
+    lines.setNight(1);
+    expect(() => frame(lines, [body()])).not.toThrow();
+  });
+
   it('is not worked out again on a frame where nothing moved', () => {
     const { lines } = hung(),
       b = body();

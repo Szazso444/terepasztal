@@ -1,3 +1,4 @@
+import type { Way } from './buildController';
 import type { AtlasRegistry } from '../engine/atlas';
 import type { AgeStatus } from '../sim/ages';
 import { AGE_ORDER, STR } from '../strings';
@@ -100,6 +101,8 @@ export class Toolbar {
   onFloor: ((dir: 1 | -1) => void) | null = null;
   /** the Drill's mode buttons: true for Ramp, false for Rooms */
   onRampMode: ((on: boolean) => void) | null = null;
+  /** one of Ground, Bridge and Tunnel was clicked, or Demolish's "Tunnel" */
+  onWay: ((way: Way) => void) | null = null;
 
   constructor(
     onSelect: (t: Tool) => void,
@@ -216,7 +219,8 @@ export class Toolbar {
     for (const [id, b] of this.catButtons) b.classList.toggle('active', id === bar.open);
     this.removeBtn.classList.toggle('active', bar.active.kind === 'remove');
     this.repairBtn.classList.toggle('active', bar.active.kind === 'repair');
-    const laid = `${bar.open}|${bar.openGroup()}|${bar.active.kind === 'drill' ? `${bar.drillFloor}${bar.rampMode}` : ''}`;
+    const ways = `${bar.ways.offered}${bar.ways.way}`;
+    const laid = `${bar.open}|${bar.openGroup()}|${ways}|${bar.active.kind === 'drill' ? `${bar.drillFloor}${bar.rampMode}` : ''}`;
     if (force || laid !== this.laid) {
       this.laid = laid;
       this.renderRows();
@@ -248,10 +252,15 @@ export class Toolbar {
     this.tiles.clear();
     this.typeRow.innerHTML = '';
     this.itemRow.innerHTML = '';
-    this.typeRow.style.display = c ? '' : 'none';
+    // Demolish closes the category: its switch has the row to itself
+    const demolish = bar.ways.offered === 'demolish';
+    this.typeRow.style.display = c || demolish ? '' : 'none';
     this.itemRow.style.display = c ? '' : 'none';
     this.panel.classList.toggle('open', !!c);
-    if (!c) return;
+    if (!c) {
+      if (demolish) this.typeRow.append(this.waySwitch());
+      return;
+    }
     this.renderTypes(c);
     this.renderTiles();
     this.tooltip.bindTerms(this.panel);
@@ -279,6 +288,7 @@ export class Toolbar {
     }
     const drill = this.bar.active.kind === 'drill';
     if (drill) row.append(this.modePicker(), this.floorPicker());
+    if (this.bar.ways.offered) row.append(this.waySwitch());
     const hint =
       drill && this.bar.rampMode
         ? STR.toolbar.drillRampHint
@@ -286,6 +296,31 @@ export class Toolbar {
           ? STR.toolbar.typeHint
           : STR.toolbar.cycleHint;
     row.append(el('em', { class: 'tb-hint', text: hint }));
+  }
+
+  /**
+   * Ground, Bridge and Tunnel for a line in hand, with the key B; for Demolish the one switch
+   * "Tunnel", which takes what runs below.
+   */
+  private waySwitch() {
+    const { offered, way } = this.bar.ways,
+      T = STR.toolbar;
+    const one = (w: Way, label: string, tip: string, on: Way) => {
+      const b = btn(label, () => this.onWay?.(on), 'tb-type');
+      b.title = tip;
+      b.classList.toggle('active', way === w);
+      return b;
+    };
+    const buttons =
+      offered === 'line'
+        ? [
+            one('ground', T.wayGround, T.wayGroundTip, 'ground'),
+            one('over', T.wayBridge, T.wayBridgeTip, 'over'),
+            one('under', T.wayTunnel, T.wayTunnelTip, 'under'),
+          ]
+        : [one('under', T.wayTunnel, T.wayDemolishTip, way === 'under' ? 'ground' : 'under')];
+    buttons[buttons.length - 1].append(el('kbd', { class: 'tb-kbd', text: 'B' }));
+    return el('span', { class: 'tb-floors' }, ...buttons);
   }
 
   /** The Drill's mode: rooms or a ramp between floors. */

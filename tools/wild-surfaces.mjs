@@ -14,6 +14,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { PNG } from 'pngjs';
 import { resample } from './illustrated-sprites.mjs';
+import { readSheet } from './sheet.mjs';
 
 const WATER = 'assets/source/water-2026-10-11';
 const MOUNTAIN = 'assets/source/mountain-2026-10-11';
@@ -59,7 +60,7 @@ const sheet = new PNG({ width: CELL, height: CELL * CELLS.length });
 for (const [i, cell] of CELLS.entries()) finish(cell).data.copy(sheet.data, i * CELL * CELL * 4);
 
 if (process.argv.includes('--check')) {
-  const png = PNG.sync.read(readFileSync('public/assets/wild-surfaces.png'));
+  const png = readSheet('public/assets/wild-surfaces.png');
   const fail = (why) => {
     console.error(`wild-surfaces: ${why}`);
     process.exitCode = 1;

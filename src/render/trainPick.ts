@@ -18,7 +18,7 @@ type Point = { x: number; y: number };
 export function trainAt(
   trains: readonly Train[],
   m: Point,
-  rail: (t: Train, x: number, y: number) => Point,
+  rail: (t: Train, x: number, y: number, i: number) => Point,
 ): Train | null {
   let best: Train | null = null,
     nearest = Infinity;
@@ -28,8 +28,8 @@ export function trainAt(
       const half = Math.max(0, (t.vehicleSpecs?.[i]?.L ?? 0) / 2 - 0.5),
         cos = Math.cos(p.heading) * half,
         sin = Math.sin(p.heading) * half,
-        a = rail(t, p.x - cos, p.y - sin),
-        b = rail(t, p.x + cos, p.y + sin),
+        a = rail(t, p.x - cos, p.y - sin, i),
+        b = rail(t, p.x + cos, p.y + sin, i),
         vx = b.x - a.x,
         vy = (b.y - a.y) * TALLER,
         wx = m.x - a.x,

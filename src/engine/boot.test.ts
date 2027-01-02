@@ -8,6 +8,7 @@ import {
   type BootFlags,
   type BootPlan,
   type BootStage,
+  waitWhile,
 } from './boot';
 import type { Intent } from '../intent';
 import { forAll, shrinkArray, shrinkInt } from '../testing/property';
@@ -260,5 +261,26 @@ describe('bootPlan', () => {
     const a = bootPlan(null);
     a.loading = false;
     expect(bootPlan(null)).toEqual(TITLE);
+  });
+});
+
+describe('the wait for the vehicles in view', () => {
+  const frames = () => {
+    let t = 0;
+    return { now: () => t, frame: async () => void (t += 16), count: () => t / 16 };
+  };
+
+  it('takes one frame at least, and ends when nothing is pending', async () => {
+    const at = frames();
+    await waitWhile(() => at.count() < 3, 1000, at.frame, at.now);
+    expect(at.count()).toBe(3);
+    await waitWhile(() => false, 1000, at.frame, at.now);
+    expect(at.count()).toBe(4);
+  });
+
+  it('is given up when the time is up', async () => {
+    const at = frames();
+    await waitWhile(() => true, 100, at.frame, at.now);
+    expect(at.count()).toBe(7);
   });
 });

@@ -296,6 +296,18 @@ describe('the depot a train belongs to', () => {
     expect(fleet.homeDepot(t)).toBeNull();
   });
 
+  it('knows which tiles a loaded train stands on before the first tick', () => {
+    const { t, fleet, track } = rolledOut();
+    const { x, y } = t.headTile!;
+    const again = Train.fromJSON(JSON.parse(JSON.stringify(t.toJSON())), track);
+    fleet.trains.splice(0, fleet.trains.length);
+    fleet.settleHomes();
+    expect(fleet.occupied(x, y, -1)).toBe(false);
+    fleet.trains.push(again);
+    fleet.settleHomes();
+    expect(fleet.occupied(x, y, -1)).toBe(true);
+  });
+
   it('moves nothing: a train is where it was, and rolls on the same', () => {
     const { t, fleet } = rolledOut();
     const before = JSON.stringify(t.toJSON());

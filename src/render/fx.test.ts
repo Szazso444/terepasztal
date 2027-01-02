@@ -533,6 +533,23 @@ describe('Smoke', () => {
     expect(layer.children).toHaveLength(0);
   });
 
+  it('puts few pictures into the layer once an engine smokes steadily, and leaves none behind', () => {
+    const layer = new Container(),
+      smoke = new Smoke(ATLAS, layer),
+      t = { ...engine({}), speed: 3 } as unknown as Train;
+    let moves = 0;
+    layer.on('childAdded', () => moves++).on('childRemoved', () => moves++);
+    for (let i = 0; i < 600; i++) smoke.update([t], 1 / 60, true);
+    const alive = layer.children.filter((c) => c.visible).length;
+    expect(alive).toBeGreaterThan(5);
+    moves = 0;
+    for (let i = 0; i < 1200; i++) smoke.update([t], 1 / 60, true);
+    // without the kept pictures it is two for every puff, some ten a second
+    expect(moves).toBeLessThan(20);
+    for (let i = 0; i < 20; i++) smoke.update([], 0.5, true);
+    expect(layer.children).toHaveLength(0);
+  });
+
   /** Fast steam trains far apart on the screen, so that a puff tells whose it is. */
   const fleet = (size: number) =>
     Array.from(
@@ -551,19 +568,17 @@ describe('Smoke', () => {
     const random = vi.spyOn(Math, 'random').mockImplementation(() => rng.next());
     const layer = new Container(),
       smoke = new Smoke(ATLAS, layer),
-      seen = new Set<object>(),
+      births = vi.spyOn(smoke as unknown as { puff(n: number, x: number): unknown }, 'puff'),
       counts = trains.map(() => 0),
       xs = trains.map((t) => tileToWorld(t.poses[0].x, t.poses[0].y).x);
     for (let frame = 0; frame < 480; frame++) {
+      births.mockClear();
       smoke.update(trains, 1 / 60, true);
-      for (const s of layer.children) {
-        if (seen.has(s)) continue;
-        seen.add(s);
-        if (frame >= 360) counts[xs.findIndex((x) => Math.abs(s.x - x) < 200)]++;
-      }
+      for (const [, at] of births.mock.calls)
+        if (frame >= 360) counts[xs.findIndex((x) => Math.abs(at - x) < 200)]++;
     }
     random.mockRestore();
-    return { counts, alive: layer.children.length };
+    return { counts, alive: layer.children.filter((c) => c.visible).length };
   };
 
   it('shares the puffs round the trains when there are more than it may keep', () => {

@@ -25,6 +25,7 @@ import { packFrames } from './illustrated-sprites.mjs';
 import { cell, cutCell } from './interface-icons.mjs';
 import { isMain } from './is-main.mjs';
 import { lanczos, sharpen } from './resource-icons.mjs';
+import { readSheet } from './sheet.mjs';
 
 export const SOURCE_DIR = 'assets/source/banks-2026-12-21';
 export const SHEET = 'sheet-a1.png';
@@ -366,7 +367,7 @@ export function finishSheet(sheet, pieces = PIECES) {
 }
 
 const samePng = (path, png) => {
-  const shipped = PNG.sync.read(readFileSync(path));
+  const shipped = readSheet(path);
   return shipped.width === png.width && Buffer.compare(shipped.data, png.data) === 0;
 };
 const sameText = (path, text) => readFileSync(path, 'utf8').replaceAll('\r\n', '\n') === text;
@@ -389,7 +390,7 @@ export function run({ source = SOURCE_DIR, assets = DEFAULT_ASSETS, check = fals
   const propsPng = join(assets, 'props.png');
   const propsJson = join(assets, 'props.json');
   const props = repaintProps(
-    PNG.sync.read(readFileSync(propsPng)),
+    readSheet(propsPng),
     JSON.parse(readFileSync(propsJson, 'utf8')),
     cutSheets(banks, read(PLANTS)),
   );

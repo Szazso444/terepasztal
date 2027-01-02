@@ -264,7 +264,7 @@ describe('the picture pick', () => {
   it('covers exactly the pictures that ship in public/assets', () => {
     const dir = new URL('../../public/assets/', import.meta.url);
     const shipped = readdirSync(dir)
-      .map((f) => /^loading-(\d+)\.png$/.exec(f)?.[1])
+      .map((f) => /^loading-(\d+)\.(?:png|webp)$/.exec(f)?.[1])
       .filter((n): n is string => !!n)
       .map(Number)
       .sort((a, b) => a - b);

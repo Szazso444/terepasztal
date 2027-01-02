@@ -1,6 +1,6 @@
 import { Dir } from '../engine/iso';
 import type { Cost } from '../data/content';
-import type { Builder, LinePiece, PlacementCheck } from '../sim/build';
+import type { Builder, LineCheck, LinePiece, PlacementCheck } from '../sim/build';
 import { STR } from '../strings';
 import { foldCheck, withBridges } from './bridgeDrag';
 import type { RunTile } from './dragPath';
@@ -99,8 +99,8 @@ export function crossingRefusal(cls: TrackClass, pick: Extract<CrossingPick, { o
 type LineTrack = Extract<LinePiece, { kind: 'track' }>;
 
 /** A line with its crossings put in. `refused` and `crossing` go by the piece's index. */
-export interface CrossedLine {
-  pieces: LineTrack[];
+export interface CrossedLine<P extends LinePiece = LineTrack> {
+  pieces: P[];
   /** pieces that meet another network's line where no crossing may go, and why */
   refused: Map<number, string>;
   /** pieces that are crossings the line runs over or through */
@@ -108,20 +108,20 @@ export interface CrossedLine {
 }
 
 /**
- * A planned line with the crossing put in wherever one of its straights runs over a straight of
- * another network; over a standing crossing of the same two lines it runs on through. A meeting
- * with a line of its own network is left as it is, for the ordinary rules: a junction may be what
- * is wanted there.
+ * A planned line with the crossing put in wherever one of its straights runs across a straight;
+ * over a standing crossing of the same two lines it runs on through. A curve or a switch of its own
+ * network is left to the ordinary rules, which refuse it.
  */
-export function crossLine(
+export function crossLine<P extends LinePiece>(
   track: RunWorld['track'],
-  line: readonly LineTrack[],
+  line: readonly P[],
   items: readonly TrackItem[] = TRACK_ITEMS,
-): CrossedLine {
+): CrossedLine<P> {
   const pieces = [...line],
     refused = new Map<number, string>(),
     crossing = new Set<number>();
   for (const [i, p] of line.entries()) {
+    if (p.kind !== 'track') continue;
     const { cls, kind } = p.item;
     if (kind === 'curve') {
       const other = footprintOf(p.x, p.y, kind, p.rot, cls).some((t) => {
@@ -136,7 +136,10 @@ export function crossLine(
     const pick = crossingFor(cls, p.rot, existing, items);
     if (!existing || !pick) continue;
     const other = pick.ok ? axisClass(existing, (p.rot + 1) % 2) : pick.other;
-    if (classesJoin(cls, other)) continue;
+    const across = existing.kind === 'straight' && existing.rot % 2 !== p.rot % 2;
+    // two railways lie across one another on the level; a guideway or a tube does not cross its own
+    const rail = cls !== 'maglev' && cls !== 'hyperloop';
+    if (classesJoin(cls, other) && !(rail && pick.ok && across)) continue;
     if (!pick.ok) {
       refused.set(i, crossingRefusal(cls, pick));
       continue;
@@ -149,22 +152,40 @@ export function crossLine(
   return { pieces, refused, crossing };
 }
 
+/** `check` with each refusal at a crossing, or where one may not go, told with its tile. */
+function named(
+  check: LineCheck,
+  pieces: readonly LinePiece[],
+  refused: (i: number) => string | undefined,
+  crossing: (i: number) => boolean,
+): LineCheck {
+  const steps = check.steps.map((s, i) => {
+    const p = pieces[i];
+    if (p.kind !== 'track') return s;
+    const why = refused(i) ?? (crossing(i) && !s.ok ? s.reason : undefined);
+    if (!why) return s;
+    // a pole in the way is named with its own tile already
+    const reason = why.startsWith(STR.build.poleInWay) ? why : STR.build.atTile(why, p.x, p.y);
+    return { ...s, ok: false, cost: {}, reason };
+  });
+  return {
+    ...check,
+    steps,
+    reason: check.at === undefined ? check.reason : steps[check.at].reason,
+  };
+}
+
 /** `crossLine` with the bridges it needs over water, judged piece by piece as `checkLine` does. */
 function judgeCrossed(builder: Builder, line: readonly LineTrack[]) {
   const crossed = crossLine(builder.track, line),
     laid = withBridges(builder, crossed.pieces),
-    check = builder.checkLine(laid.pieces);
-  const steps = check.steps.map((s, i) => {
-    const p = laid.pieces[i],
-      own = laid.owner[i];
-    if (p.kind !== 'track') return s;
-    const why =
-      crossed.refused.get(own) ?? (crossed.crossing.has(own) && !s.ok ? s.reason : undefined);
-    if (!why) return s;
-    return { ...s, ok: false, cost: {}, reason: STR.build.atTile(why, p.x, p.y) };
-  });
-  const reason = check.at === undefined ? check.reason : steps[check.at].reason;
-  return { ...crossed, laid, check: { ...check, steps, reason } };
+    check = named(
+      builder.checkLine(laid.pieces),
+      laid.pieces,
+      (i) => crossed.refused.get(laid.owner[i]),
+      (i) => crossed.crossing.has(laid.owner[i]),
+    );
+  return { ...crossed, laid, check };
 }
 /**
  * `crossLine` judged as a whole by the builder. A refusal at a crossing, or where one may not go,
@@ -173,6 +194,22 @@ function judgeCrossed(builder: Builder, line: readonly LineTrack[]) {
 export function checkCrossed(builder: Builder, line: readonly LineTrack[]) {
   const { check, ...crossed } = judgeCrossed(builder, line);
   return { ...crossed, check: foldCheck(check, crossed.laid.owner, crossed.pieces.length) };
+}
+/**
+ * The same for a drag of the Bridge tool, whose platforms are among its pieces already: over
+ * another network's line its rail goes in as the crossing piece, as a rail drag lays it.
+ */
+export function checkBridgeDrag(builder: Builder, line: readonly LinePiece[]) {
+  const crossed = crossLine(builder.track, line);
+  return {
+    ...crossed,
+    check: named(
+      builder.checkLine(crossed.pieces),
+      crossed.pieces,
+      (i) => crossed.refused.get(i),
+      (i) => crossed.crossing.has(i),
+    ),
+  };
 }
 
 /**

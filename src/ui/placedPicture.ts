@@ -6,8 +6,8 @@ import { buildingDef, buildingFrame, buildingSpan, type Building } from '../sim/
 import { decorOffset } from '../sim/build';
 import { depotTrackTiles, stationSpan } from '../sim/stations';
 import type { SupplyKind } from '../sim/catenary';
-import type { Builder } from '../sim/build';
-import { bridgeSpan } from '../sim/bridges';
+import type { Builder, LinePiece } from '../sim/build';
+import { bridgeSpan, onDeck } from '../sim/bridges';
 import { Terrain, terrainAt } from '../world/tiles';
 import { levelAt } from '../world/elevation';
 import { climbAxes } from '../world/railProfile';
@@ -227,7 +227,17 @@ export function dragDecks(tiles: readonly BridgeTile[], defId: string): GhostDec
  * The bridge a ghost stands for, one `TexturedBridge` per platform of `decks`, as `texturedBridge`
  * will describe each once it is placed with the straight that goes on it.
  */
-export function bridgeGhostTiles(builder: Builder, decks: readonly GhostDeck[]): TexturedBridge[] {
+export function bridgeGhostTiles(
+  builder: Builder,
+  decks: readonly GhostDeck[],
+  /** the line that lays them, where its rail crosses one that stands (`checkBridgeDrag`) */
+  pieces: readonly LinePiece[] = [],
+): TexturedBridge[] {
+  // where the drag crosses a line, the deck is told by the world as the release will leave it
+  if (pieces.some((p) => p.kind === 'track' && p.over)) {
+    const after = builder.previewLine(pieces);
+    return decks.map((d) => texturedBridge(after, after.buildingAt(d.x, d.y)!));
+  }
   return decks.map((d) =>
     texturedBridge(
       builder,
@@ -255,7 +265,7 @@ export function texturedBridge(
   track?: { links: [number, number][]; cls: TrackClass },
 ): TexturedBridge {
   const s = bridgeSpan(builder, b as Building),
-    real = builder.track.get(b.x, b.y),
+    real = onDeck(builder, b.x, b.y),
     piece = real ?? track,
     water = terrainAt(builder.map, b.x, b.y) === Terrain.Water,
     raised = b.deck !== undefined && b.deck > levelAt(builder.map, b.x, b.y),

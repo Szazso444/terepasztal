@@ -18,6 +18,7 @@ import {
   type SaveParts,
   type SlotMeta,
 } from './save';
+import { unpackText } from './saveText';
 import {
   STATION_DEFS,
   Station,
@@ -215,6 +216,7 @@ function partsOf(w: SimWorld, step: SimStep, camera: SaveParts['camera']): SaveP
     research: { fields: {}, done: [], passed: {} },
     council: w.council.toJSON(),
     people: w.people.toJSON(),
+    bores: [],
     roads: w.builder.roads.toJSON(),
     underground: { dug: [], cuts: [], portals: [] },
     groundLevel: [],
@@ -576,6 +578,15 @@ function writeTo(target: Target, save: SaveGame): boolean {
   return writeSlot(target === 'newSlot' ? 'Gamma' : 'Beta', save);
 }
 
+/** What storage holds, the named saves unpacked (`unpackText`): they are stored packed. */
+function unpacked(items: ReadonlyMap<string, string>): Map<string, string> {
+  const out = new Map(items);
+  const table = JSON.parse(out.get(SLOTS_KEY)!) as Record<string, string>;
+  const texts = Object.entries(table).map(([name, raw]) => [name, unpackText(raw)!]);
+  out.set(SLOTS_KEY, JSON.stringify(Object.fromEntries(texts)));
+  return out;
+}
+
 describe('writeSave and writeSlot', () => {
   it('write nothing for a save that holds a non-finite number, wherever it would go', () => {
     forAll(
@@ -611,7 +622,7 @@ describe('writeSave and writeSlot', () => {
         slots[target === 'newSlot' ? 'Gamma' : 'Beta'] = text;
         want.set(SLOTS_KEY, JSON.stringify(slots));
       }
-      expect(store.items, target).toEqual(want);
+      expect(unpacked(store.items), target).toEqual(unpacked(want));
     }
   });
 

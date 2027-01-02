@@ -12,6 +12,32 @@ const atlasFiles = readdirSync(new URL('./public/assets', import.meta.url))
   .filter((f) => f.endsWith('.json'))
   .map((f) => f.slice(0, -'.json'.length));
 
+// The pictures that ship as WebP and have no PNG beside them, so the game asks for the file that is
+// there (src/engine/pictureFile.ts).
+const assetFiles = new Set(
+  readdirSync(new URL('./public/assets', import.meta.url), {
+    recursive: true,
+    encoding: 'utf8',
+  }).map((f) => f.split(sep).join('/')),
+);
+const webpFiles = [...assetFiles].filter(
+  (f) => f.endsWith('.webp') && !assetFiles.has(`${f.slice(0, -'.webp'.length)}.png`),
+);
+
+/** A picture written or removed under `public/assets` restarts the dev server: the list is stale. */
+function pictureList(): Plugin {
+  const root = fileURLToPath(new URL('./public/assets', import.meta.url));
+  return {
+    name: 'picture-list',
+    configureServer(server) {
+      const changed = (path: string) => {
+        if (path.startsWith(root) && /\.(png|webp)$/.test(path)) void server.restart();
+      };
+      server.watcher.on('add', changed).on('unlink', changed);
+    },
+  };
+}
+
 /**
  * The source version the atlas cache keys generated groups by (`src/engine/atlasCache.ts`): a hash
  * of every file under `src`, path and bytes, so a change to a generator, the packer, the palette or
@@ -46,10 +72,14 @@ function atlasSourceVersion(): Plugin {
 export default defineConfig({
   server: { host: true, port: 5173 },
   build: { target: 'es2022', sourcemap: true },
-  define: { __ATLAS_FILES__: JSON.stringify(atlasFiles) },
+  define: {
+    __ATLAS_FILES__: JSON.stringify(atlasFiles),
+    __WEBP_FILES__: JSON.stringify(webpFiles),
+  },
   plugins: [
     trafficDiagnostics(),
     atlasSourceVersion(),
+    pictureList(),
     // Type errors reach the browser as an overlay while the dev server runs, instead of waiting
     // for the next `npm run build`. The build runs tsc itself, so the checker stays out of it.
     checker({ typescript: true, enableBuild: false }),

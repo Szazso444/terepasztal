@@ -25,6 +25,7 @@ import { capPng } from './atlas-cap.mjs';
 import { foamOf } from './bank-sprites.mjs';
 import { packFrames } from './illustrated-sprites.mjs';
 import { isMain } from './is-main.mjs';
+import { readSheet } from './sheet.mjs';
 
 export const SOURCE_DIR = 'assets/source/boats-2026-12-22';
 export const HARBOUR_DIR = 'assets/source/harbour-2026-12-22';
@@ -177,7 +178,7 @@ export function run({ source = SOURCE_DIR, atlas = ATLAS, check = false } = {}) 
   );
   const text = JSON.stringify({ resolution: RESOLUTION, frames }, null, 2) + '\n';
   if (check) {
-    const shipped = PNG.sync.read(readFileSync(`${atlas}.png`));
+    const shipped = readSheet(`${atlas}.png`);
     const same =
       readFileSync(`${atlas}.json`, 'utf8').replaceAll('\r\n', '\n') === text &&
       shipped.width === sheet.width &&

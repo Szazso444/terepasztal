@@ -7,7 +7,8 @@
 import { Rectangle, Sprite, Texture, type Container } from 'pixi.js';
 import { HALF_W } from '../engine/iso';
 import { seatOnLine, type Lines } from './lineDepth';
-import { stoodInFor } from './chunkCull';
+import { keepTinted, releaseTinted } from './atmosphere';
+import { standIn, stoodInFor } from './chunkCull';
 import type { Footprint } from './depthTies';
 import { SwingSprite } from './swingSprite';
 
@@ -200,8 +201,11 @@ export class Slices {
       // its strips go with it at once: its picture may be given back before the next frame's `follow`
       owner.once('destroyed', this.gone, this);
     }
-    stoodInFor.add(owner);
-    owner.culled = true;
+    if (!stoodInFor.has(owner)) {
+      standIn(owner, true);
+      // its strips take their colour from it, so it is given the hour's though it is culled
+      keepTinted(owner);
+    }
   }
 
   /** Draw `owner` whole again. */
@@ -211,8 +215,8 @@ export class Slices {
     this.clear(old);
     this.owners.delete(owner);
     owner.off('destroyed', this.gone, this);
-    stoodInFor.delete(owner);
-    owner.culled = false;
+    releaseTinted(owner);
+    standIn(owner, false);
   }
 
   private gone(owner: Container) {

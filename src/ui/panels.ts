@@ -1133,6 +1133,11 @@ export function createPlayUi(
   };
   toolbar.onFloor = (dir) => d.build.stepDrillFloor(dir);
   toolbar.onRampMode = (on) => d.build.setRampMode(on);
+  toolbar.onWay = (way) => d.build.setWay(way);
+  d.build.onWays = (ways) => {
+    toolbar.bar.ways = ways;
+    toolbar.refresh();
+  };
   d.build.onRampMode = (on) => {
     toolbar.bar.rampMode = on;
     toolbar.refresh();
@@ -1893,6 +1898,7 @@ export function createPlayUi(
       'open',
       'drillFloor',
       'rampMode',
+      'ways',
       'status',
       'groupOf',
     ]);

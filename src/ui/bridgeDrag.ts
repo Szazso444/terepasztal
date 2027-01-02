@@ -143,8 +143,10 @@ export function withBridges(builder: Builder, track: readonly TrackPiece[]) {
     bare = (t: Tile) => inBounds(map, t.x, t.y) && !builder.platformAt(t.x, t.y),
     wet = (t: Tile) => bare(t) && terrainAt(map, t.x, t.y) === Terrain.Water;
   const needs = track.map((p) => {
-    // the tube stands on its own pylons
-    if (p.item.cls === 'hyperloop') return [];
+    // the guideway and the tube stand on piers of their own, a rail that crosses them does not
+    const own = (c: TrackClass) => c === 'maglev' || c === 'hyperloop';
+    if (own(p.item.cls) && (p.item.kind !== 'crossing' || own(p.item.cls2 ?? p.item.cls)))
+      return [];
     const tiles =
       p.item.kind === 'straight'
         ? [{ x: p.x, y: p.y }]

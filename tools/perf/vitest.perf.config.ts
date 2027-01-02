@@ -6,7 +6,7 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     root: fileURLToPath(new URL('../..', import.meta.url)),
-    include: ['tools/perf/scale.perf.mjs'],
+    include: ['tools/perf/*.perf.mjs'],
     environment: 'node',
     // one worker, and a collection the benchmark can force between its cases
     fileParallelism: false,

@@ -6,7 +6,8 @@ import { Dir, DIR_DX, DIR_DY, DIRS, opposite } from '../engine/iso';
 import { STR } from '../strings';
 import { hasResearch } from './researchEffects';
 import { levelAt } from '../world/elevation';
-import { LINES, type TrackClass } from '../world/track';
+import { passingOver } from '../world/overpass';
+import { LINES, type TrackClass, type TrackPiece } from '../world/track';
 
 export type BridgeMaterial = 'wood' | 'stone';
 /** The highest level a deck can be raised to; `Building.deck` is the height, not `level`. */
@@ -79,6 +80,24 @@ export function bridgeCapacity(b: Building): number | null {
   return capacityOf(buildingDef(b.id), buildingLevel(b));
 }
 /**
+ * The track the platform on (x, y) carries: none of a guideway or a tube that passes over it, which
+ * stands on piers of its own.
+ */
+export function onDeck(
+  builder: Builder,
+  x: number,
+  y: number,
+): Pick<TrackPiece, 'kind' | 'rot' | 'form' | 'links' | 'cls' | 'cls2' | 'unit'> | undefined {
+  const p = builder.track.get(x, y),
+    pass = passingOver(p, builder.roads.has(x, y));
+  if (!p || !pass || !builder.overpasses().decks.has(builder.track.key(x, y))) return p;
+  if (pass.lower === 'road') return undefined;
+  // what stays on the deck of a crossing is the straight of the lower line
+  const links = p.links.filter((_, i) => i !== pass.link);
+  return { kind: 'straight', rot: links[0][0] % 2, cls: pass.lower, links };
+}
+
+/**
  * The span a platform belongs to: its material, its axis (1 runs east to west, 0 north to south),
  * its place along the span and the span's length. Straight, connected rail unifies consecutive
  * platforms into a span, regardless of class. A platform carrying a road and no rail joins the
@@ -87,16 +106,15 @@ export function bridgeCapacity(b: Building): number | null {
  */
 export function bridgeSpan(builder: Builder, b: Building) {
   const material = buildingDef(b.id).bridge?.material ?? 'wood';
-  if (!builder.track.has(b.x, b.y) && builder.roads.has(b.x, b.y))
-    return roadSpan(builder, b, material);
-  const p = builder.track.get(b.x, b.y);
+  const p = onDeck(builder, b.x, b.y);
+  if (!p && builder.roads.has(b.x, b.y)) return roadSpan(builder, b, material);
   const link = p?.links.find(([a, c]) => opposite(a) === c);
   const axis = link?.includes(Dir.E) ? 1 : 0;
   const dx = axis ? 1 : 0,
     dy = axis ? 0 : 1;
   const joins = (x: number, y: number, nx: number, ny: number) => {
     const n = builder.buildingAt(nx, ny);
-    const np = builder.track.get(nx, ny);
+    const np = onDeck(builder, nx, ny);
     return (
       !!n &&
       buildingDef(n.id).bridge?.material === material &&
@@ -191,7 +209,7 @@ function roadSpan(builder: Builder, b: Building, material: BridgeMaterial) {
     return (
       !!n &&
       buildingDef(n.id).bridge?.material === material &&
-      !builder.track.has(x, y) &&
+      !onDeck(builder, x, y) &&
       builder.roads.has(x, y) &&
       roadDeckAxis(builder, x, y) === axis
     );

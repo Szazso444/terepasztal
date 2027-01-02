@@ -13,6 +13,7 @@ import { SituationSystem, type SituationEnv } from '../sim/situations';
 import { resetStationIds } from '../sim/stations';
 import { resetTrainIds } from '../sim/trains';
 import { CHUNK_TILES, expandSave, ownsBorderChunk } from '../sim/expand';
+import { packText } from '../sim/saveText';
 import { unbuildable } from '../sim/build';
 import { groundLevelFromJSON } from '../sim/underground';
 import { Commands } from '../sim/commands';
@@ -769,8 +770,14 @@ describe('Game.buyChunk', () => {
       if (c.loopError) b.pause.trip();
       if (c.reloading) b.host.keepStoredSave = true;
       store.refuses = c.write === 'storage';
-      // the game grown a ring is longer by the ring's chunks: there is room for the game alone
-      if (c.write === 'room for the game only') store.limit = JSON.stringify(snap()).length + 16;
+      // the game grown a ring is longer by the ring's chunks: there is room for the game alone.
+      // A purchase that grows writes the grown game only, packed when it must be, so there the room
+      // falls short of the packed grown game
+      if (c.write === 'room for the game only')
+        store.limit =
+          c.kind === 'generated' && c.where === 'edge'
+            ? packText(JSON.stringify(expandSave(snap(), 1))).length - 1
+            : JSON.stringify(snap()).length + 16;
 
       expect(b.game.buyChunk(i, true), why).toBe(true);
 

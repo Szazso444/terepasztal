@@ -57,6 +57,7 @@ describe('window light pages', () => {
             'hyperloop_car',
             'sleeping_car',
             'double_deck_coach',
+            'panorama_coach',
             'narrow_diesel_coach',
           ],
           stem,

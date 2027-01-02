@@ -120,8 +120,8 @@ const stepDir = (b: KeyBinding) => STEP_KEYS.find(([code]) => code === b.code)![
 
 const historyCases = (way: 'undo' | 'redo'): Case[] => [
   { calls: [way] },
-  // nothing is recorded in the level editor, and a screen stands in front of the world
-  { state: { mode: 'editor' }, calls: [] },
+  // the level editor takes its steps back too; a screen stands in front of the world
+  { state: { mode: 'editor' }, calls: [way] },
   { state: { screenOpen: true }, calls: [] },
   // a recording could hold a stop at a station the undo takes away
   { state: { recording: true }, calls: [] },

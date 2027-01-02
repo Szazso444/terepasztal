@@ -4,6 +4,8 @@
  */
 import type { History } from '../sim/history';
 import { STR } from '../strings';
+import { costRich } from './resTokens';
+import type { Cost } from '../data/content';
 import { title, type TipDoc } from './tooltipDoc';
 
 export type HistoryWay = 'undo' | 'redo';
@@ -52,4 +54,12 @@ export function stepHistory(
   }
   toast(way === 'undo' ? H.undone(label ?? '') : H.redone(label ?? ''), 'info');
   return true;
+}
+
+/** What a removal by hand says: what went and that it comes back, and the refund where one is. */
+export function removedTip(free: boolean, what: string, refund: Cost, store: string | null) {
+  // where building is free there is nothing to refund, and nothing to say of it
+  if (free) return STR.history.removedFree(what);
+  const back = Object.keys(refund).length ? costRich(refund) : '';
+  return STR.history.removed(what, back, store);
 }

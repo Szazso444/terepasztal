@@ -66,7 +66,7 @@ function sandbox() {
   }
   writeFileSync(join(dir, SET_DIR, 'check-tree.mjs'), source);
   mkdirSync(join(dir, 'public/assets'), { recursive: true });
-  for (const f of ['props.png', 'props.json'])
+  for (const f of ['props.webp', 'props.json'])
     copyFileSync(join(ROOT, 'public/assets', f), join(dir, 'public/assets', f));
   return dir;
 }

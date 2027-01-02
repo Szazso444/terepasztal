@@ -9,6 +9,21 @@
  */
 import { Container, Graphics, Sprite } from 'pixi.js';
 import { depthKey, tileToWorld, type Vec2 } from '../engine/iso';
+import {
+  HIGHEST_ARM_M,
+  M_PX,
+  POLE_AT,
+  TILE_METRES,
+  PYLON_ARM_M,
+  PYLON_STRETCH,
+  TALL_ARM_M,
+  WIRE_ROOM,
+  WIRE_SAG as SAG,
+} from '../world/clearance';
+import { UP_TILE_PX } from '../sim/body';
+import { layerTubes } from './hyperTube';
+import { layerSpans } from './spanView';
+import { layerBeams } from './raisedBeam';
 import { lineAxis, type PowerGrid, type PowerNode } from '../sim/power';
 import type { AtlasRegistry } from '../engine/atlas';
 import {
@@ -52,28 +67,23 @@ import {
 import { signature } from './signature';
 
 export { WIRE_DEAD, WIRE_LIVE };
-/** how far a span hangs below the straight line between its ends, of its length */
-const SAG = 0.04;
 /** metres a tile is wide, and world pixels a metre of height takes */
-const TILE_M = 6.24;
-const M = 6.28;
+const TILE_M = TILE_METRES;
+const M = M_PX;
 /** the pylon's three crossarms: height and half width in metres; the earth wire runs over them */
 const PYLON_ARMS = [
-  { h: 11.0, half: 2.6 },
+  { h: PYLON_ARM_M, half: 2.6 },
   { h: 13.4, half: 3.2 },
   { h: 15.8, half: 2.2 },
 ];
 const EARTH_M = 17;
 const POLE_ARM = { h: 5.7, half: 0.9 };
 /** The arm of the tall pole that carries a line over the rails, clear of the contact wire. */
-export const TALL_ARM_M = 10.6;
-/** The highest a pole is drawn; its picture is stretched from `TALL_ARM_M`. */
-const HIGHEST_ARM_M = 17.5;
+export { TALL_ARM_M };
 /** The carrier wire over the rail, metres, and the clear strip a pole's arm leaves above it, px. */
 const CARRIER_M = MAST.carrier,
   CLEAR_PX = 11;
 /** where the pole stands beside its tile, in tiles (`decorOffset`) */
-const POLE_AT = { x: 0.3, y: -0.3 };
 /**
  * How far outside a plant's footprint its take-off stands, tiles: clear of the front and its doors
  * where the line leaves room, and at least `TAKEOFF_NEAR`.
@@ -141,6 +151,10 @@ const BELLY = 0.06;
 const PIECE = 4;
 /** Segments of a whole span's curve. */
 const SEGMENTS = 16;
+
+/** The higher of two tops, where there is one. */
+const highest = (a: number | undefined, b: number | undefined) =>
+  a === undefined ? b : b === undefined ? a : Math.max(a, b);
 
 export type Point = Vec2;
 /** A vehicle on the screen: its middle line from end to end in world px, and its depth. */
@@ -268,7 +282,11 @@ export type Ground = (at: PowerNode) => Point;
  * `y`, a wooden pole has the two diagonals too. Its arm stands across it. `corner`: the pole
  * stands where its line turns, with an arm on both its sides.
  */
-export type AxisOf = ((post: PowerNode) => PoleLine) & { corner?: (post: PowerNode) => boolean };
+export type AxisOf = ((post: PowerNode) => PoleLine) & {
+  corner?: (post: PowerNode) => boolean;
+  /** how many times its own height a pylon is drawn */
+  stretch?: (post: PowerNode) => number;
+};
 const HALF = Math.SQRT1_2;
 /** The way the arm runs on the ground, by the line of the picture. */
 export const ARM_SIDE: Record<PoleLine, Vec2> = {
@@ -455,8 +473,10 @@ function ties(
     });
   }
   const out: Tie[] = [];
-  for (const arm of PYLON_ARMS) for (const side of [-1, 1]) out.push(at(side * arm.half, arm.h));
-  out.push(at(0, EARTH_M));
+  const k = axisOf.stretch?.(n) ?? 1;
+  for (const arm of PYLON_ARMS)
+    for (const side of [-1, 1]) out.push(at(side * arm.half, arm.h * k));
+  out.push(at(0, EARTH_M * k));
   return out;
 }
 
@@ -652,6 +672,15 @@ function overRails(a: Vec2, b: Vec2, onTrack: (x: number, y: number) => boolean)
   return rails.length ? rails : null;
 }
 
+/** Even steps on the way from `a` to `b`, tiles, near enough to miss no tile that matters. */
+function along(a: Vec2, b: Vec2): { u: number; x: number; y: number }[] {
+  const n = 16 * Math.max(1, Math.ceil(Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y))));
+  return Array.from({ length: n + 1 }, (_, i) => {
+    const u = i / n;
+    return { u, x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u };
+  });
+}
+
 /** Do the straight chords a-b and c-d cross? */
 function crosses(a: Point, b: Point, c: Point, d: Point) {
   const turn = (p: Point, q: Point, r: Point) =>
@@ -695,12 +724,13 @@ function leads(
   // a pylon feeds a Battery off the low arm it carries for it, on the side that faces it
   const tapped = !!(post.pylon && end.battery),
     away = tapped ? towards(post, end) : 0,
+    k = axisOf.stretch?.(post) ?? 1,
     to = insulators(end, post, ground, axisOf, trial),
     // a plant wired straight to a Battery leads from its own take-off
     all = isEnd(post) || tapped ? [] : ties(post, end, true, ground, axisOf),
     tap = tapped
       ? pylonTapTies(away).map((t) =>
-          over(post, ground, { x: post.x + t.x / TILE_M, y: post.y + t.y / TILE_M }, t.z),
+          over(post, ground, { x: post.x + t.x / TILE_M, y: post.y + t.y / TILE_M }, t.z * k),
         )
       : null,
     mid = to[1].p,
@@ -1276,6 +1306,8 @@ export class PowerLines {
     this.poleLine.push(wire);
   }
 
+  /** Every wire between posts as the last build hung it. */
+  readonly strung: Wire[] = [];
   private grid: PowerGrid | null = null;
   private stale = false;
   private houses: () => Iterable<{ x: number; y: number }> = () => [];
@@ -1292,6 +1324,81 @@ export class PowerLines {
 
   /** Where rails run; a pole whose line crosses them is a tall one. */
   onTrack: (x: number, y: number) => boolean = () => false;
+  /**
+   * The top of what stands high over the ground on tile (x, y), metres: a tube, or the roof of a
+   * maglev on a raised guideway; 0 for neither.
+   */
+  private topOver(x: number, y: number): number {
+    const roof = layerBeams.get(this.layer)?.roof(x, y) ?? 0,
+      top = highest(
+        layerTubes.get(this.layer)?.topAt(x, y),
+        layerSpans.get(this.layer)?.topAt(x, y),
+      ),
+      tube =
+        top === undefined
+          ? 0
+          : (top - this.level({ x, y, plant: false, pylon: true })) / UP_TILE_PX;
+    return Math.max(roof, tube) * TILE_M;
+  }
+  /** How high over the sea the ground under a node is, world px. */
+  private level(n: PowerNode): number {
+    return tileToWorld(n.x, n.y).y - this.ground(n).y;
+  }
+  /** The height over the sea, world px, a wire over (x, y) keeps off what stands high there; null: nothing. */
+  private keepOver(x: number, y: number): number | null {
+    const roof = layerBeams.get(this.layer)?.roofAt(x, y),
+      tube = highest(
+        layerTubes.get(this.layer)?.topAt(x, y),
+        layerSpans.get(this.layer)?.topAt(x, y),
+      );
+    if (roof === undefined && tube === undefined) return null;
+    // and a little for what a wire falls between two steps along it
+    return Math.max(roof ?? -Infinity, tube ?? -Infinity) + (WIRE_ROOM + 0.015) * UP_TILE_PX;
+  }
+  /**
+   * The height over their own ground, metres, posts `a` and `b` must hold a wire at to pass over
+   * what stands high between them, each on its own level: `slack` for all it sags, `taut` for one
+   * drawn straight. 0 where nothing does.
+   */
+  private heldOver(a: PowerNode, b: PowerNode, axisOf: AxisOf): { slack: number; taut: number } {
+    const [from, to] = [a, b].map((n, i) => stand(n, i ? a : b, axisOf)),
+      half = (a.pylon || b.pylon ? PYLON_ARMS[0].half : POLE_ARM.half) / TILE_M,
+      [la, lb] = [this.level(a), this.level(b)],
+      p = tileToWorld(to.at.x - from.at.x, to.at.y - from.at.y),
+      sag = SAG * Math.hypot(p.x, p.y),
+      out = { slack: 0, taut: 0 };
+    for (const side of [-1, 0, 1]) {
+      const ends = [from, to].map((s) => ({
+        x: s.at.x + s.side.x * half * side,
+        y: s.at.y + s.side.y * half * side,
+      }));
+      for (const { u, x, y } of along(ends[0], ends[1])) {
+        const top = this.keepOver(x, y);
+        if (top === null) continue;
+        const need = top - la - (lb - la) * u;
+        out.taut = Math.max(out.taut, need / M);
+        out.slack = Math.max(out.slack, (need + sag * 4 * u * (1 - u)) / M);
+      }
+    }
+    return out;
+  }
+  /** The wires of a span, all drawn as much tauter as the lowest needs to clear what is under it. */
+  private drawnTaut(wires: Wire[]): Wire[] {
+    let sag = SAG;
+    for (const w of wires) {
+      const length = Math.hypot(w.to.x - w.from.x, w.to.y - w.from.y);
+      for (const { u, x, y } of along(w.at[0], w.at[1])) {
+        const top = u > 0 && u < 1 ? this.keepOver(x, y) : null;
+        if (top === null) continue;
+        const up = tileToWorld(x, y).y - (w.from.y + (w.to.y - w.from.y) * u);
+        sag = Math.min(sag, Math.max(0, (up - top) / (4 * u * (1 - u) * length)));
+      }
+    }
+    if (sag === SAG) return wires;
+    return wires.map((w) => (w.kind === 'high' || w.kind === 'pole' ? { ...w, sag } : w));
+  }
+  /** How many times its own height each pylon is drawn that holds a line over such a thing. */
+  private stretched = new Map<string, number>();
   private tall = new Set<string>();
   private lines = new Map<string, PoleLine>();
   private corners = new Set<string>();
@@ -1319,8 +1426,10 @@ export class PowerLines {
   private heights = new Map<string, number>();
   private nudges = new Map<string, Point>();
 
-  /** How many times its picture's height the tall pole on (x, y) is drawn. */
+  /** How many times its picture's height the tall pole or the pylon on (x, y) is drawn. */
   stretch(x: number, y: number) {
+    const pylon = this.stretched.get(`${x},${y}`);
+    if (pylon) return pylon;
     return (this.heights.get(`${x},${y}`) ?? TALL_ARM_M) / TALL_ARM_M;
   }
 
@@ -1341,7 +1450,10 @@ export class PowerLines {
       // the screen height of that rail in the pole's column of the screen
       rail = along ? (column + 2 * ry) * 16 : (2 * rx - column) * 16,
       foot = (px + py) * 16 + this.nudge(x, y).y;
-    return Math.min(HIGHEST_ARM_M, (foot - rail + CARRIER_M * M + CLEAR_PX) / M);
+    return Math.min(
+      HIGHEST_ARM_M,
+      (foot - rail + Math.max(CARRIER_M, this.topOver(rx, ry)) * M + CLEAR_PX) / M,
+    );
   }
 
   /** Whether the pole on tile (x, y) stood tall in the last build. */
@@ -1359,6 +1471,7 @@ export class PowerLines {
     this.drawn = [];
     this.poleLine = [];
     this.takeoffs.clear();
+    this.strung.length = 0;
     this.offWall.clear();
     const edges = withoutSecondFeeds(grid.edges());
     // one walk of the spans for all the posts' axes
@@ -1396,6 +1509,8 @@ export class PowerLines {
       return line;
     };
     axisOf.corner = (n) => (axisOf(n), this.corners.has(`${n.x},${n.y}`));
+    axisOf.stretch = (n) => this.stretched.get(`${n.x},${n.y}`) ?? 1;
+    this.stretched.clear();
     this.tall.clear();
     this.heights.clear();
     this.nudges.clear();
@@ -1416,18 +1531,37 @@ export class PowerLines {
           tileToWorld((dx / d) * OFF_BATTERY, (dy / d) * OFF_BATTERY),
         );
       }
-    for (const e of edges) {
-      if (e.a.pylon || e.b.pylon) continue;
+    // the spans over the rails; the tall poles first, for which picture a pole has says how it stands
+    const spans = edges.flatMap((e) => {
       const crossed = overRails(centre(e.a), centre(e.b), this.onTrack);
-      if (!crossed) continue;
+      return crossed ? [{ e, crossed }] : [];
+    });
+    for (const { e } of spans)
+      if (!e.a.pylon && !e.b.pylon)
+        for (const n of [e.a, e.b]) if (!isEnd(n)) this.tall.add(`${n.x},${n.y}`);
+    const overTrack = new Set(spans.map(({ e }) => e));
+    for (const { e, crossed } of spans) {
+      const held = this.heldOver(e.a, e.b, axisOf);
+      if (e.a.pylon || e.b.pylon) {
+        const k = Math.min(PYLON_STRETCH, held.slack / PYLON_ARMS[0].h);
+        for (const n of k > 1 ? [e.a, e.b] : [])
+          if (n.pylon) {
+            const key = `${n.x},${n.y}`;
+            this.stretched.set(key, Math.max(k, this.stretched.get(key) ?? 1));
+          }
+        continue;
+      }
       for (const n of [e.a, e.b]) {
         if (isEnd(n)) continue;
         const key = `${n.x},${n.y}`;
-        this.tall.add(key);
         for (const rail of crossed)
           this.heights.set(
             key,
-            Math.max(this.heights.get(key) ?? TALL_ARM_M, this.armOver(n.x, n.y, rail.x, rail.y)),
+            Math.max(
+              this.heights.get(key) ?? TALL_ARM_M,
+              Math.max(held.taut, Math.min(HIGHEST_ARM_M, held.slack)),
+              this.armOver(n.x, n.y, rail.x, rail.y),
+            ),
           );
       }
     }
@@ -1465,7 +1599,7 @@ export class PowerLines {
     const caps = new Map<string, { at: Point; z: number }>();
     for (const e of edges) {
       const post = e.a.battery || (e.a.plant && !e.b.battery) ? e.b : e.a,
-        wires = spanWires(
+        slack = spanWires(
           e.a,
           e.b,
           this.ground,
@@ -1474,11 +1608,13 @@ export class PowerLines {
           reached.get(post),
           (n) => reached.get(n) ?? [],
         ),
+        wires = overTrack.has(e) ? this.drawnTaut(slack) : slack,
         tint = !e.live ? WIRE_DEAD : e.a.pylon || e.b.pylon ? WIRE_LIVE : POLE_LIVE,
         // a span hung on one side only, as where a line branches off, is all of that line
         lone = !wires.some((w) => w.kind === 'high' && w.side > 0),
         length = Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y),
         pieces = Math.max(1, Math.ceil(length / PIECE));
+      this.strung.push(...wires);
       for (const w of wires)
         if (w.kind === 'pole')
           for (const [i, node] of [e.a, e.b].entries())
@@ -1674,9 +1810,11 @@ export class PowerLines {
     const f = this.atlas.get(frame),
       at = this.ground(n),
       z = depthKey(n.x, n.y, PYLON_LAYER) + (pylonTapBehind(away) ? -0.05 : 0.05),
-      s = this.keep(`${key},${at.x},${at.y}`, () => {
+      k = this.stretched.get(`${n.x},${n.y}`) ?? 1,
+      s = this.keep(`${key},${at.x},${at.y},${k}`, () => {
         const made = this.layer.addChild(new Sprite({ texture: f.texture, cullable: true }));
         made.anchor.set(f.anchorX, f.anchorY);
+        made.scale.y = k;
         made.position.copyFrom(at);
         made.zIndex = z;
         return made;

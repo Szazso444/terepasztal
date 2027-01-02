@@ -2729,8 +2729,8 @@
       ]
     },
     {
-      "id": "plastics_works",
-      "source": "assets/source/models/plastics_works.png",
+      "id": "plastics_works-r0",
+      "source": "assets/source/models/plastics_works-r0.png",
       "frames": [
         "structures/plastics_works",
         "structures/plastics_works_lv2",
@@ -2739,13 +2739,73 @@
       ]
     },
     {
-      "id": "luxury_works",
-      "source": "assets/source/models/luxury_works.png",
+      "id": "plastics_works-r1",
+      "source": "assets/source/models/plastics_works-r1.png",
+      "frames": [
+        "structures/plastics_works_r1",
+        "structures/plastics_works_lv2_r1",
+        "structures/plastics_works_lv3_r1",
+        "structures/plastics_works_lv4_r1"
+      ]
+    },
+    {
+      "id": "plastics_works-r2",
+      "source": "assets/source/models/plastics_works-r2.png",
+      "frames": [
+        "structures/plastics_works_r2",
+        "structures/plastics_works_lv2_r2",
+        "structures/plastics_works_lv3_r2",
+        "structures/plastics_works_lv4_r2"
+      ]
+    },
+    {
+      "id": "plastics_works-r3",
+      "source": "assets/source/models/plastics_works-r3.png",
+      "frames": [
+        "structures/plastics_works_r3",
+        "structures/plastics_works_lv2_r3",
+        "structures/plastics_works_lv3_r3",
+        "structures/plastics_works_lv4_r3"
+      ]
+    },
+    {
+      "id": "luxury_works-r0",
+      "source": "assets/source/models/luxury_works-r0.png",
       "frames": [
         "structures/luxury_works",
         "structures/luxury_works_lv2",
         "structures/luxury_works_lv3",
         "structures/luxury_works_lv4"
+      ]
+    },
+    {
+      "id": "luxury_works-r1",
+      "source": "assets/source/models/luxury_works-r1.png",
+      "frames": [
+        "structures/luxury_works_r1",
+        "structures/luxury_works_lv2_r1",
+        "structures/luxury_works_lv3_r1",
+        "structures/luxury_works_lv4_r1"
+      ]
+    },
+    {
+      "id": "luxury_works-r2",
+      "source": "assets/source/models/luxury_works-r2.png",
+      "frames": [
+        "structures/luxury_works_r2",
+        "structures/luxury_works_lv2_r2",
+        "structures/luxury_works_lv3_r2",
+        "structures/luxury_works_lv4_r2"
+      ]
+    },
+    {
+      "id": "luxury_works-r3",
+      "source": "assets/source/models/luxury_works-r3.png",
+      "frames": [
+        "structures/luxury_works_r3",
+        "structures/luxury_works_lv2_r3",
+        "structures/luxury_works_lv3_r3",
+        "structures/luxury_works_lv4_r3"
       ]
     },
     {
@@ -2801,19 +2861,19 @@
       "width": 4046,
       "height": 3847,
       "capped": {
-        "texels": 10336469,
-        "haze": 414180,
-        "solid": 9652336,
-        "white": 299828,
-        "amber": 106516,
+        "texels": 10501856,
+        "haze": 462564,
+        "solid": 9722481,
+        "white": 342014,
+        "amber": 112596,
         "compressed": 5264
       }
     },
     "structures-2": {
-      "frames": 101,
-      "uniqueImages": 30,
-      "width": 3986,
-      "height": 2356
+      "frames": 125,
+      "uniqueImages": 36,
+      "width": 3943,
+      "height": 2467
     },
     "icons": {
       "frames": 18,

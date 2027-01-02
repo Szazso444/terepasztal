@@ -27,7 +27,8 @@ import {
 
 /** Making the atlas takes seconds, more on a busy machine. */
 const SLOW = 120_000;
-const WORKS = 'harbour|quarry|grinder|refinery|kiln|power_plant|ironworks|diesel_refinery|workshop';
+const WORKS =
+  'harbour|quarry|grinder|refinery|kiln|power_plant|ironworks|diesel_refinery|workshop|plastics_works';
 const PICTURE = new RegExp(
   `^structures/(town|townhouse|station|warehouse|lumber|farm|pump|depot|${WORKS})`,
 );
@@ -154,7 +155,7 @@ describe('every pot', () => {
   });
 
   it('is the top of its stack: no pot top of the stack is higher', () => {
-    const broad = new Set(POT_GROUPS.filter((g) => g.stack).flatMap((g) => g.keys));
+    const broad = new Set(POT_GROUPS.filter((g) => g.stack || g.byEye).flatMap((g) => g.keys));
     for (const [key, list] of Object.entries(LIFE.pots)) {
       if (broad.has(key)) continue;
       const f = frames.get(key);

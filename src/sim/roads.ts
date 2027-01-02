@@ -52,7 +52,8 @@ export function crossingRefusal(
   // the tube stands over a road on its pylons: no level crossing
   if (!piece || (piece.kind === 'straight' && piece.cls === 'hyperloop')) return null;
   if (piece.kind !== 'straight' || piece.unit) return STR.build.crossingStraight;
-  if (!LINES[piece.cls].roadCrossing) return STR.build.crossingLine;
+  // the guideway passes over a road as well (the builder sees to its room), straight across it
+  if (piece.cls !== 'maglev' && !LINES[piece.cls].roadCrossing) return STR.build.crossingLine;
   for (const d of piece.links[0] ?? [])
     if (road(x + DIR_DX[d], y + DIR_DY[d])) return STR.build.crossingAlong;
   return null;

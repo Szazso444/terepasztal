@@ -472,6 +472,7 @@ const SAME_IN_BOTH = [
   '3x',
   '?',
   'Auto',
+  'B',
   'C',
   'CTC',
   'Ctrl+Shift+Z',

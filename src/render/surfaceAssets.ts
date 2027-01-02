@@ -338,12 +338,16 @@ export function fieldFrames(frames: readonly (FrameInfo | null)[]) {
     frames.map(async (f): Promise<FieldFrame | null> => {
       if (!f) return null;
       const rect = f.texture.frame,
+        from = await source(f.image),
+        // a file's texels go straight to the canvas, which premultiplies them: Chrome's WebP
+        // decoder rounds that otherwise than a PNG's
         bitmap = await createImageBitmap(
-          await source(f.image),
+          from,
           rect.x,
           rect.y,
           rect.width,
           rect.height,
+          from instanceof Blob ? { premultiplyAlpha: 'none' } : {},
         ),
         canvas = document.createElement('canvas');
       canvas.width = rect.width;
@@ -395,7 +399,7 @@ export interface GroundFitArt {
 }
 /**
  * Colour statistics measured from the atlases (terrain/mountain_* frames, and the rock material
- * of assets/terrain-surfaces.png); re-measure if either is regenerated.
+ * of assets/terrain-surfaces.webp); re-measure if either is regenerated.
  */
 const SPRITE_ROCK = { mean: [118, 116, 109], std: [47.1, 37, 26] };
 const TERRAIN_ROCK = { mean: [138, 133, 119], std: [45.6, 36.5, 26.7] };

@@ -159,6 +159,7 @@ const noRoads = () => ({
   roads: new Set(),
   roadCodes: new Map(),
   pathJoins: new Map(),
+  nearStretch: new Set(),
   bridgeDecks: new Set(),
   doorsByReach: new Map(),
   trackFrames: new Map(),
@@ -211,6 +212,8 @@ function renderer() {
     doorsteps: [],
     propTint: 0xffffff,
     behindDecks: new Set(),
+    spanTiles: [new Set(), new Set()],
+    spansOf: [],
     structures: new Map(),
     structureAnchors: new Map(),
     structureOvers: new Map(),
@@ -265,6 +268,7 @@ function renderer() {
     roadAt: () => false,
     texturedParts: new Map(),
     groundSprites: [],
+    groundFrames: [],
     elevationOf: () => 0,
     refreshScatter: () => {},
     wheat: new WheatFields(1, 1),
@@ -577,6 +581,7 @@ describe('a building fitted to the ground', () => {
       scatterSprites: new Map(),
       propSprites: new Map(),
       ground: { visible: true },
+      staleGround: new Set(),
       view: null,
       waterDetails: { alpha: 1 },
       waterClock: 0,
@@ -1169,6 +1174,65 @@ function wholeWorld(map: GameMap) {
   return new WorldRenderer(EVERY_FRAME, map, new RegionState(map));
 }
 
+describe('a semaphore moving its arms', () => {
+  it('rebuilds nothing round its post, as placing, changing or removing one does', () => {
+    const world = wholeWorld(emptyMap(1, 8, 8)),
+      refreshed = vi.spyOn(world as unknown as { refreshScatter(): void }, 'refreshScatter'),
+      stand = (frame: string, x = 3) => {
+        refreshed.mockClear();
+        world.setStructure('decor:3,3', x, 3, frame);
+        return refreshed.mock.calls.length;
+      };
+    expect(stand('structures/semaphore_m3_d3')).toBe(1);
+    for (const frame of ['semaphore_m2_d2', 'semaphore_m1_d1', 'semaphore_m0_d0'])
+      expect(stand(`structures/${frame}`)).toBe(0);
+    // another kind of thing, another place, and none at all
+    expect(stand('structures/warn')).toBe(1);
+    expect(stand('structures/semaphore_m0_d0')).toBe(1);
+    expect(stand('structures/semaphore_m0_d0', 4)).toBe(1);
+    refreshed.mockClear();
+    world.removeStructure('decor:3,3');
+    expect(refreshed).toHaveBeenCalledTimes(1);
+    expect(stand('structures/semaphore_m0_d0', 4)).toBe(1);
+  });
+});
+
+/** Cull `world` as a frame on a screen of 800 x 600 does, the camera's root `x` px along. */
+function renderCulls(world: WorldRenderer, x = 0, y = 0) {
+  world.root.position.set(x, y);
+  world.root.onRender!({ screen: new Rectangle(0, 0, 800, 600) } as never);
+}
+
+describe('the objects under the colour of the hour, in a whole world', () => {
+  const night = 0x5c6bad;
+
+  it('are written when shown, and a culled one as it is uncovered', () => {
+    const world = wholeWorld(emptyMap(1, 8, 8)),
+      near = world.objects.addChild(new Sprite({ texture: ANY_FRAME.texture, cullable: true })),
+      far = world.objects.addChild(
+        new Sprite({ texture: ANY_FRAME.texture, cullable: true, x: 9000 }),
+      );
+    near.position.set(100, 100);
+    renderCulls(world);
+    world.setAtmosphereTint(night);
+    expect([near.tint, far.tint]).toEqual([night, 0xffffff]);
+    renderCulls(world, -8900);
+    expect(far.tint).toBe(night);
+  });
+
+  it('are written culled or not where `followLines` sets their tint: the lines over a station', () => {
+    const world = wholeWorld(emptyMap(1, 8, 8));
+    world.setStructureLine('station:1', [{ x: 3, y: 3 }], 3, 3);
+    const copy = (
+      world as unknown as { structureLines: Map<string, { sprites: Sprite[] }> }
+    ).structureLines.get('station:1')!.sprites[0];
+    renderCulls(world, -9000);
+    expect(copy.culled).toBe(true);
+    world.setAtmosphereTint(night);
+    expect(copy.tint).toBe(night);
+  });
+});
+
 describe('the edge strip', () => {
   /** Flat ground past `map`, as its worker hands it over. */
   const shapeOf = (map: GameMap, regions: RegionState) => {
@@ -1446,6 +1510,28 @@ describe('the edge strip', () => {
     expect(world.stripBack.tint).toBe(0xffffff);
     world.setAtmosphereTint(0xffffff);
     expect(world.stripFront.tint).toBe(0xffffff);
+  });
+
+  it('lays the night and the light of the water under all that stands in it or crosses it', () => {
+    const world = wholeWorld(emptyMap(1, 6, 6)),
+      light = new Container(),
+      night = new Container();
+    Object.assign(world, { water: { light } });
+    world.layNight(night);
+    const at = (c: Container) => world.root.getChildIndex(c),
+      { piers, spanShade, trainShade } = world as unknown as Record<string, Container>,
+      over = [piers, world.platforms, world.track, world.crossings, spanShade, trainShade];
+    expect(at(light)).toBe(at(night) + 1);
+    for (const c of [world.landscape.root, world.ground, world.bores.wet])
+      expect(at(c)).toBeLessThan(at(night));
+    for (const c of [...over, world.lights, world.objects])
+      expect(at(c)).toBeGreaterThan(at(light));
+    // every flat layer between the night and what takes the night by itself is dyed with it
+    const flat = world.root.children.slice(at(light) + 1, at(world.harvest.layer));
+    world.tintDecks(0x6e80bf, 1);
+    for (const c of flat) expect(c.tint, c.label).toBe(0x6e80bf);
+    world.tintDecks(0x6e80bf, 0);
+    for (const c of flat) expect(c.tint, c.label).toBe(0xffffff);
   });
 });
 
@@ -2650,6 +2736,7 @@ describe('the town paving handed to the painter', () => {
       groundFits: new Map(),
       footings: new Map(),
       groundSprites: [],
+      groundFrames: [],
       texturedParts: new Map(),
       landscape: {
         setCity: (_tiles: Set<number>, steps: readonly number[]) => handed.push(steps),
@@ -2787,6 +2874,7 @@ describe('the paving of a town the simulation raises, as the game hands it over'
       groundFits: new Map(),
       footings: new Map(),
       groundSprites: [],
+      groundFrames: [],
       texturedParts: new Map(),
       landscape: {
         setCity: (tiles: ReadonlySet<number>, steps: readonly number[]) =>

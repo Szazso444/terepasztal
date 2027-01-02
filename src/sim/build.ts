@@ -1,4 +1,4 @@
-import { DIRS, DIR_DX, DIR_DY, Dir, rotateDir, tileToWorld } from '../engine/iso';
+import { DIRS, DIR_DX, DIR_DY, Dir, rotateDir, TILE_H, TILE_W, tileToWorld } from '../engine/iso';
 import { Terrain, TERRAIN_NAMES, inBounds, terrainAt, type GameMap } from '../world/tiles';
 import { NO_LEVEL, levelAt, tileLevels } from '../world/elevation';
 import { reshape, type Reshape } from '../world/reshape';
@@ -12,6 +12,10 @@ import {
   isUnitKind,
   memberClear,
   makePiece,
+  boreColumns,
+  BELOW,
+  surfaceY,
+  type Bore,
   networkOf,
   portClass,
   classesJoin,
@@ -20,8 +24,20 @@ import {
   type TrackItem,
   type TrackKind,
   type TrackPiece,
+  type TrackTuple,
 } from '../world/track';
 import { nearAnchor, type SwitchForm } from '../world/trackGeom';
+import {
+  ABOVE,
+  BORE_RAMP,
+  isOff,
+  levelOf,
+  levelOfStretch,
+  offsetOf,
+  onRampOf,
+  rampOf,
+  type BorePiece,
+} from '../world/below';
 import { DIR_DX as DDX, DIR_DY as DDY, opposite } from '../engine/iso';
 import { SUPPLY_DEFS, type Catenary, type SupplyKind } from './catenary';
 import { TrackWear } from './wear';
@@ -82,6 +98,7 @@ import { hasGlobalStock, offeredInMode } from './gameMode';
 import { wrapRotation } from './rotation';
 import { facingRotations } from './facing';
 import { FAIRWAY, jettyTiles } from './harbour';
+import { StationIndex } from './stationIndex';
 import { STR } from '../strings';
 import { cargoWord } from './cargo';
 import {
@@ -94,8 +111,39 @@ import {
   spanLevel,
   strongerBridge,
 } from './bridges';
-import { PYLON_GAP } from './power';
-import { climbAxes, rampReach, supportedDeck } from '../world/railProfile';
+import { PYLON_GAP, powerLinks, powerNodes, type PowerNode } from './power';
+import {
+  rampLength,
+  fitsUnder,
+  topUnderDeck,
+  type Lower,
+  minRise,
+  structureTop,
+  LOWER_TOPS,
+  MAX_RISE,
+  STANDARD_RISE,
+  M_PX,
+  POLE_AT,
+  SUPPORTS,
+  TILE_METRES,
+  wireClearance,
+  type UpperLine,
+} from '../world/clearance';
+import {
+  climbAxes,
+  railLevel,
+  railProfile,
+  rampReach,
+  supportedDeck,
+  type RailBed,
+} from '../world/railProfile';
+import {
+  NO_OVERPASSES,
+  planOverpasses,
+  passingOver,
+  type OverpassGround,
+  type Overpasses,
+} from '../world/overpass';
 import { sfx } from '../engine/audio';
 import { planReclass, type PieceChange, type ReclassDir } from '../world/reclass';
 import { continuesLine, onRails, stone } from './mountainTrack';
@@ -129,9 +177,9 @@ const trackData = content.track;
 export type { DecorDef };
 export const DECOR_DEFS: DecorDef[] = content.decor;
 export function decorDef(id: string): DecorDef {
-  const d = DECOR_DEFS.find((x) => x.id === id);
-  if (!d) throw new Error(`unknown decor ${id}`);
-  return d;
+  // a plain walk, as `stationDef`: the step asks for every decor, and `find` would make a closure
+  for (let i = 0; i < DECOR_DEFS.length; i++) if (DECOR_DEFS[i].id === id) return DECOR_DEFS[i];
+  throw new Error(`unknown decor ${id}`);
 }
 export interface Decor {
   id: string;
@@ -176,16 +224,31 @@ export interface PlacementCheck {
   site?: boolean;
   /** refused for want of goods: what the store looked at lacks of them (the reason names it in words) */
   missing?: Cost;
+  /**
+   * goods given back when it is built, past what `cost` took off: the standing track it goes over
+   * gives more of them than it takes (`Builder.netted`)
+   */
+  back?: Cost;
 }
 
 /** Where the houses keep their works, which the builder cannot reach: set by `HouseRegistry`. */
 export interface HouseWorks {
+  /** the level of the house at the tile, which is how high it stands */
+  level(x: number, y: number): number;
   /** the town council put the house up (it does not raise the player's repeat price) */
   byCouncil(x: number, y: number): boolean;
   /** the work on the house at the tile, if any */
   at(x: number, y: number): Work | undefined;
   /** put a work on the house just placed at the tile */
   set(x: number, y: number, work: Work): void;
+}
+
+/** What a bridge's deck has to clear on one tile: how high it reaches over the level it stands on. */
+interface DeckTop {
+  top: number;
+  base: number;
+  /** what to say where no rise clears it */
+  why?: string;
 }
 
 /**
@@ -312,9 +375,26 @@ function salvageLeft(was: TrackPiece, now: Pick<TrackPiece, 'kind' | 'cls' | 'cl
   return share < 1 ? share : undefined;
 }
 
+/**
+ * The spans the wires hang between the poles and pylons among `decor` and the works among
+ * `buildings`, one going up or being upgraded included, as it will be wired.
+ */
+function powerLinksOf(
+  decor: Iterable<Decor>,
+  buildings: Iterable<Building>,
+): [PowerNode, PowerNode][] {
+  const nodes = powerNodes(
+    decor,
+    [...buildings].map((b) => ({ ...b, work: undefined })),
+  );
+  return powerLinks(nodes).map(([a, b]) => [nodes[a], nodes[b]]);
+}
+
 /** Placement rules, resource costs and refunds for track, stations, decor and buildings. */
 export class Builder {
   readonly stations: Station[] = [];
+  /** `stations` looked up by id and tile (`stationById`, `stationAt`, `jettyAt`) */
+  private readonly stationIndex = new StationIndex(this.stations);
   /** signals, towers, coaling stages, power poles keyed by tile */
   readonly decor = new Map<number, Decor>();
   /**
@@ -322,6 +402,8 @@ export class Builder {
    * cover (`buildingAt`)
    */
   readonly buildings: BuildingMap;
+  /** the stretches below that stand (src/world/below.ts) */
+  readonly bores: Bore[] = [];
   /** editor mode: no costs, no region or tier locks */
   free = false;
   /**
@@ -373,6 +455,14 @@ export class Builder {
   onGroundChanged: ((changes: readonly GroundChange[]) => void) | null = null;
   /** fired when an undo gave a tile back the props track or a structure took off it */
   onPropsBack: ((x: number, y: number) => void) | null = null;
+  /** the overpass plan as last worked out, and what it was worked out from */
+  private plan: Overpasses = NO_OVERPASSES;
+  private planFrom: readonly number[] = [];
+  /** the beds of the track as it stands, and the plan they were worked out under */
+  private beds: Map<number, RailBed> | null = null;
+  private bedsFrom: readonly number[] | null = null;
+  /** bumped when a station, a works or the ground changes, which the plan reads beside the track */
+  private builtStamp = 0;
   /** fired when a road is laid on or taken off a tile (`placeRoad`, `removeRoad`) */
   onRoadChanged: ((x: number, y: number) => void) | null = null;
   /** electrification overlay (set by the game) */
@@ -414,6 +504,7 @@ export class Builder {
   ) {
     this.buildings = new BuildingMap(map.w, map.h);
     this.wear = new TrackWear(track, this);
+    track.lifts = (x, y) => this.overpasses().decks.has(this.key(x, y));
     // two facing switches run into each other on one level, on the same side of a tunnel's wall
     track.mayJoin = (a, b) =>
       (this.deckAt(a.x, a.y) ?? this.railAt(a.x, a.y)) ===
@@ -422,14 +513,101 @@ export class Builder {
   }
 
   // ------------------------------------------------------------------ helpers
+  /**
+   * Where the guideway rises over a railway (`planOverpasses`), worked out anew only when the
+   * track, what stands beside it or the ground has changed.
+   */
+  overpasses(): Overpasses {
+    // asked for every tile a train holds: compared number by number, with nothing made
+    const from = this.planFrom;
+    if (
+      from[0] !== this.track.version ||
+      from[1] !== this.builtStamp ||
+      from[2] !== this.stations.length ||
+      from[3] !== this.buildings.size ||
+      from[4] !== this.underground.version ||
+      from[5] !== this.roads.version
+    ) {
+      this.planFrom = [
+        this.track.version,
+        this.builtStamp,
+        this.stations.length,
+        this.buildings.size,
+        this.underground.version,
+        this.roads.version,
+      ];
+      this.plan = this.clearOfWires();
+    }
+    return this.plan;
+  }
+  /**
+   * The plan for the track as it stands, every line it lifts clear of the wires: where one would
+   * run into a span (a blocker taken away beside an old crossing can let it rise), it stays down.
+   */
+  private clearOfWires(): Overpasses {
+    const hit = new Set<number>(),
+      links = powerLinksOf(this.decor.values(), this.buildings.values());
+    let plan = planOverpasses(this.map, this.track, this.overpassGround());
+    for (let round = 0; round < 8 && links.length && plan.raised.size; round++) {
+      this.bedsFrom = null;
+      const k = this.wiresHit(this.track, plan, links);
+      if (k === null || !plan.raised.has(k)) break;
+      hit.add(k);
+      plan = planOverpasses(this.map, this.track, this.overpassGround(this.track, hit));
+    }
+    this.bedsFrom = null;
+    return plan;
+  }
+  /** What keeps the guideway on the level: see `OverpassGround`. */
+  overpassGround(track = this.track, blocked: ReadonlySet<number> = new Set()): OverpassGround {
+    const tunnel = (x: number, y: number) =>
+        this.underground.isDug(x, y) || this.underground.isCut(x, y),
+      station = (x: number, y: number) =>
+        !!this.stationAt(x, y) || !!this.stationForTrackTile(x, y);
+    // a pole with wires on it holds its tile down, as does a wire a line would run into
+    let wired: Set<number> | null = null;
+    const held = (x: number, y: number) => {
+      wired ??= this.wiredPoles();
+      const k = this.key(x, y);
+      return wired.has(k) || blocked.has(k);
+    };
+    return {
+      // a pole or a bridge's deck stands as high as a longer ramp would be: the hump stays short
+      cramped: (x, y) => {
+        const d = this.decorAt(x, y),
+          def = d && decorDef(d.id);
+        return !!def?.power || !!def?.highVoltage || this.decksOver(x, y).length > 0;
+      },
+      stays: (x, y) =>
+        station(x, y) ||
+        this.deckAt(x, y) !== undefined ||
+        tunnel(x, y) ||
+        held(x, y) ||
+        !!track.get(x, y)?.bore,
+      flat: (x, y) => station(x, y) || tunnel(x, y) || held(x, y),
+      road: (x, y) => this.roads.has(x, y),
+      bridge: (x, y) => !!this.bridgeAt(x, y),
+      drilled: this.underground,
+      deck: this.deckAt,
+    };
+  }
+  /**
+   * A station is gone: where that may let a guideway rise, the track counts as changed, as its
+   * trains meet at different places from now on. Nothing else built lifts or lowers one: what
+   * would is refused.
+   */
+  private replanWithout() {
+    for (const p of this.track.pieces.values())
+      if (p.cls === 'maglev' || p.cls === 'hyperloop' || p.cls2 === 'maglev') {
+        this.track.version++;
+        return;
+      }
+  }
   private key(x: number, y: number) {
     return y * this.map.w + x;
   }
   stationAt(x: number, y: number): Station | undefined {
-    // a plain loop: the train renderer asks for every sprite, every frame
-    const list = this.stations;
-    for (let i = 0; i < list.length; i++) if (list[i].covers(x, y)) return list[i];
-    return undefined;
+    return this.stationIndex.covering(x, y);
   }
   depots() {
     return this.stations.filter((s) => s.def.depot);
@@ -453,7 +631,7 @@ export class Builder {
     return 1 + Math.floor(this.regions.landCount() / 9);
   }
   stationById(id: number) {
-    return this.stations.find((s) => s.id === id);
+    return this.stationIndex.byId(id);
   }
   decorAt(x: number, y: number): Decor | undefined {
     return this.decor.get(this.key(x, y));
@@ -470,7 +648,7 @@ export class Builder {
   private deckAt = (x: number, y: number) => this.platformAt(x, y)?.deck;
   /** A tile a ramp cannot lift: a road crosses it, or a station stands on its rail. */
   private staysLevel = (x: number, y: number) =>
-    this.roads.has(x, y) || !!this.stationForTrackTile(x, y);
+    this.roads.has(x, y) || !!this.stationForTrackTile(x, y) || !!this.track.get(x, y)?.bore;
   /**
    * Whether the bridge at (x, y) can rise one height, and what it costs: half a platform's price
    * per platform (`RAISE_SHARE`). It is refused at `MAX_DECK_HEIGHT`, where a road or station
@@ -502,29 +680,46 @@ export class Builder {
         (tx, ty) => this.deckAt(tx, ty) !== undefined,
       );
     if (split || reach.blocked.length) return no(why.ramp);
+    // a line that passes over rises with the deck under it, where there is room
+    const low = this.raisedRefusal(span, deck);
+    if (low) return no(low);
     if ([...span, ...reach.climbs].some((t) => this.busy?.(t.x, t.y))) return no(why.train);
+    // a deck raised under a bridge of a stretch would come up into it
+    if ([...span, ...reach.climbs].some((t) => this.decksOver(t.x, t.y).length))
+      return no(STR.build.underBridge);
     const cost: Cost = {};
     for (const p of span)
       for (const [k, v] of Object.entries(this.priced(buildingDef(p.id).cost, RAISE_SHARE)))
         cost[k] = (cost[k] ?? 0) + v;
     return this.affordable(cost, x, y);
   }
+  /** Why the lines that pass over could not rise with these platforms at `deck`, or null. */
+  private raisedRefusal(span: readonly { x: number; y: number }[], deck: number): string | null {
+    if (!this.overpasses().decks.size) return null;
+    const lifted = new Set(span.map((p) => this.key(p.x, p.y))),
+      ground = this.overpassGround(),
+      plan = planOverpasses(this.map, this.track, {
+        ...ground,
+        // judged as it will be: no ramp stands on a platform with a height of its own
+        stays: (x, y) => lifted.has(this.key(x, y)) || !!ground.stays?.(x, y),
+        deck: (x, y) => (lifted.has(this.key(x, y)) ? deck : ground.deck?.(x, y)),
+      });
+    return this.planRefusal(this.track, plan, [], (x, y) => this.roads.has(x, y));
+  }
   /**
    * Lift the whole bridge at (x, y) one height, its stored height from then on. The approaches
    * ramp up by themselves (railProfile); capacity levels stay as they are.
    */
   raiseSpan(x: number, y: number): boolean {
+    return this.sweeping(() => this.raiseSpanNow(x, y));
+  }
+  private raiseSpanNow(x: number, y: number): boolean {
     const c = this.checkRaise(x, y);
     if (!c.ok || !this.pay(c, x, y)) {
       sfx('build.invalid');
       return false;
     }
-    const span = connectedPlatforms(this, this.platformAt(x, y)!),
-      deck = spanLevel(this, span) + 1;
-    for (const p of span) {
-      this.log?.deck(p);
-      this.setDeck(p, deck);
-    }
+    this.liftSpan(x, y);
     sfx('build.place');
     return true;
   }
@@ -550,6 +745,9 @@ export class Builder {
   }
   /** Bring the whole bridge at (x, y) down one height; at its lowest it is automatic again. */
   lowerSpan(x: number, y: number): boolean {
+    return this.sweeping(() => this.lowerSpanNow(x, y));
+  }
+  private lowerSpanNow(x: number, y: number): boolean {
     if (!this.checkLower(x, y).ok) {
       sfx('build.invalid');
       return false;
@@ -588,10 +786,12 @@ export class Builder {
   }
   refreshBridgeCapacity(x: number, y: number) {
     const p = this.track.get(x, y);
+    // a platform under piers carries nothing
     if (p)
-      p.bridgeCapacity = this.bridgeAt(x, y)
-        ? (bridgeCapacity(this.bridgeAt(x, y)!) ?? undefined)
-        : undefined;
+      p.bridgeCapacity =
+        this.bridgeAt(x, y) && !this.onPiersAt(x, y)
+          ? (bridgeCapacity(this.bridgeAt(x, y)!) ?? undefined)
+          : undefined;
   }
   /**
    * Derive again what the builder keeps of finished research: the capacity on the track of every
@@ -777,12 +977,15 @@ export class Builder {
    * stores are derived again, as they follow the stations (`StoreRegistry.refresh`).
    */
   private stationChanged(s: Station, removed: boolean) {
+    this.builtStamp++;
+    if (removed) this.replanWithout();
     this.wear.invalidateGates();
     this.onStationChanged?.(s, removed);
     this.stores.refresh();
   }
   /** A works or a platform changed: it is told; a power plant also changes the grid's cap. */
   private buildingChanged(b: Building, removed: boolean) {
+    this.builtStamp++;
     this.onBuildingChanged?.(b, removed);
     if (mayGivePower(b.id)) this.stores.refresh();
   }
@@ -864,11 +1067,13 @@ export class Builder {
     });
     return out;
   }
-  private eachCrew(add: (x: number, y: number, crew: number) => void) {
+  /** `crewSites` without the list, for the step: a site with no crew is handed over too. */
+  eachCrew(add: (x: number, y: number, crew: number) => void) {
     for (const s of this.stations) add(s.x, s.y, s.crew);
-    for (const d of this.decor.values()) add(d.x, d.y, decorDef(d.id).crew);
-    for (const b of this.buildings.values())
+    this.decor.forEach((d) => add(d.x, d.y, decorDef(d.id).crew));
+    this.buildings.forEach((b) => {
       if (!shutByWork(b.work, buildingLevel(b))) add(b.x, b.y, buildingDef(b.id).crew);
+    });
   }
   /** Crew of everything built, `crewSites` added up (trains add their own). */
   crewTotal() {
@@ -1237,9 +1442,10 @@ export class Builder {
     replace: boolean,
     clear = false,
     freed = false,
+    /** the piece stands on piers of its own: a guideway or a tube with no rails under it */
+    piers = false,
   ): string | null {
     const kind = item.kind;
-    const tube = item.cls === 'hyperloop';
     if (!inBounds(this.map, x, y)) return STR.build.offMap;
     if (!this.unlocked(x, y)) return this.lockedReason(x, y);
     // a landmark's tiles hold no track, not even a clear member of a curve
@@ -1247,9 +1453,9 @@ export class Builder {
     const t = terrainAt(this.map, x, y);
     // no track on a glacier, of any kind: the one ground it never crosses
     if (t === Terrain.Ice) return STR.build.nothingOn.ice;
-    // a straight of the tube stands on its pylons in the water; a crossing has a line under it
+    // the guideway and the tube stand in the water on their own piers; rails want a bridge
     if (t === Terrain.Water && kind !== 'bridge' && !this.bridgeAt(x, y)) {
-      if (!(tube && kind === 'straight')) return STR.build.needBridge;
+      if (!piers) return STR.build.needBridge;
       if (this.jettyAt(x, y)) return STR.build.occupied;
     }
     if (t !== Terrain.Water && kind === 'bridge') return STR.build.bridgeOnWater;
@@ -1263,12 +1469,19 @@ export class Builder {
         (this.buildingAt(x, y) && !this.bridgeAt(x, y)))
     )
       return STR.build.occupied;
-    if (!clear && st && !this.runsThrough(st, item, rot)) return STR.build.depotThrough;
-    // a platform carries rail or a road, never both: no level crossing on a bridge (#493)
-    if (this.bridgeAt(x, y) && this.roads.has(x, y)) return STR.build.bridgeCarriesRoad;
+    if (!clear && st && !this.runsThrough(st, item, rot)) {
+      // a guideway or a tube over another line is refused for what it is
+      const over = kind === 'crossing' && (item.cls === 'maglev' || item.cls === 'hyperloop');
+      return over ? STR.build.crossStation : STR.build.depotThrough;
+    }
+    // a platform carries rail or a road, never both: no level crossing on a bridge (#493). What
+    // stands on its own piers passes over a road's bridge
+    if (this.bridgeAt(x, y) && this.roads.has(x, y) && !(piers && kind === 'straight'))
+      return STR.build.bridgeCarriesRoad;
     const dec = this.decorAt(x, y);
     if (dec && !clear && !decorDef(dec.id).onTrack) return STR.build.occupied;
     const existing = this.track.get(x, y);
+    if (existing?.bore) return STR.build.boreRamp;
     // a wide piece needs its whole footprint free of track; a one-tile piece may replace another
     // one-tile piece (outside a line) but never a member of a wide one
     if (existing && !freed && (!anchor || existing.unit || !replace)) return STR.build.trackInWay;
@@ -1282,7 +1495,46 @@ export class Builder {
    */
   checkTrack(x: number, y: number, item: TrackItem, rot = 0): PlacementCheck {
     const c = this.trackRules(x, y, item, rot, true);
-    return c.ok ? this.affordable(c.cost, x, y) : c;
+    if (!c.ok) return c;
+    // a one-tile piece goes over the one there, as `placeTrack` lays it
+    const old = isUnitKind(item.kind, item.cls) ? undefined : this.track.get(x, y),
+      n =
+        old && !this.standing(x, y, item, rot)
+          ? this.netted(c.cost, this.givenBack(old, this.trackRefundRate(old), x, y))
+          : { cost: c.cost };
+    return { ...this.affordable(n.cost, x, y), ...(n.back && { back: n.back }) };
+  }
+  /**
+   * What the track `p` on (x, y) gives back at `rate`, good by good, as taking it in would
+   * (`intakeAt`): nothing where no store takes it.
+   */
+  private givenBack(p: TrackPiece, rate: number, x: number, y: number): Cost {
+    const out: Cost = {};
+    if (this.free || !this.intakeAt(x, y)) return out;
+    for (const [k, v] of Object.entries(pieceCost(p.kind, p.cls, p.cls2))) {
+      const n = Math.floor(v * rate);
+      if (n > 0) out[k] = n;
+    }
+    return out;
+  }
+  /**
+   * The one place a price meets what is given back for it: `cost` less `back`, which is what the
+   * stores are asked for and what every preview shows, and what is left of `back` over that.
+   */
+  netted(cost: Cost, back: Cost): { cost: Cost; back?: Cost } {
+    const net: Cost = { ...cost },
+      over: Cost = {};
+    for (const [k, v] of Object.entries(back)) {
+      const d = (net[k] ?? 0) - v;
+      if (d > 0) net[k] = d;
+      else delete net[k];
+      if (d < 0) over[k] = -d;
+    }
+    return { cost: net, ...(Object.keys(over).length && { back: over }) };
+  }
+  /** Take in what a build gives back past its price. */
+  private giveBack(back: Cost | undefined, x: number, y: number) {
+    if (back) this.intakeAt(x, y)?.refund(back, 1, true);
   }
   /**
    * Why a piece of line `cls` (and `cls2`, for a crossing) may not stand on `tiles`: one of them
@@ -1297,6 +1549,295 @@ export class Builder {
       const deck = this.bridgeAt(t.x, t.y);
       const why = deck && bridgeRefusal(deck, cls2 ? [cls, cls2] : [cls]);
       if (why) return why;
+    }
+    return null;
+  }
+  /** The track as it would stand with a piece laid, the switches around it formed as they will be. */
+  private trackWith(x: number, y: number, item: TrackItem, rot: number): TrackGraph {
+    const after = new TrackGraph(this.map.w, this.map.h);
+    after.mayJoin = this.track.mayJoin;
+    after.copyFrom(this.track);
+    const site = this.switchSite(x, y, item, rot),
+      partner = item.kind === 'switch' ? this.track.nearPartner(x, y, rot, item.cls) : null,
+      tiles: { x: number; y: number }[] = [];
+    if (partner?.full) {
+      const { full, other, form } = partner;
+      tiles.push(...after.removeAt(full.x, full.y));
+      after.place(other.x, other.y, 'switch', other.rot, item.cls, undefined, form);
+    }
+    tiles.push(...after.place(site.x, site.y, item.kind, rot, item.cls, item.cls2, site.form));
+    after.refreshSwitchForms(tiles);
+    return after;
+  }
+  /**
+   * Why a piece would leave no room where one line passes over another, or null (`planRefusal`).
+   * (x, y) is where the piece is held, `tiles` its footprint.
+   */
+  private overpassRefusal(
+    x: number,
+    y: number,
+    item: TrackItem,
+    rot: number,
+    tiles: readonly { x: number; y: number }[],
+  ): string | null {
+    const passes = (c: TrackClass | undefined) => c === 'maglev' || c === 'hyperloop';
+    if (!passes(item.cls) && !passes(item.cls2) && !this.overpasses().decks.size) return null;
+    const after = this.trackWith(x, y, item, rot),
+      plan = planOverpasses(this.map, after, this.overpassGround());
+    return this.planRefusal(after, plan, tiles, (tx, ty) => this.roads.has(tx, ty));
+  }
+  /**
+   * Why the track and the roads may not stand as `after`, `plan` and `road` have them with `tiles`
+   * newly built on, or null: whatever is built there passes over what it meets with room to, no
+   * passage that stands comes down, and the wires clear what passes overhead.
+   */
+  private planRefusal(
+    after: TrackGraph,
+    plan: Overpasses,
+    tiles: readonly { x: number; y: number }[],
+    road: (x: number, y: number) => boolean,
+  ): string | null {
+    const tunnel = (k: number) => {
+        const x = k % this.map.w,
+          y = Math.floor(k / this.map.w);
+        return this.underground.isDug(x, y) || this.underground.isCut(x, y);
+      },
+      wired = this.wiredPoles(),
+      pole = (k: number | undefined) =>
+        k !== undefined && wired.has(k)
+          ? STR.build.atTile(STR.build.poleInWay, k % this.map.w, Math.floor(k / this.map.w))
+          : null,
+      why = (k: number) => {
+        const x = k % this.map.w,
+          y = Math.floor(k / this.map.w);
+        if (this.stationAt(x, y) || this.stationForTrackTile(x, y)) return STR.build.crossStation;
+        if (tunnel(k)) return STR.build.crossTunnel;
+        const inWay = plan.stopped.get(k),
+          named = pole(k) ?? pole(inWay);
+        if (named) return named;
+        if (inWay !== undefined && tunnel(inWay)) return STR.build.rampIntoCutting;
+        const missing = plan.short.get(k);
+        return missing ? STR.build.noRampRoom(missing) : STR.build.tooHigh;
+      };
+    const fresh = new Set(tiles.map((t) => this.key(t.x, t.y)));
+    for (const t of tiles) {
+      const k = this.key(t.x, t.y);
+      if (passingOver(after.get(t.x, t.y), road(t.x, t.y)) && !plan.decks.has(k)) return why(k);
+    }
+    for (const k of this.overpasses().decks.keys()) {
+      const x = k % this.map.w,
+        y = Math.floor(k / this.map.w);
+      if (!plan.decks.has(k) && !fresh.has(k) && passingOver(after.pieces.get(k), road(x, y)))
+        return (
+          pole(k) ??
+          pole(plan.stopped.get(k)) ??
+          ([...fresh].some(tunnel) ? STR.build.rampIntoCutting : STR.build.intoRamp)
+        );
+    }
+    // a pole the line would pass over is taken away, unless wires hang on it
+    const under = new Set(this.polesUnder(this.track, this.overpasses())),
+      doomed = this.polesUnder(after, plan).filter((d) => !under.has(d)),
+      links = powerLinksOf(this.decor.values(), this.buildings.values());
+    for (const d of doomed) {
+      const named = pole(this.key(d.x, d.y));
+      if (named) return named;
+    }
+    // a hump of the old kind does not rise into a bridge
+    for (const k of plan.raised) {
+      const x = k % this.map.w,
+        y = Math.floor(k / this.map.w);
+      if (!this.overpasses().raised.has(k) && this.decksOver(x, y).length)
+        return STR.build.underBridge;
+    }
+    return this.wiresRefusal(after, plan, links);
+  }
+  /** The tiles of the power poles that have wires on them. */
+  private wiredPoles(): Set<number> {
+    const out = new Set<number>();
+    for (const link of powerLinksOf(this.decor.values(), this.buildings.values()))
+      for (const n of link) if (!n.plant && !n.battery && !n.pylon) out.add(this.key(n.x, n.y));
+    return out;
+  }
+  /** The power poles on tiles where a line stands overhead, as `track` and `plan` have them. */
+  private polesUnder(track: TrackGraph, plan: Overpasses): Decor[] {
+    const out: Decor[] = [];
+    for (const [k, d] of this.decor)
+      if (
+        decorDef(d.id).power &&
+        (track.pieces.get(k)?.cls === 'hyperloop' ||
+          plan.raised.has(k) ||
+          this.decksOver(d.x, d.y).length)
+      )
+        out.push(d);
+    return out;
+  }
+  /**
+   * Change the world: a pole it puts under a line goes, as a tree does. Every change that can lift
+   * a line or lay one runs through here; one with wires on it holds the line off instead.
+   */
+  private sweeping<T>(change: () => T): T {
+    const poles = [...this.decor.values()].some((d) => decorDef(d.id).power);
+    if (!poles) return change();
+    const under = new Set(this.polesUnder(this.track, this.overpasses())),
+      out = change();
+    for (const d of this.polesUnder(this.track, this.overpasses()))
+      if (!under.has(d)) this.removeDecor(d.x, d.y);
+    return out;
+  }
+  /**
+   * Why a platform may not be put under the guideway or the tube that stands over (x, y), or null:
+   * a line that passes over another beside it keeps its room.
+   */
+  private platformRefusal(tiles: readonly { x: number; y: number }[]): string | null {
+    const put = new Set(tiles.map((t) => this.key(t.x, t.y))),
+      ground = this.overpassGround(),
+      plan = planOverpasses(this.map, this.track, {
+        ...ground,
+        bridge: (x, y) => put.has(this.key(x, y)) || !!ground.bridge?.(x, y),
+      });
+    return this.planRefusal(this.track, plan, [], (x, y) => this.roads.has(x, y));
+  }
+  /** Does a guideway or a tube stand over (x, y) on piers, with no rails there? */
+  private onPiersAt(x: number, y: number): boolean {
+    const p = this.track.get(x, y),
+      above = (c: TrackClass | undefined) => c === 'maglev' || c === 'hyperloop';
+    return !!p && above(p.cls) && (p.kind !== 'crossing' || above(p.cls2));
+  }
+  /** Why a road on (x, y) would not fit under the guideway or the tube that runs there, or null. */
+  private underRefusal(x: number, y: number, roads: Roads): string | null {
+    const cls = this.track.get(x, y)?.cls;
+    if (cls !== 'maglev' && cls !== 'hyperloop') return null;
+    const road = (rx: number, ry: number) => (rx === x && ry === y) || roads.has(rx, ry),
+      plan = planOverpasses(this.map, this.track, { ...this.overpassGround(), road });
+    return this.planRefusal(this.track, plan, [{ x, y }], road);
+  }
+  /** Why no pole or pylon may stand on (x, y) for the lines that pass over others, or null. */
+  private poleRefusal(x: number, y: number, defId: string): string | null {
+    // a mast would stand up through the tube, the raised beam or a bridge
+    if (
+      this.track.get(x, y)?.cls === 'hyperloop' ||
+      this.raisedAt(x, y) ||
+      this.decksOver(x, y).length
+    )
+      return STR.build.poleUnder;
+    const links = powerLinksOf(
+      [...this.decor.values(), { id: defId, x, y, rot: 0 }],
+      this.buildings.values(),
+    ).filter(([a, b]) => (a.x === x && a.y === y) || (b.x === x && b.y === y));
+    return this.wiresRefusal(this.track, this.overpasses(), links);
+  }
+  /** Why no works that is wired may stand at (x, y), for the wires it would hang, or null. */
+  private hookupRefusal(x: number, y: number, defId: string, rot: number): string | null {
+    const def = buildingDef(defId),
+      b: Building = { id: defId, x, y, rot, acc: 0, active: false, rate: 0 };
+    if (!def.substation && !givesPower(b)) return null;
+    const links = powerLinksOf(this.decor.values(), [...this.buildings.values(), b]).filter(
+      ([p, q]) => (p.x === x && p.y === y) || (q.x === x && q.y === y),
+    );
+    return this.wiresRefusal(this.track, this.overpasses(), links);
+  }
+  /** Is the guideway's bed off the ground on (x, y)? */
+  raisedAt(x: number, y: number): boolean {
+    return this.overpasses().raised.has(this.key(x, y));
+  }
+  /**
+   * Why the wires of the spans in `links` would not clear what passes overhead, a tube or a maglev
+   * on a raised guideway, or null. Every wire of a span is judged as it is drawn, against the bed
+   * where it passes over.
+   */
+  private wiresRefusal(
+    track: TrackGraph,
+    plan: Overpasses,
+    links: readonly [PowerNode, PowerNode][],
+    /** decks not yet standing, to be judged with those that are */
+    more: readonly { x: number; y: number; cls: TrackClass; level: number }[] = [],
+  ): string | null {
+    return this.wiresHit(track, plan, links, more) === null ? null : STR.build.wiresTooLow;
+  }
+  /** The first tile a wire of `links` would run into, or null. */
+  private wiresHit(
+    track: TrackGraph,
+    plan: Overpasses,
+    links: readonly [PowerNode, PowerNode][],
+    more: readonly { x: number; y: number; cls: TrackClass; level: number }[] = [],
+  ): number | null {
+    let beds = track === this.track && this.bedsFrom === this.planFrom ? this.beds : null;
+    /** the upper line over (x, y) and the level of its bed right there, or null */
+    const overhead = (
+      x: number,
+      y: number,
+    ): { k: number; line: TrackClass; bed: number } | null => {
+      const tx = Math.round(x),
+        ty = Math.round(y);
+      // the highest bridge there
+      let deck = more.find((t) => t.x === tx && t.y === ty) as
+        { cls: TrackClass; level: number } | undefined;
+      for (const d of this.decksOver(tx, ty))
+        if (!deck || d.level > deck.level) deck = { cls: d.bore.cls, level: d.level };
+      if (deck) return { k: this.key(tx, ty), line: deck.cls, bed: deck.level };
+      const k = this.key(tx, ty),
+        piece = track.pieces.get(k),
+        line: UpperLine | null = plan.raised.has(k)
+          ? 'maglev'
+          : piece?.cls === 'hyperloop'
+            ? 'hyperloop'
+            : null;
+      if (!line || !piece) return null;
+      if (!beds) {
+        beds = railProfile(
+          this.map,
+          track,
+          (bx, by) => !!this.bridgeAt(bx, by),
+          this.underground,
+          this.deckAt,
+          plan,
+        );
+        if (track === this.track) [this.beds, this.bedsFrom] = [beds, this.planFrom];
+      }
+      // the upper line runs along the piece's first axis
+      const alongX = piece.links[0][0] === Dir.E || piece.links[0][0] === Dir.W,
+        bed = beds.get(k),
+        one = bed && ((bed.axis === 'x') === alongX ? bed : bed.cross);
+      return {
+        k,
+        line,
+        bed: one ? railLevel(one, alongX ? x : y) : levelAt(this.map, tx, ty),
+      };
+    };
+    for (const [a, b] of links) {
+      const works = [a, b].some((n) => n.plant || n.battery),
+        end = (n: PowerNode) => {
+          const pole = !n.pylon && !n.plant && !n.battery,
+            w = n.w ?? 1,
+            h = n.h ?? 1,
+            support = pole ? ('pole' as const) : ('pylon' as const),
+            x = n.x + (w - 1) / 2 + (pole ? POLE_AT.x : 0),
+            y = n.y + (h - 1) / 2 + (pole ? POLE_AT.y : 0);
+          return {
+            x,
+            y,
+            level: levelAt(this.map, n.x, n.y),
+            support,
+            // works hang their wires from gantries anywhere along their walls
+            half: n.plant || n.battery ? Math.max(w, h) / 2 : SUPPORTS[support].half / TILE_METRES,
+          };
+        },
+        p = end(a),
+        q = end(b),
+        dx = q.x - p.x,
+        dy = q.y - p.y,
+        length = Math.hypot((dx - dy) * (TILE_W / 2), (dx + dy) * (TILE_H / 2)) / M_PX,
+        steps = 16 * Math.ceil(Math.max(1, Math.abs(dx), Math.abs(dy)));
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps,
+          half = p.half + (q.half - p.half) * t;
+        for (const sx of [-half, 0, half])
+          for (const sy of [-half, 0, half]) {
+            const over = overhead(p.x + dx * t + sx, p.y + dy * t + sy);
+            if (over && (works || wireClearance(p, q, t, over.line, over.bed, length) < 0))
+              return over.k;
+          }
+      }
     }
     return null;
   }
@@ -1339,16 +1880,23 @@ export class Builder {
     // the switch it faces gives up what its narrow block does not need
     const freed = new Set(this.freedBy(x, y, item, rot).map((t) => this.key(t.x, t.y)));
     const tube = item.cls === 'hyperloop';
-    if (tube && tiles.some((t) => this.tubeAcross(t.x, t.y, rot)))
+    const above = (c: TrackClass) => c === 'maglev' || c === 'hyperloop',
+      piers = above(item.cls) && (kind !== 'crossing' || above(item.cls2 ?? item.cls));
+    if (tube && kind === 'straight' && tiles.some((t) => this.tubeAcross(t.x, t.y, rot)))
       return { ok: false, cost: {}, reason: STR.build.tubeAcross };
     for (const [i, t] of tiles.entries()) {
       const clear = wide && memberClear(kind, item.cls, rot, i, form);
       const free = freed.has(this.key(t.x, t.y));
-      const why = this.checkTrackTile(t.x, t.y, item, rot, !wide, replace, clear, free);
+      const why = this.checkTrackTile(t.x, t.y, item, rot, !wide, replace, clear, free, piers);
       if (why) return { ok: false, cost: {}, reason: why };
     }
     const inside = this.insideRefusal(tiles);
     if (inside) return { ok: false, cost: {}, reason: inside };
+    const lines = [item.cls, item.cls2 ?? item.cls];
+    for (const t of tiles) {
+      const low = this.underDeck(t.x, t.y, lines);
+      if (low) return { ok: false, cost: {}, reason: low };
+    }
     // the relief carves a cut along one axis, so nothing but a straight runs through one
     if (kind !== 'straight' && tiles.some((t) => this.underground.isCut(t.x, t.y)))
       return { ok: false, cost: {}, reason: STR.build.cutStraight };
@@ -1356,7 +1904,11 @@ export class Builder {
     if (kind !== 'straight' && tiles.some((t) => this.underground.rampAt(t.x, t.y)))
       return { ok: false, cost: {}, reason: STR.build.rampStraightOnly };
     // a platform carries only the lines its bridge does: a Trunk Line wants a stone bridge
-    const heavy = this.deckRefusal(tiles, item.cls, item.cls2);
+    // the guideway and the tube stand on piers of their own: no platform carries them
+    const carried = [item.cls, ...(kind === 'crossing' ? [item.cls2 ?? item.cls] : [])].filter(
+      (c) => !above(c),
+    );
+    const heavy = carried.length ? this.deckRefusal(tiles, carried[0], carried[1]) : null;
     if (heavy) return { ok: false, cost: {}, reason: heavy };
     // class compatibility with the neighbours the new piece would open onto
     const probe = new TrackGraph(this.map.w, this.map.h);
@@ -1425,13 +1977,22 @@ export class Builder {
           const mine = portClass(p, d),
             theirs = portClass(q, opposite(d));
           // the standard lines join each other; a separate network joins only itself
-          if (!classesJoin(mine, theirs))
-            return { ok: false, cost: {}, reason: STR.build.gaugeBreak };
+          if (!classesJoin(mine, theirs)) {
+            // a line laid over a crossing would be a third one on the tile
+            const over = kind === 'straight' && this.track.get(ax, ay)?.kind === 'crossing';
+            return {
+              ok: false,
+              cost: {},
+              reason: over ? STR.build.threeLines : STR.build.gaugeBreak,
+            };
+          }
           // a link that stands already stays, on any step; only a new one is judged
           if (this.groundCheck && !this.track.opensTo(t.x, t.y, d) && this.cliffAt(t, nx, ny))
             return { ok: false, cost: {}, reason: STR.build.tooSteep };
         }
     }
+    const low = this.overpassRefusal(x, y, item, rot, tiles);
+    if (low) return { ok: false, cost: {}, reason: low };
     let mul = 0;
     for (const t of tiles) mul = Math.max(mul, this.terrainMul(t.x, t.y, item));
     return { ok: true, cost: this.priced(pieceCost(kind, item.cls, item.cls2), mul) };
@@ -1502,8 +2063,8 @@ export class Builder {
     )
       return false;
     if (!this.pay(c, x, y)) return false;
-    if (existing) this.refundTrack(existing, x, y);
-    this.layTrack(x, y, item, rot);
+    this.giveBack(c.back, x, y);
+    this.sweeping(() => this.layTrack(x, y, item, rot));
     sfx('build.place');
     return true;
   }
@@ -1732,7 +2293,12 @@ export class Builder {
     const pieces: { x: number; y: number }[] = [];
     const cost: Cost = {};
     const seen = new Set<object>();
-    for (const t of tiles) {
+    // a stretch is mended whole, what of it cannot be pointed at with it
+    const asked = tiles.flatMap((t) => {
+      const bore = this.track.get(t.x, t.y)?.bore && this.boreAt(t.x, t.y);
+      return bore ? this.stretchTiles(bore) : [t];
+    });
+    for (const t of asked) {
       const p = this.track.get(t.x, t.y);
       if (!p || seen.has(p.wear)) continue;
       seen.add(p.wear);
@@ -1768,15 +2334,62 @@ export class Builder {
   }
   /** `keepWire`: tiles whose electric supply stays, as rail goes straight back on them. */
   removeTrack(x: number, y: number, keepWire: readonly { x: number; y: number }[] = []): boolean {
+    return this.sweeping(() => this.removeTrackNow(x, y, true, keepWire));
+  }
+  private removeTrackNow(
+    x: number,
+    y: number,
+    refunded = true,
+    keepWire: readonly { x: number; y: number }[] = [],
+  ): boolean {
     const p = this.track.get(x, y);
     if (!p) return false;
+    // a ramp or the line below goes with its whole stretch
+    if (p.bore) return this.removeBore(x, y);
     const tiles = this.track.unitTiles(x, y);
     this.clearRailside(tiles, keepWire);
     const anchor = this.track.anchorOf(x, y);
     this.log?.track(anchor.x, anchor.y, null);
     this.track.removeAt(x, y);
-    this.refundTrack(p, x, y);
+    if (refunded) this.refundTrack(p, x, y);
     this.trackChanged(tiles);
+    sfx('build.remove');
+    return true;
+  }
+  /**
+   * The player takes up the track on (x, y). A crossing gives up one of its two lines and stays a
+   * straight of the other: the line that has lost more of the track it ran on to, else the one on
+   * top. So lifting along a line takes that line out of the crossing, and leaves the other.
+   */
+  demolishTrack(x: number, y: number): boolean {
+    return this.sweeping(() => this.demolishTrackNow(x, y));
+  }
+  private demolishTrackNow(x: number, y: number): boolean {
+    const p = this.track.get(x, y);
+    if (p?.kind !== 'crossing') return this.removeTrack(x, y);
+    const joined = p.links.map(
+        (link) => link.filter((d) => this.track.connected(x, y, d as Dir)).length,
+      ),
+      top = passingOver(p, false)?.link ?? 1,
+      goes = joined[0] === joined[1] ? top : joined[0] < joined[1] ? 0 : 1,
+      stays = 1 - goes,
+      cls = stays === 0 ? p.cls : (p.cls2 ?? p.cls),
+      // an even edge (N, S) lies on the axis of rotation 0
+      rot = p.links[stays][0] % 2,
+      wear = p.wear,
+      back = pieceCost(p.kind, p.cls, p.cls2),
+      kept = pieceCost('straight', cls) as Record<string, number>,
+      rate = this.trackRefundRate(p);
+    this.log?.track(x, y, { kind: 'straight', rot, cls, ...wear });
+    this.track.place(x, y, 'straight', rot, cls);
+    this.track.get(x, y)!.wear = wear;
+    // what the straight left standing does not hold comes back
+    const spare: Record<string, number> = {};
+    for (const [k, v] of Object.entries(back)) spare[k] = Math.max(0, v - (kept[k] ?? 0));
+    if (!this.free) this.intakeAt(x, y)?.refund(spare as Cost, rate, true);
+    if (cls === 'maglev' || cls === 'hyperloop')
+      if (this.catenary?.supplyAt(x, y)) this.removeSupply(x, y);
+    this.trackChanged([{ x, y }]);
     sfx('build.remove');
     return true;
   }
@@ -1816,7 +2429,8 @@ export class Builder {
   checkLine(pieces: readonly LinePiece[]): LineCheck {
     const probe = this.probe();
     const steps: LineStep[] = [];
-    const cost: Cost = {};
+    const cost: Cost = {},
+      back: Cost = {};
     let at: number | undefined;
     for (const p of pieces) {
       const step = probe.judge(p);
@@ -1824,12 +2438,14 @@ export class Builder {
       if (!step.ok) at ??= steps.length - 1;
       if (!step.ok || step.skip) continue;
       for (const [k, v] of Object.entries(step.cost)) cost[k] = (cost[k] ?? 0) + v;
+      for (const [k, v] of Object.entries(step.back ?? {})) back[k] = (back[k] ?? 0) + v;
       probe.lay(p);
     }
-    if (at !== undefined) return { ok: false, cost, reason: steps[at].reason, at, steps };
+    const n = this.netted(cost, back);
+    if (at !== undefined) return { ok: false, ...n, reason: steps[at].reason, at, steps };
     // a line pays from its first tile
     const first = pieces[0] ?? { x: 0, y: 0 };
-    return { ...this.affordable(cost, first.x, first.y), steps };
+    return { ...this.affordable(n.cost, first.x, first.y), ...(n.back && { back: n.back }), steps };
   }
   /**
    * What tile (x, y) is to a route of `cls` running along `axis` (0 north to south, 1 east to
@@ -1844,8 +2460,13 @@ export class Builder {
     axis: 0 | 1,
   ): 'land' | 'water' | 'tunnel' | null {
     if (!inBounds(this.map, x, y) || this.track.has(x, y)) return null;
-    // the tube takes no bridge
-    if (cls !== 'hyperloop' && terrainAt(this.map, x, y) === Terrain.Water && !this.bridgeAt(x, y))
+    // the guideway and the tube take no bridge
+    if (
+      cls !== 'maglev' &&
+      cls !== 'hyperloop' &&
+      terrainAt(this.map, x, y) === Terrain.Water &&
+      !this.bridgeAt(x, y)
+    )
       return this.routeBridge([{ x, y }], cls) ? 'water' : null;
     if (this.trackRules(x, y, { kind: 'straight', cls }, axis, false).ok) return 'land';
     // ground that stands over the rail and takes none on top: the Drill's, once its age is here
@@ -1986,21 +2607,27 @@ export class Builder {
     const first = pieces[0] ?? { x: 0, y: 0 };
     if (!c.ok || !this.pay(c, first.x, first.y)) return false;
     let laid = false;
-    pieces.forEach((p, i) => {
-      if (c.steps[i].skip) return;
-      // a bridge rebuilt gives back what its removal would
-      const deck = p.kind === 'platform' ? this.platformAt(p.x, p.y) : undefined;
-      if (deck) this.refund(buildingDef(deck.id).cost, deck.x, deck.y);
-      if (p.kind === 'track' && p.replaces) {
-        const under = this.under(p);
-        for (const t of under) if (this.track.has(t.x, t.y)) this.removeTrack(t.x, t.y, under);
-      }
-      const old = p.kind === 'track' && p.over ? this.track.get(p.x, p.y) : undefined;
-      if (old) this.refund(pieceCost(old.kind, old.cls, old.cls2), p.x, p.y);
-      this.lay(p);
-      laid = true;
-    });
-    if (laid) sfx('build.place');
+    this.sweeping(() =>
+      pieces.forEach((p, i) => {
+        if (c.steps[i].skip) return;
+        // a bridge rebuilt gives back what its removal would
+        const deck = p.kind === 'platform' ? this.platformAt(p.x, p.y) : undefined;
+        if (deck) this.refund(buildingDef(deck.id).cost, deck.x, deck.y);
+        // what track stood there is in the line's price already (`judge`)
+        if (p.kind === 'track' && p.replaces) {
+          const under = this.under(p);
+          for (const t of under)
+            if (this.track.has(t.x, t.y))
+              this.sweeping(() => this.removeTrackNow(t.x, t.y, false, under));
+        }
+        this.lay(p);
+        laid = true;
+      }),
+    );
+    if (laid) {
+      this.giveBack(c.back, first.x, first.y);
+      sfx('build.place');
+    }
     return true;
   }
   /**
@@ -2017,13 +2644,36 @@ export class Builder {
       lay: (x: number, y: number, item: TrackItem, rot: number) => p.layTrack(x, y, item, rot),
     };
   }
+  /**
+   * A copy of this builder's world with the pieces of a line down, no rule asked: how the line
+   * will stand, for a ghost to be drawn from.
+   */
+  previewLine(pieces: readonly LinePiece[]): Builder {
+    const after = this.probe();
+    for (const p of pieces) if (p.kind === 'track' || !after.buildingAt(p.x, p.y)) after.lay(p);
+    return after;
+  }
   /** One piece of a line against this builder's world as it stands, without the stock. */
   private judge(p: LinePiece): LineStep {
     if (p.kind === 'track') {
       if (this.standing(p.x, p.y, p.item, p.rot)) return { ok: true, cost: {}, skip: true };
       // on a probe only: what the piece replaces is off before it is judged
-      if (p.replaces) for (const t of this.under(p)) this.track.removeAt(t.x, t.y);
-      return this.wiredStep(p, this.trackRules(p.x, p.y, p.item, p.rot, !!p.over));
+      let back: Cost = {};
+      if (p.replaces) {
+        const seen = new Set<object>();
+        for (const t of this.under(p)) {
+          const old = this.track.get(t.x, t.y);
+          if (!old || seen.has(old.wear)) continue;
+          seen.add(old.wear);
+          back = addCost(back, this.givenBack(old, this.trackRefundRate(old), t.x, t.y), 1);
+        }
+        for (const t of this.under(p)) this.track.removeAt(t.x, t.y);
+      }
+      const old = p.over ? this.track.get(p.x, p.y) : undefined,
+        c = this.wiredStep(p, this.trackRules(p.x, p.y, p.item, p.rot, !!p.over));
+      if (!c.ok) return c;
+      if (old) back = addCost(back, this.givenBack(old, rules.refundRate, p.x, p.y), 1);
+      return { ...c, ...this.netted(c.cost, back) };
     }
     if (!buildingDef(p.defId).bridge) throw new Error(`not a bridge platform: ${p.defId}`);
     const old = this.platformAt(p.x, p.y);
@@ -2100,16 +2750,16 @@ export class Builder {
    * the track, stations, decor and buildings and no callbacks. Laying on it changes none of this
    * builder's state, and it lays exactly as this builder would.
    */
-  private probe(): Builder {
+  private probe(roads = this.roads): Builder {
     const track = new TrackGraph(this.track.w, this.track.h);
-    for (const [k, p] of this.track.pieces) track.pieces.set(k, p);
+    track.copyFrom(this.track);
     const b = new Builder(
       this.map,
       this.regions,
       track,
       this.economy,
       this.stores,
-      this.roads,
+      roads,
       this.underground,
     );
     b.free = this.free;
@@ -2119,6 +2769,7 @@ export class Builder {
     b.stations.push(...this.stations);
     for (const [k, d] of this.decor) b.decor.set(k, d);
     for (const [k, w] of this.buildings) b.buildings.set(k, w);
+    b.bores.push(...this.bores);
     return b;
   }
 
@@ -2129,6 +2780,15 @@ export class Builder {
     const def = stationDef(defId);
     if (def.gauge === 'narrow' && !rules.narrowUnlocked)
       return { ok: false, cost: {}, reason: STR.build.narrowLocked };
+    if (
+      [...stationFootprint(defId, x, y, rot), ...stationGates(defId, x, y, rot)].some(
+        (t) => this.track.get(t.x, t.y)?.bore,
+      )
+    )
+      return { ok: false, cost: {}, reason: STR.build.boreRamp };
+    // a station reaches up further than a bridge leaves room for
+    if (stationFootprint(defId, x, y, rot).some((t) => this.decksOver(t.x, t.y).length))
+      return { ok: false, cost: {}, reason: STR.build.underBridge };
     for (const { x: tx, y: ty } of stationFootprint(defId, x, y, rot)) {
       if (!inBounds(this.map, tx, ty)) return { ok: false, cost: {}, reason: STR.build.offMap };
       if (!this.unlocked(tx, ty)) return { ok: false, cost: {}, reason: this.lockedReason(tx, ty) };
@@ -2177,6 +2837,10 @@ export class Builder {
       this.stationGround(def, stationFootprint(defId, x, y, rot)) ??
       this.jettyRefusal(def, x, y, rot);
     if (own) return { ok: false, cost: {}, reason: own };
+    const taken = [...stationFootprint(defId, x, y, rot), ...stationGates(defId, x, y, rot)];
+    if (taken.some((t) => this.overpasses().decks.has(this.key(t.x, t.y))))
+      return { ok: false, cost: {}, reason: STR.build.crossStation };
+    if (this.inRamps(taken)) return { ok: false, cost: {}, reason: STR.build.intoRamp };
     return this.siteCheck(
       this.priced(
         def.cost,
@@ -2185,6 +2849,20 @@ export class Builder {
       x,
       y,
     );
+  }
+  /** Would a station that takes `tiles`, its platforms' with them, bring a guideway down? */
+  private inRamps(tiles: readonly { x: number; y: number }[]): boolean {
+    const standing = this.overpasses();
+    if (!standing.decks.size) return false;
+    const taken = new Set(tiles.map((t) => this.key(t.x, t.y))),
+      ground = this.overpassGround(),
+      with_ = (rule: OverpassGround['stays']) => (x: number, y: number) =>
+        taken.has(this.key(x, y)) || !!rule?.(x, y),
+      plan = planOverpasses(this.map, this.track, {
+        stays: with_(ground.stays),
+        flat: with_(ground.flat),
+      });
+    return [...standing.decks.keys()].some((k) => !plan.decks.has(k));
   }
   /**
    * May a Tube Terminal go up over the track on (tx, ty)? Over a straight of the tube that runs
@@ -2260,9 +2938,7 @@ export class Builder {
   }
   /** The harbour whose jetty lies on (x, y): nothing else is built there. */
   jettyAt(x: number, y: number): Station | undefined {
-    return this.stations.find(
-      (s) => s.def.jetty && jettyTiles(s.def, s.x, s.y, s.rot).some((t) => t.x === x && t.y === y),
-    );
+    return this.stationIndex.jettyOn(x, y);
   }
   /** Output multiplier a harvesting station would get on a tile (1 for others). */
   harvestFactor(x: number, y: number, defId: string) {
@@ -2284,6 +2960,9 @@ export class Builder {
    */
   openingHarvest = 0;
   placeStation(x: number, y: number, defId: string, rot = 0): Station | null {
+    return this.sweeping(() => this.placeStationNow(x, y, defId, rot));
+  }
+  private placeStationNow(x: number, y: number, defId: string, rot: number): Station | null {
     const turn = wrapRotation(rot);
     const c = this.checkStation(x, y, defId, turn);
     if (!c.ok || !this.pay(c, x, y)) return null;
@@ -2311,6 +2990,9 @@ export class Builder {
     return s;
   }
   removeStation(s: Station): boolean {
+    return this.sweeping(() => this.removeStationNow(s));
+  }
+  private removeStationNow(s: Station): boolean {
     const i = this.stations.indexOf(s);
     if (i < 0) return false;
     this.log?.station(s, false);
@@ -2447,6 +3129,13 @@ export class Builder {
   /** Placement rules for decor without the price check (the reason when it cannot stand here). */
   canPlaceDecor(x: number, y: number, defId: string): string | null {
     const def = decorDef(defId);
+    if (this.track.get(x, y)?.bore) return STR.build.boreRamp;
+    if (!def.power && !def.highVoltage) {
+      const under = this.underDeck(x, y, structureTop(defId));
+      if (under) return under;
+    }
+    const low = def.power || def.highVoltage ? this.poleRefusal(x, y, defId) : null;
+    if (low) return low;
     if (!inBounds(this.map, x, y)) return STR.build.offMap;
     if (!this.unlocked(x, y)) return this.lockedReason(x, y);
     if (this.landmarks?.occupies(x, y)) return STR.build.landmark;
@@ -2517,6 +3206,9 @@ export class Builder {
     return this.free ? {} : scaleCost(decorDef(d.id).cost, rules.buildCostMul * rules.refundRate);
   }
   removeDecor(x: number, y: number): boolean {
+    return this.sweeping(() => this.removeDecorNow(x, y));
+  }
+  private removeDecorNow(x: number, y: number): boolean {
     const d = this.decorAt(x, y);
     if (!d) return false;
     this.log?.decor(d, false);
@@ -2618,6 +3310,10 @@ export class Builder {
     const old = this.weakerPlatform(x, y, defId),
       c = old ? this.rebuildRules(old, defId) : this.buildingRules(x, y, defId, rot);
     if (!c.ok) return c;
+    const low =
+      this.hookupRefusal(x, y, defId, wrapRotation(rot)) ??
+      (buildingDef(defId).bridge && this.onPiersAt(x, y) ? this.platformRefusal([{ x, y }]) : null);
+    if (low) return { ok: false, cost: {}, reason: low };
     return buildingDef(defId).bridge ? this.affordable(c.cost, x, y) : this.siteCheck(c.cost, x, y);
   }
   /** Why the age or the production chain keeps a works or a bridge from being built, or null. */
@@ -2639,6 +3335,10 @@ export class Builder {
     }
     const shut = this.defRefusal(def);
     if (shut) return { ok: false, cost: {}, reason: shut };
+    for (const t of tiles) {
+      const low = this.underDeck(t.x, t.y, structureTop(def.id));
+      if (low) return { ok: false, cost: {}, reason: low };
+    }
     // Inside a mountain (the author, 2026-12-09): with the Drill on, a works low enough to stand
     // under a floor's ceiling (`standsInside`) goes in a room, every tile of it dug on one floor and
     // none on a ramp. It asks nothing of the ground there: the room's floor is level and bare.
@@ -2670,7 +3370,10 @@ export class Builder {
       if (!room && !def.bridge && this.groundCheck && !this.groundCheck(tx, ty, 'level'))
         return { ok: false, cost: {}, reason: STR.build.notLevel };
       if (
-        (def.bridge ? this.track.has(tx, ty) : this.track.railOn(tx, ty)) ||
+        // a platform goes in under the guideway and the tube, which stand over it on piers
+        (def.bridge
+          ? this.track.has(tx, ty) && !this.onPiersAt(tx, ty)
+          : this.track.railOn(tx, ty)) ||
         this.stationAt(tx, ty) ||
         this.decorAt(tx, ty) ||
         this.buildingAt(tx, ty) ||
@@ -2721,6 +3424,18 @@ export class Builder {
       this.underground.isCut(x, y)
     );
   }
+  /** A stretch below runs through the column of (x, y): a ramp of it, or the line under it. */
+  private boreOn(x: number, y: number) {
+    return !!this.track.get(x, y)?.bore || this.track.has(x, y + BELOW) || this.deckOn(x, y);
+  }
+  /** Why `boreOn` is true: what of a stretch stands in the column. */
+  private boreReason(x: number, y: number) {
+    if (this.track.get(x, y)?.bore) return STR.build.boreRamp;
+    return this.track.has(x, y + BELOW) ? STR.build.boreHere : STR.build.underBridge;
+  }
+  private deckOn(x: number, y: number) {
+    return this.track.has(x, y + ABOVE) || this.track.has(x, y + 2 * ABOVE);
+  }
   /** Nothing on (x, y) but rail and what stands on it: a portal may look out at it. */
   private railOnly(x: number, y: number) {
     const decor = this.decorAt(x, y);
@@ -2728,7 +3443,8 @@ export class Builder {
   }
   /** Raise and Lower leave (x, y) alone: what stands on it, or a portal looking out at it. */
   private groundTaken(x: number, y: number) {
-    return this.surfaceTaken(x, y) || this.underground.fronted(x, y);
+    // ground raised under a bridge would come up into it
+    return this.surfaceTaken(x, y) || this.underground.fronted(x, y) || this.deckOn(x, y);
   }
   /**
    * What stands on (x, y) needs level ground, as `groundCheck` asks it when it is placed: a station,
@@ -2740,6 +3456,7 @@ export class Builder {
     const works = this.buildingAt(x, y),
       decor = this.decorAt(x, y),
       p = this.track.get(x, y);
+    if (p?.bore) return true;
     if (works && !buildingDef(works.id).bridge) return true;
     if (decor && !decorDef(decor.id).onTrack && !decorDef(decor.id).anyTile) return true;
     if (!p || this.bridgeAt(x, y) || this.drilled(x, y)) return false;
@@ -2759,6 +3476,7 @@ export class Builder {
     if (!inBounds(this.map, x, y)) return STR.build.offMap;
     if (!this.unlocked(x, y)) return this.lockedReason(x, y);
     if (terrainAt(this.map, x, y) === Terrain.Water) return STR.build.groundMovesWater;
+    if (this.deckOn(x, y)) return STR.build.underBridge;
     if (this.groundTaken(x, y)) return STR.build.occupied;
     if (delta < 0 && touchesWater(this.map, x, y)) return STR.build.groundBesideWater;
     if (this.holdsLevel(x, y)) return STR.build.groundBesideLevel;
@@ -2853,6 +3571,7 @@ export class Builder {
       map.terrain[k] = terrain;
     }
     if (turned) this.refreshHarvest();
+    this.builtStamp++;
     this.onGroundChanged?.(changes);
   }
 
@@ -2869,13 +3588,14 @@ export class Builder {
       this.map,
       tileLevels(this.map),
       tiles,
-      (x, y) => this.unlocked(x, y) && !this.surfaceTaken(x, y),
+      (x, y) => this.unlocked(x, y) && !this.surfaceTaken(x, y) && !this.boreOn(x, y),
       (x, y) => this.railOnly(x, y),
       (x, y) => this.holdsLevel(x, y),
       floor,
     );
     if (!plan.ok) {
       const [t] = plan.refused;
+      if (this.boreOn(t.x, t.y)) return { ...plan, reason: this.boreReason(t.x, t.y) };
       const uncharted = inBounds(this.map, t.x, t.y) && !this.unlocked(t.x, t.y);
       return uncharted ? { ...plan, reason: this.lockedReason(t.x, t.y) } : plan;
     }
@@ -2913,11 +3633,12 @@ export class Builder {
       tileLevels(this.map),
       run,
       rise,
-      (x, y) => this.unlocked(x, y) && !this.surfaceTaken(x, y),
+      (x, y) => this.unlocked(x, y) && !this.surfaceTaken(x, y) && !this.boreOn(x, y),
       (x, y) => this.holdsLevel(x, y),
     );
     if (!plan.ok) {
       const [t] = plan.refused;
+      if (this.boreOn(t.x, t.y)) return { ...plan, reason: this.boreReason(t.x, t.y) };
       const uncharted = inBounds(this.map, t.x, t.y) && !this.unlocked(t.x, t.y);
       return uncharted ? { ...plan, reason: this.lockedReason(t.x, t.y) } : plan;
     }
@@ -2956,7 +3677,7 @@ export class Builder {
       };
     });
     this.log?.dig(c, changes, paid);
-    this.setDug(c, changes, true);
+    this.sweeping(() => this.setDug(c, changes, true));
     if (c.stone > 0) this.stoneStore(c)?.add('stone', c.stone, false, true);
     sfx('build.place');
     return true;
@@ -2968,6 +3689,9 @@ export class Builder {
    * other tile.
    */
   fillDug(x: number, y: number): boolean {
+    return this.sweeping(() => this.fillDugNow(x, y));
+  }
+  private fillDugNow(x: number, y: number): boolean {
     const back = this.fillRefund(x, y);
     if (back === null) return false;
     const { underground: under } = this,
@@ -3082,6 +3806,9 @@ export class Builder {
    * a crew gets its spur to the roads, free (`connectPlace`); a bridge platform has no door.
    */
   placeBuilding(x: number, y: number, defId: string, rot = 0): Building | null {
+    return this.sweeping(() => this.placeBuildingNow(x, y, defId, rot));
+  }
+  private placeBuildingNow(x: number, y: number, defId: string, rot: number): Building | null {
     const turn = wrapRotation(rot);
     const c = this.checkBuilding(x, y, defId, turn);
     if (!c.ok || !this.pay(c, x, y)) return null;
@@ -3109,6 +3836,7 @@ export class Builder {
     }
     this.log?.building(b, true);
     this.standBuilding(b);
+    if (buildingDef(defId).bridge) this.builtUnder(x, y);
     this.onIndustryPlaced?.(x, y);
     return b;
   }
@@ -3119,6 +3847,9 @@ export class Builder {
   }
   /** Take down the works that covers (x, y), whichever tile of its footprint that is: all of it goes. */
   removeBuilding(x: number, y: number): boolean {
+    return this.sweeping(() => this.removeBuildingNow(x, y));
+  }
+  private removeBuildingNow(x: number, y: number): boolean {
     const b = this.buildingAt(x, y);
     // a platform goes only with nothing on it: its rail or its road comes off first
     if (!b || (buildingDef(b.id).bridge && (this.track.has(x, y) || this.roads.has(x, y))))
@@ -3155,13 +3886,18 @@ export class Builder {
     if (!this.unlocked(x, y)) return this.lockedReason(x, y);
     if (this.landmarks?.occupies(x, y)) return STR.build.landmark;
     if (roads.has(x, y)) return STR.build.roadHere;
+    if (this.track.get(x, y)?.bore) return STR.build.boreRamp;
     const drilled = this.railsOnly(x, y);
     if (drilled) return drilled;
+    const low = this.underDeck(x, y, LOWER_TOPS.road);
+    if (low) return low;
     const deck = this.bridgeAt(x, y);
     const bad = unbuildable(terrainAt(this.map, x, y));
     // a platform stands on water or on land, never on rock or a mountain (`buildingRules`)
     if (bad && !deck) return bad;
-    if (deck && this.track.has(x, y)) return STR.build.bridgeCarriesRail;
+    // a road goes under a straight that stands on piers, which the platform does not carry
+    const overhead = this.track.get(x, y)?.kind === 'straight' && this.onPiersAt(x, y);
+    if (deck && this.track.has(x, y) && !overhead) return STR.build.bridgeCarriesRail;
     if (deck?.deck !== undefined) return STR.build.raise.roadOnRaised;
     const dec = this.decorAt(x, y);
     if (
@@ -3170,7 +3906,7 @@ export class Builder {
       (dec && !decorDef(dec.id).onTrack)
     )
       return STR.build.roadOnBuilding;
-    return roads.trackRefusal(x, y);
+    return roads.trackRefusal(x, y) ?? this.underRefusal(x, y, roads);
   }
   /**
    * Lay a road on (x, y) and pay for it; false, with nothing paid, when `checkRoad` refuses. A
@@ -3195,9 +3931,7 @@ export class Builder {
       for (const [k, v] of Object.entries(this.priced(roadCost(), 1))) more[k] = (more[k] ?? 0) + v;
       if (!this.affordable(more, from.x, from.y).ok) continue;
       cost = more;
-      this.log?.road(t.x, t.y, true);
-      this.roads.add(t.x, t.y);
-      this.onRoadChanged?.(t.x, t.y);
+      this.sweeping(() => this.layRoad(t.x, t.y));
       this.connectNear(t.x, t.y);
       sfx('build.place');
       laid.push(t);
@@ -3218,6 +3952,9 @@ export class Builder {
    * like any other: it comes up the same way, for the same refund.
    */
   removeRoad(x: number, y: number): boolean {
+    return this.sweeping(() => this.removeRoadNow(x, y));
+  }
+  private removeRoadNow(x: number, y: number): boolean {
     if (!this.roads.has(x, y)) return false;
     this.log?.road(x, y, false);
     this.roads.remove(x, y);
@@ -3368,11 +4105,13 @@ export class Builder {
       }
     }
     if (!tiles) return [];
-    for (const t of tiles) {
-      this.log?.road(t.x, t.y, true, true);
-      this.roads.add(t.x, t.y);
-      this.onRoadChanged?.(t.x, t.y);
-    }
+    this.sweeping(() => {
+      for (const t of tiles!) {
+        this.log?.road(t.x, t.y, true, true);
+        this.roads.add(t.x, t.y);
+        this.onRoadChanged?.(t.x, t.y);
+      }
+    });
     return tiles;
   }
 
@@ -3389,12 +4128,83 @@ export class Builder {
     // a piece that comes back as it stood comes back as worn as it was
     if (piece?.health !== undefined) this.wear.setHealth(x, y, piece.health);
     if (piece?.salvage !== undefined) this.track.get(x, y)!.wear.salvage = piece.salvage;
+    if (piece?.eased) this.track.ease(x, y);
     this.trackChanged(tiles);
   }
   setSupply(x: number, y: number, kind: SupplyKind | null) {
     if (kind) this.catenary?.set(x, y, kind);
     else this.catenary?.remove(x, y);
     this.onSupplyChanged?.(x, y);
+  }
+  /** The bridge of the platform on (x, y) stands one height higher, with what follows from it. */
+  private liftSpan(x: number, y: number) {
+    const span = connectedPlatforms(this, this.platformAt(x, y)!),
+      deck = spanLevel(this, span) + 1;
+    for (const p of span) {
+      this.log?.deck(p);
+      this.setDeck(p, deck);
+      this.builtUnder(p.x, p.y);
+    }
+  }
+  /** A copy of this world with the bridge on (x, y) raised, as `raiseSpan` would leave it. */
+  previewRaised(x: number, y: number): Builder {
+    const after = this.probe();
+    // platforms of its own: raising one of the copy's must not touch this world's
+    for (const [k, w] of after.buildings) after.buildings.set(k, { ...w });
+    after.liftSpan(x, y);
+    return after;
+  }
+  /** One tile of road goes down, with all that follows from it for what passes over. */
+  private layRoad(x: number, y: number) {
+    this.log?.road(x, y, true);
+    this.roads.add(x, y);
+    this.onRoadChanged?.(x, y);
+    this.builtUnder(x, y);
+  }
+  /**
+   * A copy of this world with these roads and platforms in hand built, as building them would leave
+   * it: what a ghost shows of the lines that would rise over them is read from it.
+   */
+  previewBuiltUnder(
+    roads: readonly { x: number; y: number }[],
+    platforms: readonly { x: number; y: number; defId: string }[] = [],
+  ): Builder {
+    const after = this.probe(this.roads.copy());
+    for (const p of platforms)
+      if (!after.buildingAt(p.x, p.y)) after.layBuilding(p.x, p.y, p.defId, 0);
+    for (const t of roads) after.layRoad(t.x, t.y);
+    return after;
+  }
+  /**
+   * The player has built under the guideway on (x, y): a hump it rises by there takes the ramps of
+   * a bridge where there is room (`planOverpasses`). One no such building touched keeps its own, as
+   * an older save has it. Where the longer ramps would bring a lifted line down, the mark is left
+   * off.
+   */
+  private builtUnder(x: number, y: number) {
+    const p = this.track.get(x, y);
+    const lifts = (c: TrackClass | undefined) => c === 'maglev' || c === 'hyperloop';
+    if (!p || p.eased || p.bore || p.unit || !(lifts(p.cls) || lifts(p.cls2))) return;
+    const { health, salvage } = p.wear,
+      was = {
+        kind: p.kind,
+        rot: p.rot,
+        cls: p.cls,
+        cls2: p.cls2,
+        form: p.form,
+        health,
+        ...(salvage !== undefined && { salvage }),
+      },
+      // where the longer ramps would run into a wire the line would stay down (`clearOfWires`)
+      before = this.overpasses().raised;
+    this.track.ease(x, y);
+    const after = this.overpasses().raised,
+      fits = [...before].every((k) => after.has(k));
+    this.track.ease(x, y, false);
+    if (!fits) return;
+    this.log?.track(x, y, { ...was, eased: true }, undefined, true);
+    this.track.ease(x, y);
+    this.trackChanged([{ x, y }]);
   }
   setRoad(x: number, y: number, laid: boolean) {
     if (laid) this.roads.add(x, y);
@@ -3414,11 +4224,13 @@ export class Builder {
     this.stationChanged(s, true);
   }
   standDecor(d: Decor) {
+    this.builtStamp++;
     this.decor.set(this.key(d.x, d.y), d);
     this.onDecorChanged?.(d, false);
     this.refreshStationBoosts();
   }
   dropDecor(d: Decor) {
+    this.builtStamp++;
     this.decor.delete(this.key(d.x, d.y));
     this.onDecorChanged?.(d, true);
     this.refreshStationBoosts();
@@ -3444,6 +4256,634 @@ export class Builder {
     else delete b.work;
     this.worksLevelChanged(b);
   }
+
+  // ------------------------------------------------------------------ lines below
+  // A stretch below (src/world/below.ts) is built, removed, undone and saved whole.
+
+  /** The stretch that covers the column of (x, y), on either level of it. */
+  boreAt(x: number, y: number): Bore | undefined {
+    const row = surfaceY(y),
+      here = this.bores.filter((b) =>
+        boreColumns(b).some((tiles) => tiles.some((t) => t.x === x && t.y === row)),
+      );
+    // off the ground the level tells them apart; on it, the one whose ramp stands there
+    if (isOff(y)) return here.find((b) => levelOfStretch(b) === levelOf(y));
+    return (
+      here.find((b) =>
+        b.path.some(
+          ([px, py], i) => px === x && py === row && onRampOf(i, b.path.length, rampOf(b)),
+        ),
+      ) ?? here[0]
+    );
+  }
+  /**
+   * Can the stretch `path` of line `cls` be built: a ramp of straight pieces down (`rampLength`),
+   * at least one piece below, turning as its line's curves do, and a ramp up? Its ramps take free,
+   * level, dry ground; the line below passes under anything but the Drill's work and another line
+   * below.
+   */
+  checkBore(
+    path: readonly BorePiece[],
+    cls: TrackClass,
+    way: 'over' | 'under' = 'under',
+  ): BoreCheck {
+    const wet = path.map(() => false);
+    const no = (reason: string, at?: { x: number; y: number }): BoreCheck => ({
+      ok: false,
+      cost: {},
+      reason,
+      wet,
+      at,
+    });
+    if (cls === 'narrow' && !rules.narrowUnlocked) return no(STR.build.narrowLocked);
+    const shut = this.shut(trackKey({ cls }));
+    if (shut) return no(shut);
+    if (way === 'over') return this.checkBridge(path, cls);
+    const n = path.length,
+      ramp = rampLength(cls);
+    if (n < ramp * 2 + 1) return no(STR.build.boreShort(ramp * 2 + 1 - n));
+    const bore: Bore = {
+      cls,
+      way: 'under',
+      path: path.map((p): BorePiece => [...p]),
+      wet,
+      ramp,
+    };
+    const columns = boreColumns(bore);
+    const probe = this.boreProbe(bore, columns);
+    if (!probe) return no(STR.build.boreShape);
+    let total: Cost = {};
+    for (let i = 0; i < n; i++) {
+      const onRamp = onRampOf(i, n, ramp),
+        kind = path[i][3];
+      for (const t of columns[i]) {
+        const why = onRamp
+          ? (this.rampRefusal(t.x, t.y) ?? this.underDeck(t.x, t.y, [cls]))
+          : this.belowRefusal(t.x, t.y);
+        if (why) return no(why, { x: t.x, y: t.y });
+        if (this.wetAt(t.x, t.y)) wet[i] = true;
+      }
+      const mul =
+        (wet[i] ? BORE_PRICE.water : BORE_PRICE.ground) *
+        (onRamp ? this.terrainMul(path[i][0], path[i][1], { cls }) : 1);
+      total = addCost(total, pieceCost(kind, cls), mul);
+    }
+    // a ramp runs on one level
+    for (const from of [0, n - ramp]) {
+      const levels = path.slice(from, from + ramp).map(([x, y]) => levelAt(this.map, x, y));
+      if (new Set(levels).size > 1) return no(STR.build.boreRampLevel);
+    }
+    const end = this.boreEndRefusal(bore, probe);
+    if (end) return no(end);
+    const c = this.affordable(this.priced(total, 1), path[0][0], path[0][1]);
+    return { ...c, wet };
+  }
+  /** The stretch alone on a graph of its own, or null where it is no one line from end to end. */
+  private boreProbe(bore: Bore, columns: { x: number; y: number }[][]): TrackGraph | null {
+    const { path, cls } = bore,
+      n = path.length,
+      ramp = rampOf(bore);
+    const flat = columns.flat();
+    if (flat.some((t) => !inBounds(this.map, t.x, t.y))) return null;
+    if (new Set(flat.map((t) => this.key(t.x, t.y))).size !== flat.length) return null;
+    for (let i = 0; i < n; i++) {
+      const kind = path[i][3];
+      if (kind === 'curve' && !onRampOf(i, n, ramp) && LINES[cls].curves) continue;
+      if (kind !== 'straight') return null;
+    }
+    // the ramps: straights in one row, turned along it
+    for (const from of [0, n - ramp]) {
+      const [x, y] = path[from],
+        dx = path[from + 1][0] - x,
+        dy = path[from + 1][1] - y;
+      if (Math.abs(dx) + Math.abs(dy) !== 1) return null;
+      for (let i = 0; i < ramp; i++) {
+        const p = path[from + i];
+        if (p[0] !== x + dx * i || p[1] !== y + dy * i || p[2] % 2 !== (dx ? 1 : 0)) return null;
+      }
+    }
+    const track = new TrackGraph(this.map.w, this.map.h);
+    track.layBore(bore);
+    // one walk from end to end goes through every piece
+    let [x, y] = path[0];
+    let entry = opposite(
+      DIRS.find((d) => x + DIR_DX[d] === path[1][0] && y + DIR_DY[d] === path[1][1])!,
+    );
+    const seen = new Set<number>();
+    for (let steps = 0; steps <= flat.length; steps++) {
+      const a = track.anchorOf(x, y);
+      seen.add(a.y * track.w + a.x);
+      const [out] = track.exits(x, y, entry);
+      if (out === undefined || !track.connected(x, y, out)) break;
+      ({ x, y } = track.next(x, y, out));
+      entry = opposite(out);
+    }
+    const [lx, ly] = path[n - 1];
+    return seen.size === n && x === lx && y === ly ? track : null;
+  }
+  // ------------------------------------------------------------------ bridges
+
+  /** The level a bridge's deck stands at: its ramps' feet and its rise. */
+  deckLevel(bore: Bore): number {
+    return levelAt(this.map, bore.path[0][0], bore.path[0][1]) + (bore.rise ?? STANDARD_RISE);
+  }
+  /** The bridges whose deck runs over the column of (x, y), of any height. */
+  decksOver(x: number, y: number): { bore: Bore; level: number; tier: number }[] {
+    const out: { bore: Bore; level: number; tier: number }[] = [];
+    if (!this.track.tiered) return out;
+    for (const tier of [1, 2])
+      if (this.track.has(x, y + ABOVE * tier)) {
+        const bore = this.bores.find(
+          (b) =>
+            b.way === 'over' &&
+            (b.tier ?? 1) === tier &&
+            boreColumns(b).some(
+              (tiles, i) =>
+                !onRampOf(i, b.path.length, rampOf(b)) && tiles.some((t) => t.x === x && t.y === y),
+            ),
+        );
+        if (bore) out.push({ bore, level: this.deckLevel(bore), tier });
+      }
+    return out;
+  }
+  /** Why something `top` tiles high may not stand on (x, y) for the bridges over it, or null. */
+  underDeck(x: number, y: number, what: number | readonly Lower[]): string | null {
+    const base = levelAt(this.map, x, y);
+    const top = (over: TrackClass) =>
+      typeof what === 'number' ? what : Math.max(...what.map((l) => topUnderDeck(over, l)));
+    return this.decksOver(x, y).some((d) => !fitsUnder(d.bore.cls, d.level, top(d.bore.cls), base))
+      ? STR.build.underBridge
+      : null;
+  }
+  /**
+   * Can the bridge `path` of line `cls` be built? It goes over everything in its way at the least
+   * height that clears, its ramps as long as that height asks (`rampLength`): free, level, dry
+   * ground for the ramps, both feet on one level. Refused with the true reason, and where ramps
+   * lack room with the number of tiles missing.
+   */
+  private checkBridge(path: readonly BorePiece[], cls: TrackClass): BoreCheck {
+    const wet = path.map(() => false),
+      n = path.length;
+    const no = (reason: string, at?: { x: number; y: number }): BoreCheck => ({
+      ok: false,
+      cost: {},
+      reason,
+      wet,
+      at,
+    });
+    if (!n) return no(STR.build.boreShape);
+    const [first, last] = [path[0], path[n - 1]];
+    if ([first, last].some(([x, y]) => !inBounds(this.map, x, y))) return no(STR.build.offMap);
+    const foot = levelAt(this.map, first[0], first[1]);
+    if (levelAt(this.map, last[0], last[1]) !== foot) return no(STR.build.boreEnds);
+    // what made the bridge go higher, which the refusal for want of room points at
+    let under: { x: number; y: number } | undefined;
+    for (let rise = minRise(cls); rise <= MAX_RISE; rise++) {
+      const ramp = rampLength(cls, rise);
+      if (n < ramp * 2 + 1) return no(STR.build.bridgeShort(ramp * 2 + 1 - n), under);
+      const bore: Bore = {
+        cls,
+        way: 'over',
+        path: path.map((p): BorePiece => [...p]),
+        wet,
+        ramp,
+        rise,
+      };
+      const columns = boreColumns(bore);
+      if (!this.boreProbe(bore, columns)) return no(STR.build.boreShape);
+      let tier: 1 | 2 = 1,
+        low = false,
+        blocker: { x: number; y: number } | undefined;
+      for (let i = 0; i < n; i++)
+        for (const t of columns[i]) {
+          if (onRampOf(i, n, ramp)) {
+            const why =
+              this.rampRefusal(t.x, t.y) ??
+              (this.decksOver(t.x, t.y).length ? STR.build.underBridge : null) ??
+              (levelAt(this.map, t.x, t.y) === foot ? null : STR.build.boreRampLevel);
+            // the tiles the way would have to set off earlier for its ramp to clear this one
+            const missing = i < ramp ? ramp - i : ramp - (n - 1 - i);
+            if (why) return no(STR.build.boreRampNeeds(why, missing), t);
+            continue;
+          }
+          const found = this.deckObstacle(t.x, t.y, cls);
+          if (typeof found === 'string') return no(found, t);
+          if (this.wetAt(t.x, t.y)) wet[i] = true;
+          if (found.tier) tier = 2;
+          // what no rise clears is named at once, at its own tile
+          const never = found.tops.find((o) => !fitsUnder(cls, foot + MAX_RISE, o.top, o.base));
+          if (never) {
+            let need = MAX_RISE + 1;
+            while (need < 4 * MAX_RISE && !fitsUnder(cls, foot + need, never.top, never.base))
+              need++;
+            return no(never.why ?? STR.build.levelsNeeded(need, MAX_RISE), t);
+          }
+          if (found.tops.some((o) => !fitsUnder(cls, foot + rise, o.top, o.base))) {
+            low = true;
+            blocker ??= { x: t.x, y: t.y };
+          }
+        }
+      if (low) {
+        under = blocker;
+        continue;
+      }
+      const end = this.boreEndRefusal(bore, this.boreProbe(bore, columns)!);
+      if (end) return no(end);
+      const wires = this.wiresRefusal(
+        this.track,
+        this.overpasses(),
+        powerLinksOf(this.decor.values(), this.buildings.values()),
+        columns
+          .filter((_, i) => !onRampOf(i, n, ramp))
+          .flat()
+          .map((t) => ({ ...t, cls, level: foot + rise })),
+      );
+      if (wires) return no(wires);
+      let total: Cost = {};
+      for (let i = 0; i < n; i++) {
+        const mul =
+          BORE_PRICE.ground *
+          (onRampOf(i, n, ramp) ? this.terrainMul(path[i][0], path[i][1], { cls }) : 1);
+        total = addCost(total, pieceCost(path[i][3], cls), mul);
+      }
+      const c = this.affordable(this.priced(total, 1), first[0], first[1]);
+      return { ...c, wet, rise, tier };
+    }
+    return no(STR.build.tooHigh, under);
+  }
+  /**
+   * What a bridge's deck over (x, y) has to clear, each thing as its top and the level it stands
+   * on, and whether a bridge runs there already; or why none may pass over the tile at all.
+   */
+  private deckObstacle(
+    x: number,
+    y: number,
+    cls: TrackClass,
+  ): { tops: DeckTop[]; tier: boolean } | string {
+    if (!this.free && !this.regions.isTileUnlocked(x, y)) return STR.build.locked;
+    if (this.landmarks?.occupies(x, y)) return STR.build.landmark;
+    if (this.stationAt(x, y) || this.stationForTrackTile(x, y)) return STR.build.bridgeStation;
+    if (this.underground.isCut(x, y)) return STR.build.bridgeCutting;
+    const ground = levelAt(this.map, x, y),
+      tops: DeckTop[] = [{ top: 0, base: ground }];
+    const piece = this.track.get(x, y);
+    if (piece) {
+      const top = Math.max(
+        topUnderDeck(cls, piece.cls),
+        topUnderDeck(cls, piece.cls2 ?? piece.cls),
+      );
+      let base = this.deckAt(x, y) ?? this.overpasses().decks.get(this.key(x, y)) ?? ground;
+      // over another bridge's ramp: as high as that bridge
+      const bridge = piece.bore && this.boreAt(x, y);
+      const under = bridge && bridge.way === 'over' ? bridge : undefined;
+      if (under) base = this.deckLevel(under);
+      tops.push({
+        top,
+        base,
+        why: under && (under.tier ?? 1) > 1 ? STR.build.boreThird : undefined,
+      });
+    }
+    if (this.roads.has(x, y))
+      tops.push({ top: LOWER_TOPS.road, base: this.deckAt(x, y) ?? ground });
+    const decor = this.decorAt(x, y);
+    if (decor) {
+      const def = decorDef(decor.id);
+      // no mast stands under a line that passes overhead: one with no wire on it goes, as a tree
+      if (def.power || def.highVoltage) {
+        if (def.highVoltage || this.wiredPoles().has(this.key(x, y))) return STR.build.poleBridge;
+      } else {
+        // a house with a storey under way is measured as it will stand
+        const level = this.houseWorks?.level(x, y),
+          to = this.houseWorks?.at(x, y)?.to;
+        tops.push({
+          top: structureTop(decor.id, to === undefined ? level : Math.max(to, level ?? 1)),
+          base: ground,
+          why: STR.build.tooTall(def.name),
+        });
+      }
+    }
+    const works = this.buildingAt(x, y);
+    if (works && !buildingDef(works.id).bridge)
+      tops.push({
+        top: structureTop(works.id),
+        base: ground,
+        why: STR.build.tooTall(buildingDef(works.id).name),
+      });
+    const decks = this.decksOver(x, y);
+    if (decks.some((d) => d.tier > 1)) return STR.build.boreThird;
+    for (const d of decks) tops.push({ top: topUnderDeck(cls, d.bore.cls), base: d.level });
+    return { tops, tier: decks.length > 0 };
+  }
+
+  /** Why no ramp may stand on (x, y), or null: it takes free, level, dry ground. */
+  private rampRefusal(x: number, y: number): string | null {
+    if (!this.unlocked(x, y)) return this.lockedReason(x, y);
+    // the line itself passes under all of these: only its ramp cannot
+    const inWay = STR.build.boreRampInWay;
+    if (this.landmarks?.occupies(x, y)) return inWay(STR.build.landmark);
+    const t = terrainAt(this.map, x, y);
+    if (t === Terrain.Ice) return STR.build.nothingOn.ice;
+    if (stone(t)) return STR.build.boreRampRock;
+    if (this.wetAt(x, y)) return STR.build.boreRampWater;
+    const drilled = this.railsOnly(x, y);
+    if (drilled) return drilled;
+    const p = this.track.get(x, y);
+    if (p?.bore) return inWay(STR.build.rampThere);
+    if (this.track.has(x, y + BELOW)) return inWay(STR.build.boreHere);
+    if (this.stationAt(x, y) || this.stationForTrackTile(x, y))
+      return inWay(STR.build.stationThere);
+    if (p) return inWay(STR.build.trackInWay);
+    if (this.roads.has(x, y)) return inWay(STR.build.roadInWay);
+    if (this.decorAt(x, y) || this.buildingAt(x, y) || this.catenary?.supplyAt(x, y))
+      return inWay(STR.build.occupied);
+    if (this.groundCheck && !this.groundCheck(x, y, 'level')) return STR.build.boreRampLevel;
+    return null;
+  }
+  /** Why the line below may not run under (x, y), or null. */
+  private belowRefusal(x: number, y: number): string | null {
+    // the sea may lie over it, unlike anything built on the surface
+    if (!this.free && !this.regions.isTileUnlocked(x, y)) return STR.build.locked;
+    const drilled = this.drilled(x, y);
+    if (drilled) return drilled;
+    if (this.track.has(x, y + BELOW)) return STR.build.boreCross;
+    if (this.track.get(x, y)?.bore) return STR.build.rampThere;
+    return null;
+  }
+  private wetAt(x: number, y: number) {
+    return terrainAt(this.map, x, y) === Terrain.Water || !!this.underSea?.(x, y);
+  }
+  /** What an end of the stretch would do to the surface line it meets, or to one that rises. */
+  private boreEndRefusal(bore: Bore, probe: TrackGraph): string | null {
+    const { path, cls } = bore,
+      n = path.length;
+    for (const [at, inner] of [
+      [0, 1],
+      [n - 1, n - 2],
+    ]) {
+      const [x, y] = path[at];
+      const out = DIRS.find(
+        (d) => x - DIR_DX[d] === path[inner][0] && y - DIR_DY[d] === path[inner][1],
+      )!;
+      const nx = x + DIR_DX[out],
+        ny = y + DIR_DY[out],
+        q = this.track.get(nx, ny),
+        back = opposite(out);
+      if (!q || q.mouth === back || !this.track.opensTo(nx, ny, back)) continue;
+      if (!classesJoin(cls, portClass(q, back))) return STR.build.gaugeBreak;
+      if (this.groundCheck && this.cliffAt({ x, y }, nx, ny)) return STR.build.tooSteep;
+    }
+    const ramps = boreColumns(bore)
+      .filter((_, i) => onRampOf(i, n, rampOf(bore)))
+      .flat();
+    if (this.onRamp(ramps, probe)) return STR.build.onRamp;
+    const after = new TrackGraph(this.map.w, this.map.h);
+    after.copyFrom(this.track);
+    after.layBore(bore);
+    const plan = planOverpasses(this.map, after, this.overpassGround(after));
+    for (const k of this.overpasses().decks.keys())
+      if (!plan.decks.has(k)) return STR.build.intoRamp;
+    // the tube's ramp comes up to the tube's own height: wires have to clear it
+    return this.wiresRefusal(
+      after,
+      plan,
+      powerLinksOf(this.decor.values(), this.buildings.values()),
+    );
+  }
+  /** Build a stretch below and pay for it; false, with nothing done, when `checkBore` refuses. */
+  placeBore(path: readonly BorePiece[], cls: TrackClass, way: 'over' | 'under' = 'under'): boolean {
+    return this.sweeping(() => this.placeBoreNow(path, cls, way));
+  }
+  private placeBoreNow(
+    path: readonly BorePiece[],
+    cls: TrackClass,
+    way: 'over' | 'under',
+  ): boolean {
+    const c = this.checkBore(path, cls, way);
+    if (!c.ok || !this.pay(c, path[0][0], path[0][1])) return false;
+    const bore: Bore = {
+      cls,
+      way,
+      path: path.map((p): BorePiece => [...p]),
+      wet: c.wet,
+      ramp: rampLength(cls, c.rise),
+      ...(way === 'over' && { rise: c.rise, tier: c.tier }),
+    };
+    this.log?.bore(bore, true);
+    this.standBore(bore);
+    sfx('build.place');
+    return true;
+  }
+  /** Why the stretch cannot be taken up now, or null. */
+  boreHeld(bore: Bore): string | null {
+    const held = this.stretchTiles(bore).some((t) => this.busy?.(t.x, t.y));
+    return held ? STR.build.boreTrain : null;
+  }
+  /**
+   * Take up the whole stretch over or under (x, y), for the share of what was paid for it that
+   * track gives back. Refused while a train is in it.
+   */
+  removeBore(x: number, y: number): boolean {
+    const bore = this.boreAt(x, y);
+    if (!bore || this.boreHeld(bore)) return false;
+    const back = this.boreRefund(bore);
+    this.clearRailside(this.stretchTiles(bore).filter((t) => !isOff(t.y)));
+    this.log?.bore(bore, false);
+    this.dropBore(bore);
+    const [px, py] = bore.path[0];
+    this.intakeAt(px, py)?.refund(back, 1, true);
+    sfx('build.remove');
+    return true;
+  }
+  /** Every tile a stretch stands on, on the level it stands on there. */
+  stretchTiles(bore: Bore): { x: number; y: number }[] {
+    const n = bore.path.length,
+      off = offsetOf(levelOfStretch(bore));
+    return boreColumns(bore).flatMap((tiles, i) =>
+      onRampOf(i, n, rampOf(bore)) ? tiles : tiles.map((t) => ({ x: t.x, y: t.y + off })),
+    );
+  }
+  /**
+   * What taking up the whole stretch gives back: of each piece's list price, twice it or three
+   * times under water, the share a piece of track gives back, and never more than was paid.
+   */
+  boreRefund(bore: Bore): Cost {
+    if (this.free) return {};
+    const n = bore.path.length,
+      off = offsetOf(levelOfStretch(bore)),
+      most = Math.min(1, rules.buildCostMul);
+    let back: Cost = {};
+    bore.path.forEach(([x, y, , kind], i) => {
+      const piece = this.track.get(x, onRampOf(i, n, rampOf(bore)) ? y : y + off);
+      if (!piece) return;
+      const factor = bore.wet[i] && bore.way === 'under' ? BORE_PRICE.water : BORE_PRICE.ground;
+      back = addCost(
+        back,
+        pieceCost(kind, bore.cls),
+        factor * Math.min(this.trackRefundRate(piece), most),
+      );
+    });
+    return Object.fromEntries(Object.entries(back).map(([k, v]) => [k, Math.floor(v + 1e-9)]));
+  }
+  /** The health of each piece of a standing stretch, or nothing where all are whole. */
+  private healthOf(bore: Bore): number[] | undefined {
+    const n = bore.path.length,
+      off = offsetOf(levelOfStretch(bore)),
+      health = bore.path.map(([x, y], i) => {
+        const p = this.track.get(x, onRampOf(i, n, rampOf(bore)) ? y : y + off);
+        return Math.round((p?.wear.health ?? 1) * 1e4) / 1e4;
+      });
+    return health.some((h) => h < 1) ? health : undefined;
+  }
+  /**
+   * The tile a tile's wire and current are asked of: itself on the ground. Off it, the ramp's tile
+   * at a mouth of the stretch, the wired one if only one is: the supply goes along a stretch as
+   * along track.
+   */
+  feedTile(x: number, y: number): { x: number; y: number } {
+    const piece = isOff(y) ? this.track.get(x, y) : undefined;
+    if (!piece?.bore) return { x, y };
+    const row = surfaceY(y),
+      level = levelOf(y),
+      bore = this.bores.find(
+        (b) =>
+          levelOfStretch(b) === level &&
+          boreColumns(b).some(
+            (tiles, i) =>
+              !onRampOf(i, b.path.length, rampOf(b)) && tiles.some((t) => t.x === x && t.y === row),
+          ),
+      );
+    if (!bore) return { x, y };
+    const mouths = [rampOf(bore) - 1, bore.path.length - rampOf(bore)].map((i) => ({
+      x: bore.path[i][0],
+      y: bore.path[i][1],
+    }));
+    return mouths.find((m) => this.catenary?.supplyAt(m.x, m.y)) ?? mouths[0];
+  }
+  boresToJSON(): Bore[] {
+    return this.bores.map((b) => {
+      const health = this.healthOf(b);
+      return { ...copyBore(b), ...(health && { health }) };
+    });
+  }
+  /**
+   * The stretches of a save, after its track is laid. An entry that is no stretch, or whose
+   * columns are taken, is left out.
+   */
+  loadBores(saved: unknown) {
+    for (const entry of Array.isArray(saved) ? (saved as unknown[]) : []) {
+      if (!isBore(entry)) continue;
+      const bore = { ...copyBore(entry), health: entry.health },
+        n = bore.path.length,
+        columns = boreColumns(bore);
+      if (!this.boreProbe(bore, columns)) continue;
+      const off = offsetOf(levelOfStretch(bore));
+      const taken = columns.some((tiles, i) =>
+        tiles.some((t) => {
+          if (!onRampOf(i, n, rampOf(bore)))
+            return this.track.has(t.x, t.y + off) || this.track.get(t.x, t.y)?.bore === 'ramp';
+          // a ramp rises or sinks through its column: nothing of another stretch is in it
+          return (
+            this.track.has(t.x, t.y) ||
+            this.track.has(t.x, t.y + ABOVE) ||
+            this.track.has(t.x, t.y + 2 * ABOVE) ||
+            (bore.way === 'under' && this.track.has(t.x, t.y + BELOW))
+          );
+        }),
+      );
+      if (!taken) this.standBore(bore);
+    }
+  }
+  /** Lay a stretch with no rule asked and nothing paid: a redo, an undone removal, a load. */
+  standBore(bore: Bore) {
+    this.bores.push(bore);
+    const tiles = this.track.layBore(bore),
+      n = bore.path.length,
+      off = offsetOf(levelOfStretch(bore));
+    // it comes back as worn as it was
+    const health = bore.health;
+    delete bore.health;
+    bore.path.forEach(([x, y], i) => {
+      const h = health?.[i];
+      if (h !== undefined && h < 1)
+        this.wear.setHealth(x, onRampOf(i, n, rampOf(bore)) ? y : y + off, h);
+    });
+    this.boreChanged(tiles);
+  }
+  dropBore(bore: Bore) {
+    bore.health = this.healthOf(bore);
+    this.bores.splice(this.bores.indexOf(bore), 1);
+    this.boreChanged(this.track.liftBore(bore));
+  }
+  /** Everything that follows from a change of track, told by column: what listens knows the map. */
+  private boreChanged(tiles: { x: number; y: number }[]) {
+    this.trackChanged(tiles.map((t) => ({ x: t.x, y: surfaceY(t.y) })));
+  }
+}
+
+function copyBore({ cls, path, wet, way, rise, tier, ramp }: Bore): Bore {
+  return {
+    cls,
+    // one saved before there were bridges says no way: it runs below
+    way: way ?? 'under',
+    path: path.map((p): BorePiece => [...p]),
+    wet: path.map((_, i) => !!wet?.[i]),
+    ...(rise !== undefined && { rise }),
+    ...(tier !== undefined && { tier }),
+    ...(ramp !== undefined && { ramp }),
+  };
+}
+/** Is `v`, read from a file, a stretch in shape? Its pieces are judged by `boreProbe`. */
+function isBore(v: unknown): v is Bore {
+  if (typeof v !== 'object' || v === null) return false;
+  const { cls, path, ramp, way, rise, tier } = v as Partial<Bore>;
+  if (ramp !== undefined && !(Number.isInteger(ramp) && ramp > 0)) return false;
+  // one saved before there were bridges says no way
+  if (way !== undefined && way !== 'over' && way !== 'under') return false;
+  if (rise !== undefined && !(Number.isInteger(rise) && rise > 0 && rise <= MAX_RISE)) return false;
+  if (tier !== undefined && tier !== 1 && tier !== 2) return false;
+  return (
+    cls !== undefined &&
+    cls in LINES &&
+    Array.isArray(path) &&
+    path.length >= (ramp ?? BORE_RAMP) * 2 + 1 &&
+    path.every(
+      (p) =>
+        Array.isArray(p) &&
+        [p[0], p[1], p[2]].every(Number.isInteger) &&
+        (p[3] === 'straight' || p[3] === 'curve'),
+    )
+  );
+}
+/** The ramps of the stretches as track: what has to stand on ground that takes rail. */
+export function boreRampTuples(bores: unknown): TrackTuple[] {
+  return (Array.isArray(bores) ? (bores as unknown[]) : [])
+    .filter(isBore)
+    .flatMap(({ cls, path, ramp }) =>
+      path
+        .filter((_, i) => onRampOf(i, path.length, ramp ?? BORE_RAMP))
+        .map(([x, y, rot]): TrackTuple => [x, y, 'straight', rot, cls]),
+    );
+}
+
+/** `total` with `cost` added `mul` times over. */
+function addCost(total: Cost, cost: Cost, mul: number): Cost {
+  const out: Cost = { ...total };
+  for (const [k, v] of Object.entries(cost)) out[k] = (out[k] ?? 0) + v * mul;
+  return out;
+}
+
+/** What a piece of a stretch below costs, of a piece's price: under the ground, under water. */
+export const BORE_PRICE = { ground: 2, water: 3 };
+
+/** What `Builder.checkBore` says of a stretch. */
+export interface BoreCheck extends PlacementCheck {
+  /** per piece of the path, whether it goes over or under water */
+  wet: boolean[];
+  /** a bridge's: the levels it rises over its feet, and its tier */
+  rise?: number;
+  tier?: 1 | 2;
+  /** the tile that refused, where one did */
+  at?: { x: number; y: number };
 }
 
 /** A cost asks for something: any good above zero. */
