@@ -207,8 +207,12 @@ export const POT_GROUPS = [
   { keys: modelFrames('workshop-r1'), work: true, stack: true, at: [[413, 24]] },
   { keys: modelFrames('workshop-r2'), work: true, byEye: true, at: [[242, 71]] },
   { keys: modelFrames('workshop-r3'), work: true, stack: true, at: [[62, 20]] },
-  // the Plastics Works: the head of its tall column
-  { keys: modelFrames('plastics_works'), work: true, stack: true, at: [[228, 8]] },
+  // the Plastics Works: the head of its tall column; at r2 and r3 its pipe rises over it: read off
+  // the picture by eye
+  { keys: modelFrames('plastics_works-r0'), work: true, stack: true, at: [[228, 8]] },
+  { keys: modelFrames('plastics_works-r1'), work: true, stack: true, at: [[525, 8]] },
+  { keys: modelFrames('plastics_works-r2'), work: true, byEye: true, at: [[379, 130]] },
+  { keys: modelFrames('plastics_works-r3'), work: true, byEye: true, at: [[75, 51]] },
   // the harbour: the smokery's chimney, in each of its four views
   { keys: modelFrames('harbour-r0'), work: true, stack: true, at: [[126, 17]] },
   { keys: modelFrames('harbour-r1'), work: true, stack: true, at: [[293, 18]] },
