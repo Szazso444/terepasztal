@@ -4,7 +4,7 @@ import type { AtlasRegistry } from '../../engine/atlas';
 import { generateMap } from '../../world/mapgen';
 import { Biome, climateAtIndex } from '../../world/tiles';
 import { RiverBanks } from '../riverBankView';
-import { LOW_MOST, LowPlants, PAINTED, isLow, type LowJob } from './lowPlants';
+import { LOW_MOST, LowPlants, SWAYING_MOST, PAINTED, isLow, type LowJob } from './lowPlants';
 import { STAMP_SIZE, layStamps, type StampPicture } from './stamps';
 
 const LICHEN = 'land_taiga/lichen',
@@ -56,6 +56,11 @@ describe('the low plants in the painted ground', () => {
     expect(isLow(LICHEN, LOW_MOST + 1)).toBe(false);
     for (const key of ['land_taiga/spruce_young', 'land_taiga/cotton_low', 'banks/grass_tall'])
       expect(isLow(key, 5), key).toBe(false);
+    // heather and the dwarf birch move in the wind, and go on moving
+    for (const key of ['land_taiga/heather_low', 'land_taiga/birch_dwarf', 'banks/heather']) {
+      expect(isLow(key, SWAYING_MOST + 0.1), key).toBe(false);
+      expect(isLow(key, SWAYING_MOST), key).toBe(true);
+    }
   });
 
   it('leave their layer once the ground shows them, and are back when it does not', () => {

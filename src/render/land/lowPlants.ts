@@ -6,15 +6,19 @@
  * Where something is built the sprite is destroyed as ever, and the chunk is painted again without it.
  */
 import type { Container, Sprite } from 'pixi.js';
+import { TREE_SWAY } from '../lifeMotion';
 import { overTint } from './coldAir';
 import { STAMP_SIZE, type StampPicture } from './stamps';
 
 /** What goes into the ground: no taller than this (world px), still, and nothing walks behind it. */
 export const LOW_MOST = 16;
-const STILL =
+/** What the wind moves goes on moving, but for the smallest of it, whose tip goes by about half a pixel. */
+export const SWAYING_MOST = 8;
+const LOW =
   /^(land_taiga\/(bilberry_|cloudberry|lichen|hummock|boulders_(low|sunk)|slab_|heather_|birch_dwarf)|banks\/(heather$|edelweiss|alpine_pink|toadstools|juniper)|land_stone\/(pale_grass|alpine_rose|moss_flowers|stones))/;
-/** Whether picture `key`, drawn `high` world px high, lies so low and still that the ground may have it. */
-export const isLow = (key: string, high: number) => high <= LOW_MOST && STILL.test(key);
+/** Whether picture `key`, drawn `high` world px high, lies so low that the ground may have it. */
+export const isLow = (key: string, high: number) =>
+  high <= (TREE_SWAY[key.replace(/^banks\//, '')] ? SWAYING_MOST : LOW_MOST) && LOW.test(key);
 
 /** Tiles to a chunk of the painted ground (landscape.ts), and how far (tiles) from its foot a plant may show. */
 const CHUNK = 8,
