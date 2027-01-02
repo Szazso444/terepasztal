@@ -58,6 +58,8 @@ interface Node {
 export interface Brush {
   /** takes the colour of what grows at a map point, `cool` of it as in the shade; false where nothing may be drawn */
   dip(x: number, y: number, cool: number): boolean;
+  /** whether what was asked for last is fallen leaves: the colour is theirs then */
+  readonly litter: boolean;
   /** takes a colour of its own */
   ink(r: number, g: number, b: number): void;
   /** lays an outline, `k` hundredths as light as the colour taken */
@@ -100,7 +102,13 @@ export function slopeLight(v: number, near: number, side: number) {
 }
 
 /** How green a colour is, 0 to 1: summer's turf, and not straw, leaves or earth. */
-export const greenOf = (c: readonly number[]) => unit((c[1] / Math.max(1, c[0]) - 0.9) / 0.14);
+export const greenOf = (c: readonly number[]) => unit((c[1] / Math.max(1, c[0]) - 1) / 0.12);
+/** How much of it is fallen leaves, 0 to 1: brown, copper or gold, and not straw. */
+export const litterOf = (c: readonly number[]) =>
+  unit(((c[0] - c[1]) / Math.max(1, c[0]) - 0.1) / 0.08);
+/** Whether what grows at a place is fallen leaves more than grass: also where some green comes through them. */
+export const isLitter = (c: readonly number[]) =>
+  litterOf(c) > 0.5 || (c[1] < c[0] * 1.03 && 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2] < 118);
 /** How broad the face at world point (wx, wy) of a line is, 0 to 1. */
 const broadAt = (wx: number, wy: number) =>
   unit((surfaceNoise(wx / 1.7 - 3, wy / 1.7 + 8, 5263) - 0.25) / 0.5);
@@ -414,7 +422,8 @@ export class TurfSlopes {
       X = this.left + ((p % this.width) + 0.5) / this.scale,
       Y = this.top + (Math.floor(p / this.width) + 0.5) / this.scale,
       deep = Math.max(0, 1 - light),
-      earth = this.earth(p, v),
+      // leaves lie over it as they do over the level ground
+      earth = this.earth(p, v) * (1 - 0.85 * litterOf(color)),
       // straw and old leaves turn darker and no greener
       green = greenOf(color),
       moss =
@@ -527,9 +536,10 @@ export class TurfSlopes {
         ex = (dx / long) * reach * 0.62 + (roll(80 + n) - 0.5) * 3,
         ey = (dy / long) * reach * 0.5 + reach * 0.55;
       if (bare > 0.5 && v > 0.15 && roll(100 + n) < 0.6) continue;
-      if (!brush.dip(lerp(a.wx, b.wx, t) - this.ox, lerp(a.wy, b.wy, t) - this.oy, COOLED))
-        continue;
-      const lit = roll(120 + n);
+      const grass = brush.dip(lerp(a.wx, b.wx, t) - this.ox, lerp(a.wy, b.wy, t) - this.oy, COOLED),
+        lit = roll(120 + n);
+      if (brush.litter) fallen(brush, X, Y, 1 + 0.7 * roll(160 + n), 6.3 * roll(140 + n), lit);
+      if (!grass) continue;
       brush.blade(
         hanging(X, Y, ex, ey, 0.8 + 0.7 * roll(140 + n)),
         v < 0.3 && lit > 0.5 ? 96 : 50 + 36 * lit,
@@ -692,6 +702,23 @@ const standing = (X: number, Y: number, high: number, lean: number, wide: number
     [X + lean, Y - high],
     [X + lean * 0.34 - wide * 0.34, Y - high * 0.55],
   ] as const;
+/** A fallen leaf on a slope, its light half and its dark one over a small shade. */
+function fallen(brush: Brush, X: number, Y: number, long: number, turn: number, lit: number) {
+  const dx = Math.cos(turn) * long,
+    dy = Math.sin(turn) * long * 0.8,
+    nx = Math.sin(turn) * long * 0.55 * (Math.cos(turn) > 0 ? 1 : -1),
+    ny = -Math.abs(Math.cos(turn)) * long * 0.48,
+    half = (k: number, o: number) =>
+      [
+        [X - dx + o, Y - dy + o],
+        [X + nx * k + o, Y + ny * k + o],
+        [X + dx + o, Y + dy + o],
+      ] as const;
+  brush.blade(half(1.2, 0.5), 36);
+  brush.blade(half(-1.2, 0.5), 36);
+  brush.blade(half(-1, 0), 50 + 22 * lit);
+  brush.blade(half(1, 0), 78 + 44 * lit);
+}
 /** A stone half in the ground: its shade, its body and its lit top. */
 function stone(brush: Brush, X: number, Y: number, r: number, roll: (n: number) => number) {
   const ring = (dx: number, dy: number, a: number, b: number) =>

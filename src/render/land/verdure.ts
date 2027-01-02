@@ -14,7 +14,7 @@ import type { LandscapeMap } from '../landscapeModel';
 import { surfaceNoise } from '../terrainMaterials';
 import { reliefHeight, type TerrainRelief } from '../terrainRelief';
 import { bladeOf, LAWN_BANKS, SOFT_BANKS, strayAt } from './bank';
-import { greenOf, TurfSlopes } from './turfSlope';
+import { greenOf, isLitter, TurfSlopes } from './turfSlope';
 
 type Point = [number, number];
 
@@ -138,11 +138,17 @@ export class Verdure {
         return TURFED.has(map.terrain[i]) && LAWN_BANKS.has(climateAtIndex(map, i));
       },
     );
+    let litter = false;
     if (this.slopes.any)
       this.slopes.strokes(
         {
+          get litter() {
+            return litter;
+          },
           dip: (px, py, cool) => {
-            if (this.look([0, 0, px, py]) <= 0.5) return false;
+            const grass = this.look([0, 0, px, py]);
+            litter = grass >= 0 && isLitter(mean);
+            if (litter || grass <= 0.5) return false;
             this.ink[0] = Math.max(
               1,
               Math.round(this.ink[0] * (1 - 0.2 * cool * greenOf(this.ink))),

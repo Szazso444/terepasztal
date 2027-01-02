@@ -7,7 +7,7 @@
 import { Material } from '../landscapeModel';
 import { surfaceNoise } from '../terrainMaterials';
 import type { LandBook, Layer, Spot, StrokeUse } from './ground';
-import { defineStroke, type Ramp, type RGB } from './strokes';
+import { defineStroke, type Pen, type Ramp, type RGB } from './strokes';
 import { flowersAt, woodsAt } from './woods';
 
 /** A plant of fern: arched fronds with their leaflets, from above. */
@@ -88,29 +88,45 @@ defineStroke('shade', [18, 9, 18, 9], (pen, roll, s) => {
     );
 });
 
-/** A mat of fallen leaves, pointed ones over each other, with some loose at its rim. */
+/**
+ * One fallen leaf at (x, y), `long` to each tip: a pointed shape with a lit and a dark half along its
+ * rib, and its own small shade, which is the dark gap to the leaf below. `v` is how light it is.
+ */
+function leaf(pen: Pen, x: number, y: number, long: number, turn: number, v: number, gap = 1) {
+  const dx = Math.cos(turn) * long,
+    dy = Math.sin(turn) * long * 0.78,
+    wide = long * 0.56,
+    // across the rib, the side toward the light first
+    nx = -Math.sin(turn) * wide * (Math.cos(turn) > 0 ? -1 : 1),
+    ny = -Math.abs(Math.cos(turn)) * wide * 0.8,
+    belly = 0.15;
+  const half = (k: number, ox: number, oy: number): [number, number][] => [
+    [x - dx + ox, y - dy + oy],
+    [x - dx * belly + nx * k + ox, y - dy * belly + ny * k + oy],
+    [x + dx + ox, y + dy + oy],
+  ];
+  const whole = (ox: number, oy: number) =>
+    [...half(1.15, ox, oy), half(-1.15, ox, oy)[1]] as [number, number][];
+  pen.poly(whole(0.35, 0.55), 0, gap);
+  pen.poly(half(-1, 0, 0), v * 0.55);
+  pen.poly(half(1, 0, 0), Math.min(1, v + 0.24));
+}
+/** A heap of fallen leaves, each to be told, in no order; loose at its rim. */
 defineStroke('leafmat', [12, 7, 12, 7], (pen, roll, s) => {
-  pen.shade(0.5 * s, 0.7 * s, 9 * s, 4.2 * s, 0.4);
-  for (let i = 0; i < 30; i++) {
+  for (let i = 0; i < 26; i++) {
     const a = roll() * 6.3,
-      d = Math.sqrt((i + 1) / 30) * (0.75 + 0.4 * roll()),
-      x = Math.cos(a) * d * 8.6 * s,
-      y = Math.sin(a) * d * 4 * s,
-      turn = roll() * 6.3,
-      long = (0.95 + roll() * 0.75) * s,
-      dx = Math.cos(turn) * long,
-      dy = Math.sin(turn) * long * 0.6,
-      v = 0.2 + 0.6 * roll();
-    pen.blade(
-      x - dx + 0.3 * s,
-      y - dy + 0.5 * s,
-      x + dx + 0.3 * s,
-      y + dy + 0.5 * s,
-      1.45 * s,
-      0.05,
-      0.05,
+      d = Math.sqrt((i + 1) / 26) * (0.7 + 0.45 * roll()),
+      // most are of the middle tone, some dark and wet, a few bright
+      r = roll(),
+      v = r < 0.3 ? 0.14 + 0.16 * roll() : r < 0.78 ? 0.4 + 0.2 * roll() : 0.72 + 0.2 * roll();
+    leaf(
+      pen,
+      Math.cos(a) * d * 8.8 * s,
+      Math.sin(a) * d * 4.4 * s,
+      (1.15 + roll() * 0.75) * s,
+      roll() * 6.3,
+      v,
     );
-    pen.blade(x - dx, y - dy, x + dx, y + dy, 1.45 * s, v, Math.min(1, v + 0.25));
   }
 });
 /** Low herbs of the wood: rosettes of pointed leaves close to the ground. */
@@ -138,17 +154,17 @@ defineStroke('herb', [10, 7, 10, 5], (pen, roll, s) => {
 });
 /** Leaves that have blown a little further: each by itself, with the ground between them. */
 defineStroke('strayleaves', [12, 7, 12, 7], (pen, roll, s) => {
-  for (let i = 0; i < 6; i++) {
-    const x = (roll() - 0.5) * 21 * s,
-      y = (roll() - 0.5) * 11 * s,
-      turn = roll() * 6.3,
-      long = (0.9 + roll() * 0.6) * s,
-      dx = Math.cos(turn) * long,
-      dy = Math.sin(turn) * long * 0.6,
-      v = 0.35 + 0.5 * roll();
-    pen.blade(x - dx, y - dy + 0.5 * s, x + dx, y + dy + 0.5 * s, 1.3 * s, 0.05, 0.05);
-    pen.blade(x - dx, y - dy, x + dx, y + dy, 1.35 * s, v, Math.min(1, v + 0.25));
-  }
+  for (let i = 0; i < 6; i++)
+    leaf(
+      pen,
+      (roll() - 0.5) * 21 * s,
+      (roll() - 0.5) * 11 * s,
+      (1.1 + roll() * 0.6) * s,
+      roll() * 6.3,
+      // (by themselves in the grass they are light: dark ones would be crumbs of soil)
+      0.55 + 0.4 * roll(),
+      0.3,
+    );
 });
 /** Velvet of moss: a low swelling of fine grains, lit from the upper left. */
 defineStroke('velvet', [11, 7, 11, 6], (pen, roll, s) => {
@@ -272,31 +288,40 @@ const RUSSET: Ramp = [
 /** What each tree lets fall in autumn, by its colour (`hueOf` in seasonCoat.ts): gold, copper, rust, olive, late green. */
 const FALLEN: readonly Ramp[] = [
   [
-    [120, 82, 30],
+    [88, 56, 24],
     [204, 150, 48],
     [240, 196, 86],
   ],
   [
-    [106, 66, 34],
+    [80, 46, 26],
     [176, 116, 54],
     [222, 164, 88],
   ],
   [
-    [88, 52, 34],
+    [66, 36, 28],
     [146, 88, 52],
     [194, 130, 80],
   ],
   [
-    [102, 82, 32],
+    [76, 58, 26],
     [168, 140, 52],
     [212, 186, 90],
   ],
   [
-    [84, 82, 36],
+    [62, 58, 28],
     [138, 134, 58],
     [182, 174, 90],
   ],
 ];
+/** The same a week later, brown and wet. */
+const OLDER: readonly Ramp[] = FALLEN.map((ramp) => {
+  const aged = (c: RGB, k: number): RGB => [
+    (c[0] * 0.72 + 34) * k,
+    (c[1] * 0.66 + 26) * k,
+    (c[2] * 0.66 + 20) * k,
+  ];
+  return [aged(ramp[0], 0.72), aged(ramp[1], 0.88), aged(ramp[2], 0.96)];
+});
 const heads = (bloom: RGB): Ramp => [[34, 60, 34], [76, 106, 48], [136, 154, 70], bloom];
 /** Smoothly from 0 to 1. */
 const unit = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
@@ -367,7 +392,7 @@ export const forest: LandBook = (season) => {
           [174, 152, 114],
         ]
       : DUSK,
-    more = autumn ? 1.4 : 1,
+    more = autumn ? 1.4 : 1.3,
     // the half shade at the edge of the crowns; no light falls through leaves where there are none
     sun: StrokeUse[] = winter
       ? []
@@ -385,7 +410,8 @@ export const forest: LandBook = (season) => {
     // what green is left between autumn's leaves
     herbs = autumn ? 0.45 : 1,
     // and moss, which autumn's rain wakes: it parts the brown of the floor from the crowns
-    mossy = autumn ? 0.15 : 0.05,
+    mossy = autumn ? 0.05 : 0.05,
+    moss: Ramp = autumn ? DULL : MOSS,
     // the low green is dull by then, and the fern in the shade brown
     green: Ramp = autumn ? DULL : GREEN,
     deep: Ramp = autumn ? DULL : DEEP,
@@ -396,9 +422,11 @@ export const forest: LandBook = (season) => {
     pale: Ramp = autumn ? HAY : LIGHT;
   /** The leaves under a tree in its own colour: close at the trunk, then single ones, a few far out in the grass. */
   const own = (s: Spot) => FALLEN[s.fallen] ?? oak,
+    // and what lay there before, browner: last week's
+    old = (of: Ramp) => (autumn ? (s: Spot) => OLDER[s.fallen] ?? of : of),
     // (its rim runs out in tongues and single heaps, and is no line round the tree)
-    heap = (s: Spot) => 0.85 * unit((s.drift + s.small * 0.42 - 0.6) / 0.4),
-    blown = (s: Spot) => (s.drift > 0 ? 0.75 * unit(s.drift / 0.5) + 0.05 : 0),
+    heap = (s: Spot) => 0.92 * unit((s.drift + s.small * 0.34 - 0.5) / 0.4),
+    blown = (s: Spot) => (s.drift > 0 ? 0.66 * unit((s.drift - 0.06) / 0.5) + 0.03 : 0),
     under = (layer: Layer): Layer => ({
       ...layer,
       body: [
@@ -421,14 +449,14 @@ export const forest: LandBook = (season) => {
         {
           shape: 'leafmat',
           share: (q) => 0.4 * more * thick(q),
-          ramp: oak,
+          ramp: old(oak),
           size: [0.7, 1.15],
           gather: 2.4,
         },
         { shape: 'sward', share: (q) => 0.42 * (1 - thick(q)), ramp: green, size: [0.7, 1.15] },
-        { shape: 'strayleaves', share: (q) => 0.4 * ring(q), ramp: oak, size: [0.8, 1.1] },
+        { shape: 'strayleaves', share: (q) => 0.4 * ring(q), ramp: old(oak), size: [0.8, 1.1] },
         { shape: 'herb', share: 0.14 * herbs, ramp: green, size: [0.6, 1.1], gather: 1.3 },
-        { shape: 'velvet', share: mossy, ramp: MOSS, size: [0.6, 1], gather: 1.9 },
+        { shape: 'velvet', share: mossy, ramp: moss, size: [0.6, 1], gather: 1.9 },
       ],
       finds: [
         { shape: 'fern', share: 0.13, ramp: frond, size: [0.7, 1.05], gather: 2.6 },
@@ -449,7 +477,7 @@ export const forest: LandBook = (season) => {
         {
           shape: 'leafmat',
           share: (q) => 0.16 * more * thick(q),
-          ramp: birch,
+          ramp: old(birch),
           size: [0.5, 0.8],
           gather: 1.8,
         },
@@ -473,13 +501,13 @@ export const forest: LandBook = (season) => {
         {
           shape: 'leafmat',
           share: (q) => 0.44 * Math.min(1.4, more) * thick(q),
-          ramp: beech,
+          ramp: old(beech),
           size: [0.7, 1.1],
           gather: 2,
         },
-        { shape: 'strayleaves', share: (q) => 0.45 * ring(q), ramp: beech, size: [0.8, 1.1] },
+        { shape: 'strayleaves', share: (q) => 0.45 * ring(q), ramp: old(beech), size: [0.8, 1.1] },
         { shape: 'sward', share: (q) => 0.3 * (1 - thick(q)), ramp: green, size: [0.7, 1.1] },
-        { shape: 'velvet', share: mossy, ramp: MOSS, size: [0.6, 1], gather: 2.2 },
+        { shape: 'velvet', share: mossy, ramp: moss, size: [0.6, 1], gather: 2.2 },
         { shape: 'herb', share: 0.07, ramp: green, size: [0.6, 0.9], gather: 1.7 },
       ],
       finds: [
@@ -504,13 +532,13 @@ export const forest: LandBook = (season) => {
       rim: 0.6,
       fray: 1.7,
       body: [
-        { shape: 'velvet', share: 0.17, ramp: MOSS, size: [0.6, 1.15], gather: 2.2 },
+        { shape: 'velvet', share: 0.17, ramp: moss, size: [0.6, 1.15], gather: 2.2 },
         { shape: 'sward', share: 0.16, ramp: green, size: [0.7, 1.1], gather: 1.4 },
         { shape: 'herb', share: 0.17, ramp: green, size: [0.6, 1.15], gather: 1.7 },
         {
           shape: 'leafmat',
           share: (q) => 0.2 * more * thick(q),
-          ramp: oak,
+          ramp: old(oak),
           size: [0.7, 1],
           gather: 2.2,
         },
@@ -552,7 +580,7 @@ export const forest: LandBook = (season) => {
         { shape: 'herb', share: 0.07 * herbs, ramp: green, size: [0.6, 1], gather: 1.8 },
       ],
       finds: [
-        { shape: 'strayleaves', share: (q) => 0.55 * ring(q), ramp: oak, size: [0.8, 1.1] },
+        { shape: 'strayleaves', share: (q) => 0.55 * ring(q), ramp: old(oak), size: [0.8, 1.1] },
         // in autumn dry stalks stand in it, and drifts of pale hay and of rust lie over it
         ...(autumn
           ? ([
@@ -578,16 +606,16 @@ export const forest: LandBook = (season) => {
       fray: 1.6,
       lies: (s) => Math.max(s.crown * 2.4 * within(s) - 1.3, s.shed * 1.9 - 1.1) + s.small * 0.3,
       body: [
-        { shape: 'leafmat', share: (q) => 0.5 * thick(q), ramp: dusk, size: [0.75, 1.15] },
+        { shape: 'leafmat', share: (q) => 0.74 * thick(q), ramp: old(dusk), size: [0.75, 1.15] },
         {
           shape: 'strayleaves',
           share: (q) => 0.4 * (1 - thick(q)),
-          ramp: dusk,
+          ramp: old(dusk),
           size: [0.8, 1.1],
         },
         { shape: 'herb', share: 0.13 * herbs, ramp: deep, size: [0.6, 1.1], gather: 1.5 },
         { shape: 'sward', share: 0.12 * herbs, ramp: deep, size: [0.7, 1.05], gather: 1.8 },
-        { shape: 'velvet', share: mossy, ramp: autumn ? MOSS : DEEP, size: [0.6, 1], gather: 2 },
+        { shape: 'velvet', share: mossy, ramp: autumn ? DULL : DEEP, size: [0.6, 1], gather: 2 },
       ],
       finds: [
         {
@@ -615,7 +643,7 @@ export const forest: LandBook = (season) => {
         {
           shape: 'leafmat',
           share: (q) => 0.26 * more * thick(q),
-          ramp: oak,
+          ramp: old(oak),
           size: [0.5, 0.9],
           gather: 1.2,
         },

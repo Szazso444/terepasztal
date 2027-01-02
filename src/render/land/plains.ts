@@ -145,6 +145,12 @@ const MEADOW: Ramp = [
     [140, 152, 56],
     [190, 188, 80],
   ],
+  /** the wet grass of autumn: olive, its tips gone to straw */
+  SODDEN: Ramp = [
+    [70, 76, 36],
+    [112, 114, 50],
+    [160, 152, 78],
+  ],
   LUSH: Ramp = [
     [36, 72, 40],
     [76, 112, 48],
@@ -423,7 +429,7 @@ export const plains: LandBook = (season) => {
       {
         // deep grass where the wet gathers, beside water and under the edge of a wood
         surface: Material.Grass,
-        tone: autumn ? [100, 112, 48] : [74, 110, 48],
+        tone: autumn ? [126, 122, 56] : [74, 110, 48],
         grain: 0.7,
         fray: 0.45,
         long: 1.4,
@@ -441,14 +447,38 @@ export const plains: LandBook = (season) => {
               0.6,
           ),
         body: [
-          { shape: 'turf', share: 0.42, ramp: LUSH, size: [0.9, 1.3] },
-          { shape: 'leaves', share: 0.12, ramp: DOCK, size: [0.6, 0.9], gather: 1.4 },
-          { shape: 'tuft', share: 0.09, ramp: LUSH, size: [0.6, 0.85], gather: 1.7 },
+          { shape: 'turf', share: 0.42, ramp: autumn ? SODDEN : LUSH, size: [0.9, 1.3] },
+          {
+            shape: 'leaves',
+            share: 0.12,
+            ramp: autumn ? SODDEN : DOCK,
+            size: [0.6, 0.9],
+            gather: 1.4,
+          },
+          {
+            shape: 'tuft',
+            share: 0.09,
+            ramp: autumn ? SODDEN : LUSH,
+            size: [0.6, 0.85],
+            gather: 1.7,
+          },
         ],
         finds: [
-          { shape: 'tuft', share: 0.26, ramp: LUSH, size: [0.8, 1.15], gather: 2.6 },
+          {
+            shape: 'tuft',
+            share: 0.26,
+            ramp: autumn ? SODDEN : LUSH,
+            size: [0.8, 1.15],
+            gather: 2.6,
+          },
           { shape: 'daisies', share: stray, ramp: heads([238, 214, 92]), gather: 3.4 },
-          { shape: 'leaves', share: 0.16, ramp: DOCK, size: [0.9, 1.2], gather: 2.4 },
+          {
+            shape: 'leaves',
+            share: 0.16,
+            ramp: autumn ? SODDEN : DOCK,
+            size: [0.9, 1.2],
+            gather: 2.4,
+          },
         ],
       },
       {

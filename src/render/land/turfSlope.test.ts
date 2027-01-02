@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { emptyMap } from '../../world/mapgen';
 import { Biome } from '../../world/tiles';
 import { buildRelief, reliefHeight } from '../terrainRelief';
-import { slopeLight } from './turfSlope';
+import { isLitter, slopeLight } from './turfSlope';
 import { Verdure } from './verdure';
 
 const W = 24,
@@ -139,6 +139,23 @@ describe('a slope with a face', () => {
           const [X, Y] = seen(...side(t));
           expect(bare.turf(Math.round(Y + k - TOP) * WIDE + Math.round(X - LEFT))).toBe(0);
         }
+  });
+
+  it('tells fallen leaves from grass and straw', () => {
+    for (const leaves of [
+      [124, 101, 67],
+      [176, 116, 54],
+      [204, 150, 48],
+      [110, 104, 60],
+    ])
+      expect(isLitter(leaves)).toBe(true);
+    for (const grass of [
+      [124, 138, 54],
+      [160, 148, 70],
+      [190, 172, 96],
+      [76, 106, 48],
+    ])
+      expect(isLitter(grass)).toBe(false);
   });
 
   it('keeps a cap of snow on its shoulder and little on its face', () => {

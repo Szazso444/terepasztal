@@ -170,7 +170,9 @@ const LATE = 4,
   /** and that of dead bracken: brown copper, duller than any leaf */
   BRACKEN = 5,
   /** and that of a bush whose pale flowers are dark berries by then */
-  ELDER = 6;
+  ELDER = 6,
+  /** and that of dead wood and stones with moss on them, which is olive by then */
+  MOSSY = 7;
 
 const VERTEX = `#version 300 es
 in vec2 aPosition;
@@ -278,7 +280,7 @@ void main() {
   if (int(vCoat.y + 0.5) == ${ELDER} && autumn + winter > 0.0) {
     // what is pale on it is its blossom
     float petal = smoothstep(0.42, 0.6, light) * smoothstep(0.34, 0.5, least / max(most, 0.05)) * (autumn + winter);
-    c = mix(c, toned(vec3(0.34, 0.34, 0.17), 0.2 + 0.2 * light), petal);
+    c = mix(c, toned(vec3(0.34, 0.36, 0.17), 0.3 + 0.2 * light), petal);
     light = dot(c, LUMA);
     green = max(green, petal);
   }
@@ -310,6 +312,10 @@ void main() {
     float amount = ${is('flower')} ? 0.55 : green;
     if (int(vCoat.y + 0.5) == ${LATE}) amount *= clamp(1.5 * (0.5 + 0.5 * sin(q.x * 0.04 + 1.8 * sin(q.y * 0.03))) + 0.1, 0.62, 0.9);
     c = mix(c, clamp(toned(paint, light) * 1.12, 0.0, 1.0), amount * 0.92 * autumn);
+  }
+  if (autumn > 0.0 && int(vCoat.y + 0.5) == ${MOSSY}) {
+    float dull = smoothstep(0.0, 0.08, c.g - c.r * 0.94) * autumn;
+    c = mix(c, toned(vec3(0.47, 0.42, 0.22), light * 0.8), dull * 0.85);
   }
   if (bloom > 0.0 && ${is('bloom')}) {
     float lit = smoothstep(-0.02, 0.3, (near - wide) / max(wide, 0.12));
@@ -356,7 +362,7 @@ export interface CoatFrame {
   w: number;
   h: number;
   coat: Coat;
-  /** which of the autumn colours it takes, 0..6 */
+  /** which of the autumn colours it takes, 0..7 */
   hue: number;
   /**
    * its box in the mask, 0..1 of the mask's size; null without one. A piece of track: its box in
@@ -383,7 +389,19 @@ const WOOD_HUES: Readonly<Record<string, number>> = {
     shrub_hazel_b: 0,
     shrub_haw_b: 1,
   },
-  ...{ shrub_bramble: LATE, shrub_bramble_b: 3, shrub_elder: ELDER, shrub_haw: 2 },
+  ...{
+    shrub_bramble: LATE,
+    shrub_bramble_b: 3,
+    shrub_elder: ELDER,
+    fallen_giant: MOSSY,
+    log_ivy: MOSSY,
+    stump_moss: MOSSY,
+    moss_stones: MOSSY,
+    roots: MOSSY,
+    hollow_oak: MOSSY,
+    spring: MOSSY,
+    shrub_haw: 2,
+  },
 };
 /** An autumn colour of its own for each picture, the same every time. */
 export function hueOf(key: string) {

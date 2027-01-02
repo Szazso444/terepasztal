@@ -125,7 +125,14 @@ export class ShadePainter {
   lay(p: number, color: number[], share: number, fray: number) {
     const a = this.cover[p];
     if (!(a > 0)) return;
-    const t = share * a * unit(a * 2.6 + fray * 0.9 - 0.12);
+    // over fallen leaves it lies in the gaps between them first, so that each is still to be told
+    const light = 0.3 * color[0] + 0.59 * color[1] + 0.11 * color[2],
+      leafy = unit(((color[0] - color[1]) / Math.max(1, color[0]) - 0.1) / 0.08),
+      t =
+        share *
+        a *
+        unit(a * 2.6 + fray * 0.9 - 0.12) *
+        (1 - leafy * Math.min(0.62, Math.max(0, (light - 52) / 110)));
     if (!this.mixed) for (let c = 0; c < 3; c++) color[c] *= 1 + (this.left[c] - 1) * t;
     else
       for (let c = 0; c < 3; c++)
