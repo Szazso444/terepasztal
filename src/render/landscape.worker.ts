@@ -91,7 +91,7 @@ let snowLevels: readonly number[] = [];
 /** Rivers, falls and glaciers of the map (waterPaint.ts). */
 let channels: Channels;
 /** What the desert's rock is tinted by in spring. */
-const SPRING_ROCK = 0xf8e8d2;
+const SPRING_ROCK = 0xf7f3e0;
 /** The sheet the current job reads, for `wildTexel`. */
 let sheet: Uint8ClampedArray;
 /** The ground of the open land: its form, layers and strokes (land/ground.ts). */
