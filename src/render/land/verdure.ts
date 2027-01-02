@@ -13,7 +13,8 @@ import { Biome, Terrain, climateAtIndex } from '../../world/tiles';
 import type { LandscapeMap } from '../landscapeModel';
 import { surfaceNoise } from '../terrainMaterials';
 import { reliefHeight, type TerrainRelief } from '../terrainRelief';
-import { bladeOf, SOFT_BANKS, strayAt } from './bank';
+import { bladeOf, strayAt } from './bank';
+import { bankKindAt, stepKind } from './bankKinds';
 
 type Point = [number, number];
 
@@ -156,7 +157,7 @@ export class Verdure {
       draw: () =>
         this.bank(
           ...([map, relief, x, y, axis, levels[k], levels[n]] as const),
-          SOFT_BANKS.has(climateAtIndex(map, k)) || SOFT_BANKS.has(climateAtIndex(map, n)),
+          stepKind(bankKindAt(map, k, levels), bankKindAt(map, n, levels)) === 'soft',
         ),
     });
   }

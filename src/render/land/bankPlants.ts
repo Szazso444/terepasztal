@@ -9,7 +9,8 @@ import { levelAt } from '../../world/elevation';
 import { Biome, Terrain, climateAtIndex, type GameMap } from '../../world/tiles';
 import type { IslePiece } from '../isle';
 import { surfaceNoise } from '../terrainMaterials';
-import { SOFT_BANKS, strayAt } from './bank';
+import { strayAt } from './bank';
+import { bankKindAt } from './bankKinds';
 import { wetAt } from './taiga';
 
 /** The plants of a land's banks, the commonest first. */
@@ -68,7 +69,8 @@ export function bankPlants(map: GameMap, x: number, y: number): IslePiece[] {
   const wx = x + map.originX,
     wy = y + map.originY,
     thick = surfaceNoise(wx / 2.3 + 7, wy / 2.3 - 3, map.seed + 5441) - 0.44;
-  if (SOFT_BANKS.has(climateAtIndex(map, i)))
+  const soft = bankKindAt(map, i, map.generatedLevel) === 'soft';
+  if (soft)
     for (const [k, [dx, dy]] of [
       [1, 0],
       [0, 1],
@@ -106,7 +108,6 @@ export function bankPlants(map: GameMap, x: number, y: number): IslePiece[] {
       }
     }
   if (thick <= 0) return out;
-  const soft = SOFT_BANKS.has(climateAtIndex(map, i));
   // the sides of the tile: [step in x, step in y, whether what is seen there is the foot of the bank]
   for (const [k, [dx, dy, foot]] of SIDES.entries()) {
     const nx = x + dx,

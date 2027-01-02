@@ -57,7 +57,8 @@ import { LandPainter, highGround } from './land/ground';
 import { LANDS } from './land';
 import { CAST_FOOT, POOL_SIZE, ShadePainter } from './land/shade';
 import { wornBy } from './land/places';
-import { bankAt, bankShade, lightBank, lightSnow, noBank, SOFT_BANKS, softTone } from './land/bank';
+import { bankAt, bankShade, lightBank, lightSnow, noBank, softTone } from './land/bank';
+import { bankShare } from './land/bankKinds';
 import { layStamps } from './land/stamps';
 import { Verdure } from './land/verdure';
 import { MesaRock, redShare } from './mesaRock';
@@ -1217,21 +1218,8 @@ function nearEdge(k: number) {
     if (tiles[row - 1] !== here || tiles[row] !== here || tiles[row + 1] !== here) return true;
   return !!relief.rails?.size || !!relief.lift;
 }
-/** How much of the ground at map point (x, y) has soft banks (land/bank.ts), by the four tiles round it. */
-function softAt(x: number, y: number) {
-  const x0 = Math.max(0, Math.min(map.w - 2, Math.floor(x))),
-    y0 = Math.max(0, Math.min(map.h - 2, Math.floor(y))),
-    k = y0 * map.w + x0,
-    is = (i: number) => (SOFT_BANKS.has(climateAtIndex(map, i)) ? 1 : 0),
-    a = is(k),
-    b = is(k + 1),
-    c = is(k + map.w),
-    d = is(k + map.w + 1);
-  if (a === b && b === c && c === d) return a;
-  const u = Math.max(0, Math.min(1, x - x0)),
-    v = Math.max(0, Math.min(1, y - y0));
-  return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
-}
+/** How much of the ground at map point (x, y) has soft banks (land/bankKinds.ts). */
+const softAt = (x: number, y: number) => bankShare(map, 'soft', x, y, relief.tiles);
 /** Whether the steps of tile `k` may carry stones: not under a rail, a road or a town. */
 const bareTile = (k: number) =>
   !relief.rails?.has(k) && !paving.paved(k) && !roads.near(k) && !yards.near(k);

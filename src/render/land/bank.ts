@@ -13,7 +13,6 @@
 import type { LandscapeMap } from '../landscapeModel';
 import type { TerrainRelief } from '../terrainRelief';
 import { surfaceNoise } from '../terrainMaterials';
-import { Biome } from '../../world/tiles';
 
 export interface Bank {
   /** how much of the point lies on a bank, 0 to 1 */
@@ -40,8 +39,7 @@ export const noBank = (): Bank => ({
   ...{ on: 0, face: 0, crest: 0, foot: 0, near: 0, up: 0 },
   ...{ soft: 0, tone: 0, blown: 0.5, sunk: 0 },
 });
-/** The lands whose banks are soft, and how far (tiles) out of the tiles' own line theirs may lie. */
-export const SOFT_BANKS: ReadonlySet<number> = new Set([Biome.Taiga]);
+/** How far (tiles) out of the tiles' own line a soft bank may lie (bankKinds.ts says which lands have them). */
 const WAVES = 0.8,
   MOST = 0.32;
 /** Tiles over which the slope and the bend of the surface are read. */
