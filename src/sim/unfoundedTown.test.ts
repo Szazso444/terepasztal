@@ -41,12 +41,6 @@ describe('a Townhouse without its town, on Normal', () => {
     expect(w.stores.worksSupplier(28, 28)).toBe(w.stores.global);
   });
 
-  it('still takes what a train sets down, so that no train is stuck with its load', () => {
-    const { w, hall, key } = world('normal');
-    expect(hall.dock).toBe(w.stores.byKey(key));
-    expect(hall.roomFor('wood')).toBeGreaterThan(0);
-  });
-
   it('is no store for a works far from every depot: that one needs a Warehouse', () => {
     const { w } = world('normal');
     expect(w.stores.worksSupplier(8, 34)).toBeNull();

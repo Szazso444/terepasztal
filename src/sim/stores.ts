@@ -685,6 +685,7 @@ export class StoreRegistry {
     for (const s of this.d.builder.stations) {
       s.dock = this.dockOf(s);
       s.outlet = this.outletOf(s);
+      s.unfounded = !!s.dock && this.unfounded.has(s.dock.key);
     }
   }
 

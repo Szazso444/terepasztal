@@ -838,3 +838,32 @@ describe('trains moving goods between stores', () => {
     expect(quarry.stored('stone')).toBeLessThan(40);
   });
 });
+
+describe('a train at the Townhouse of a town not founded yet, on Normal', () => {
+  /** What is left of five wood from a depot or a lumber yard after a call at the Townhouse. */
+  function left(from: 'depot' | 'lumber', founded: boolean) {
+    const made = simWorld({ terrain: 'grass', size: 64, supply: 'full', mode: 'normal' });
+    const w = founded ? asFounded(made) : made;
+    line(w, 2, ROW, 60);
+    const hall = station(w, 'town', 34, ROW - 1);
+    const end = station(w, 'quarry', 52, ROW - 1);
+    const t = onLine(w, 'f7', 20, [hall, end], 'flatbed');
+    for (const stop of t.schedule) stop.unload = 'auto';
+    const origin = station(w, from, 6, from === 'depot' ? ROW - 6 : ROW - 1);
+    t.oil = t.oilCap;
+    Object.assign(t.wagons[0], { cargo: 'wood', amount: 5, origin: origin.id });
+    runUntil(w, () => t.atStation === hall);
+    runUntil(w, () => t.atStation === end);
+    return t.wagons[0].cargo === 'wood' ? t.wagons[0].amount : 0;
+  }
+
+  it('takes its surplus on, and puts down what a depot sent', () => {
+    expect(left('lumber', false)).toBe(5);
+    expect(left('depot', false)).toBe(0);
+  });
+
+  it('puts both down once the town is founded', () => {
+    expect(left('lumber', true)).toBe(0);
+    expect(left('depot', true)).toBe(0);
+  });
+});

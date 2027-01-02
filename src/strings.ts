@@ -4120,7 +4120,7 @@ const EN = {
       found:
         'Place a {townhouse}, then a {house} and a {warehouse} within {radius} tiles of it: that founds a town. Townhouses keep {spacing} tiles apart.',
       foundStore:
-        'Until then the Townhouse keeps only what trains set down there: what is made around it is not for the town yet.',
+        'Until then what is made around the Townhouse is not for the town, and trains take their surplus on.',
       growth:
         "A house takes {built} days to build and opens with {first} residents. After that one resident moves in every {days} days while the town store has {food}, up to the house's capacity. Towns do not build houses themselves: place a {house}, or raise its level.",
       houses: 'A house holds, level by level: {list} residents.',

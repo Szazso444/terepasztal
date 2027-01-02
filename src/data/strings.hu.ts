@@ -3615,7 +3615,7 @@ export const HU: Strings = {
       found:
         'Rakj le egy {townhouse} épületet, majd tőle legfeljebb {radius} csempére egy {house} és egy {warehouse} épületet: ezzel megalapítod a várost. A városházák legalább {spacing} csempére állnak egymástól.',
       foundStore:
-        'Addig a városháza csak azt tartja meg, amit a vonatok raknak le nála: ami körülötte készül, még nem a városé.',
+        'Addig a városháza körül készült áru nem a városé, és a vonatok a fölösleget továbbviszik.',
       growth:
         'Egy lakóház {built} nap alatt épül fel, és {first} lakossal nyit. Utána {days} naponként költözik be egy lakos a ház férőhelyéig, amíg van {food} a város készletében. A város magától nem épít házat: rakj le egy új {house} épületet, vagy emeld a szintjét.',
       houses: 'Egy lakóház befogadóképessége szintenként: {list} lakos.',
