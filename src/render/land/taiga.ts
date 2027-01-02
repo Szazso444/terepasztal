@@ -321,6 +321,41 @@ defineStroke('sedge', [8, 11, 8, 6], (pen, roll, s) => {
   for (const [x, y, lean, high] of stems)
     pen.blade(x, y, x + lean, y - high, 1 * s, 0.18, 0.72 + 0.28 * roll());
 });
+/** Moss afloat: a low pad, the dark of the water right under it and what the water gives back of it. */
+defineStroke('raft', [11, 8, 11, 8], (pen, roll, s) => {
+  for (let i = 0; i < 9; i++)
+    pen.oval(
+      (roll() - 0.5) * 9 * s,
+      (2.6 + 2.6 * roll()) * s,
+      (1.2 + 1.8 * roll()) * s,
+      0.5 * s,
+      0.12 + 0.14 * roll(),
+      0,
+      0,
+      0,
+      0,
+      0.45,
+    );
+  pen.oval(0.3 * s, 1.5 * s, 8 * s, 2.6 * s, 0, 0, 0, 0, 0, 0.85);
+  // a thin line of light where the water meets it
+  for (let i = 0; i < 12; i++) {
+    const a = 0.25 + 2.6 * (i / 11);
+    if (roll() < 0.35) continue;
+    pen.oval(
+      0.3 * s + 8 * s * Math.cos(a),
+      (1.6 + 2.6 * Math.sin(a)) * s,
+      1.1 * s,
+      0.3 * s,
+      0.62,
+      0,
+      0,
+      0,
+      0,
+      0.6,
+    );
+  }
+  grow(pen, roll, s, 5.6, 2, { ...MOSSY, relief: 1, sprigs: 0 });
+});
 /** Wet mud: one surface of fine smears, here and there a low ridge that wanders over it. */
 defineStroke('mud', [13, 5, 13, 5], (pen, roll, s) => {
   for (let i = 0; i < 26; i++)
@@ -970,11 +1005,12 @@ function humpAt(s: Point) {
 }
 /**
  * Whether world point (wx, wy) of the cold country lies on a dark hummock of a bog, or in or by a pool: a large
- * dark animal stands on the light moss beside it, where it is seen.
+ * dark animal stands on the light moss beside it, where it is seen; in `autumn` beside the bog.
  */
-export function darkAt(wx: number, wy: number) {
+export function darkAt(wx: number, wy: number, autumn = false) {
   const s = { wx, wy, ...swells(wx, wy), water: 0, marsh: 0, wood: 0, calm: 1, root: 0 };
-  return hollow(s) > 0 && (humpAt(s).deep > -0.2 || pool(s, 0.6) > 0);
+  // in autumn all the moss of a bog is brown
+  return hollow(s) > 0 && (autumn || humpAt(s).deep > -0.2 || pool(s, 0.6) > 0);
 }
 /** The low ground of the bog: it gives way to the meadow beside it in patches, not on a line. */
 const peaty = (s: Spot) =>
@@ -1030,12 +1066,18 @@ const sunlit = (s: Spot) => {
     own = 0.86 - 0.085 * (dx - dy) - 0.05 * (dx + dy);
   return wide + (own + (wide - 0.62) * 0.3 - wide) * near + fine;
 };
+/** How much of the bog's shade lies on the point, 0 to 1. */
+const shaded = (s: Spot) => inside((0.36 - sunlit(s)) * 6);
 /** Above 0 where the moss has swollen into cushions that lie close. */
 const swollen = (s: Spot) =>
   surfaceNoise(s.wx / 2.9, s.wy / 2.9, 2991) -
   0.46 +
   (surfaceNoise(s.wx / 0.7, s.wy / 0.7, 2993) - 0.5) * 0.24 -
   (cottony(s) > -0.1 ? 0.4 : 0);
+/** What the carpet in the shade is of, in stretches of two tiles: sedge where it is high, low heath where it is low. */
+const carpet = (s: Spot) =>
+  surfaceNoise(s.wx / 2.1, s.wy / 2.1, 3003) +
+  (surfaceNoise(s.wx / 0.55, s.wy / 0.55, 3005) - 0.5) * 0.22;
 /** How much of a thing there is along an edge, 0 to 1, over a tile or so. */
 const uneven = (s: Point) => surfaceNoise(s.wx / 1.05, s.wy / 1.05, 2995);
 /** Above 0 where still water has the sky on it, or mud a film of water. */
@@ -1356,7 +1398,12 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
       grain: autumn ? 0.4 : 0.25,
       rim: 0,
       fray: 1.5,
-      lies: peaty,
+      // what shows between the mosses in the shade is dark too: the deeper it lies, the more
+      ...(!autumn && { deep: [52, 78, 58] as const }),
+      lies: (s) => {
+        const dim = autumn ? 0 : shaded(s);
+        return Math.min(peaty(s) * (1 + 2 * dim), 0.12 + 0.9 * dim);
+      },
       body: [
         ...wetVerge,
         { shape: 'stalks', share: (s) => 0.16 * sedgy(s), ramp: STRAW, size: [0.7, 1.2] },
@@ -1379,25 +1426,38 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
           ramp: LAWN_SUN,
           size: [0.6, 1.4],
         },
-        // the shade: two mosses, and a few tips that reach up into the light
+        // the shade: tips that reach up into the light, most where it begins; then one stretch of sedge, the
+        // next of low heath, and between them two mosses in cushions of many sizes
         {
           shape: 'moss pad',
-          share: (s) => (!autumn && sunlit(s) < 0.34 ? 0.09 : 0),
+          share: (s) => (!autumn && shaded(s) > 0.5 ? 0.05 + 0.3 * inside(sunlit(s) * 7 - 1.4) : 0),
           ramp: LAWN,
-          size: [0.45, 0.9],
-          gather: 1.4,
+          size: [0.45, 1],
+          gather: 1.3,
         },
         {
-          shape: 'cushion',
-          share: (s) => (!autumn && sunlit(s) < 0.34 && russet(s) < -0.1 ? 0.96 : 0),
-          ramp: LAWN_DEEP,
-          size: [0.6, 1.5],
-        },
-        {
-          shape: 'cushion',
-          share: (s) => (!autumn && sunlit(s) < 0.34 ? 0.96 : 0),
+          shape: 'sward',
+          share: (s) => (!autumn && shaded(s) > 0.5 ? 0.7 * inside((carpet(s) - 0.57) * 9) : 0),
           ramp: LAWN_SHADE,
-          size: [0.6, 1.4],
+          size: [0.7, 1.5],
+        },
+        {
+          shape: 'leaf pad',
+          share: (s) => (!autumn && shaded(s) > 0.5 ? 0.55 * inside((0.4 - carpet(s)) * 9) : 0),
+          ramp: SHADED,
+          size: [0.6, 1.3],
+        },
+        {
+          shape: 'cushion',
+          share: (s) => (!autumn && shaded(s) > 0.5 ? 0.96 * inside(0.5 - russet(s) * 9) : 0),
+          ramp: LAWN_DEEP,
+          size: [0.5, 2],
+        },
+        {
+          shape: 'cushion',
+          share: (s) => (!autumn && shaded(s) > 0.5 ? 0.96 : 0),
+          ramp: LAWN_SHADE,
+          size: [0.5, 1.8],
         },
         { shape: 'cushion', share: autumn ? 0 : 0.96, ramp: LAWN, size: [0.6, 1.4] },
       ],
@@ -1528,7 +1588,7 @@ function bare(season: 'spring' | 'summer' | 'autumn'): readonly Layer[] {
           gather: 1.3,
         },
         {
-          shape: 'moss pad',
+          shape: 'raft',
           share: (s) => {
             const p = pool(s, swell);
             return p < 0.36 ? 0.8 * inside(uneven(s) * 9 - 5) : 0;

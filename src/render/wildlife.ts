@@ -3,10 +3,12 @@ import type { AtlasRegistry } from '../engine/atlas';
 import { depthKey, ELEV_PX, TILE_H, TILE_W } from '../engine/iso';
 import { hash2 } from '../engine/rng';
 import { Biome, Terrain } from '../world/tiles';
+import type { Season } from '../sim/weather';
 import { groundFrame, type BirdSpecies } from '../art/wildlife';
 import { setOwnTint } from './atmosphere';
 import { animalTint } from './ambientLife';
 import { MeadowLife } from './land/meadowLife';
+import { overTint } from './land/coldAir';
 import { darkAt } from './land/taiga';
 import { BirdArt, BirdFlocks, beatFrame, type SkyWind, type View } from './birdFlocks';
 import {
@@ -69,6 +71,7 @@ export interface WildWorld {
   trains(): Iterable<{ x: number; y: number }>;
 }
 
+const AUTUMN_COAT = 0x8a7a78;
 /** Tiles a second: a stroll and a flight. */
 const PACE: Record<Member, readonly [number, number]> = {
   elk: [0.3, 1.9],
@@ -205,7 +208,8 @@ export class Wildlife {
     const tx = Math.round(x) - this.land.originX,
       ty = Math.round(y) - this.land.originY;
     return (
-      !!this.ground.hides?.(tx, ty) || (biomeOf(this.land, tx, ty) === Biome.Taiga && darkAt(x, y))
+      !!this.ground.hides?.(tx, ty) ||
+      (biomeOf(this.land, tx, ty) === Biome.Taiga && darkAt(x, y, this.meadow.season === 'autumn'))
     );
   }
 
@@ -302,7 +306,7 @@ export class Wildlife {
       s.eventMode = 'none';
       s.visible = false;
       this.layer.addChild(s);
-      setOwnTint(s, this.tint);
+      setOwnTint(s, this.coat(who));
       animals.push({
         who,
         s,
@@ -738,6 +742,18 @@ export class Wildlife {
     return steps && !stepped ? Math.abs(Math.sin(a.age * 9)) * 0.9 : 0;
   }
 
+  /** The tint of an animal now: a moose is near black in autumn, and stands out on the brown ground. */
+  private coat(who: Member) {
+    return who === 'elk' && this.meadow.season === 'autumn'
+      ? overTint(AUTUMN_COAT, this.tint)
+      : this.tint;
+  }
+  setSeason(season: Season) {
+    this.meadow.season = season;
+    for (const g of this.groups.values())
+      for (const a of g.animals) setOwnTint(a.s, this.coat(a.who));
+  }
+
   private show(g: Group, a: Animal, alpha: number) {
     const x = a.x - this.land.originX,
       y = a.y - this.land.originY,
@@ -823,7 +839,8 @@ export class Wildlife {
     if (step !== this.night) {
       this.night = step;
       this.tint = animalTint(step / 32);
-      for (const g of this.groups.values()) for (const a of g.animals) setOwnTint(a.s, this.tint);
+      for (const g of this.groups.values())
+        for (const a of g.animals) setOwnTint(a.s, this.coat(a.who));
     }
     this.since += r;
     if (this.since >= 0.4) {

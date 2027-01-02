@@ -53,7 +53,8 @@ const SLOPE = 0.06,
 /** Tiles out that a bank can be told: its fading shade and how far that wanders. */
 const REACH = 0.52;
 /** The rings (tiles) round a point whose mean height a soft bank's tone is read against. */
-const RINGS = [0.34, 0.68];
+const RINGS = [0.34, 0.68],
+  ROUNDED = 0.17;
 const unit = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 /** Tiles a bank that is seen wanders, broadly and finely. */
 const WANDER = 0.18,
@@ -102,16 +103,24 @@ export function softTone(
   x: number,
   y: number,
   soft: number,
+  snow = false,
 ) {
   strayAt(x + map.originX, y + map.originY, 0, stray, soft);
   const px = x + stray[0],
     py = y + stray[1],
-    here = height(px, py);
-  let sum = 0;
+    step = relief.style.step;
+  let here = height(px, py),
+    sum = 0;
+  // snow has filled the step: its line is no sharp one, and a corner of it is round
+  if (snow) {
+    for (const [a, b] of ROUND8) sum += height(px + a * ROUNDED, py + b * ROUNDED);
+    here = 0.2 * here + (0.8 * sum) / 8;
+    sum = 0;
+  }
   for (const r of RINGS) for (const [a, b] of ROUND8) sum += height(px + a * r, py + b * r) - here;
-  const v = sum / (RINGS.length * 8) / relief.style.step,
+  const v = (sum / (RINGS.length * 8) / step) * (snow ? 1.45 : 1),
     // the light ends at the line itself, the shade comes on more softly, and runs out as the rings leave the step
-    begun = Math.min(1, Math.abs(v) / (v > 0 ? 0.22 : 0.07));
+    begun = Math.min(1, Math.abs(v) / (snow ? 0.24 : v > 0 ? 0.22 : 0.07));
   enclosed = unit((v - 0.42) / 0.25);
   // a corner lies no deeper than a side: it would be a tongue
   return Math.sign(v) * Math.min(v > 0 ? 0.8 : 1, 0.5 * unit(begun) + 2.1 * Math.abs(v));
@@ -134,9 +143,11 @@ export function bankAt(
   out: Bank,
   /** how much of the ground here has soft banks */
   soft = 0,
+  /** and whether snow lies on them */
+  snow = false,
 ) {
   out.soft = soft;
-  out.tone = soft > 0 ? softTone(map, relief, height, x, y, soft) : 0;
+  out.tone = soft > 0 ? softTone(map, relief, height, x, y, soft, snow) : 0;
   if (out.tone) {
     // in streaks along the wind, and more of it on some stretches than on others
     const wx = x + map.originX,

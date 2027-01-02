@@ -644,6 +644,7 @@ self.onmessage = async (event: MessageEvent) => {
               land.breaks() * (1 - 0.7 * snowy),
               bank,
               Math.max(softAt(tx, ty), winter > 0 ? land.chill() : 0),
+              winter > 0,
             );
           else bank.on = bank.face = bank.crest = bank.foot = bank.soft = 0;
           unshaded = lumaOf(color);

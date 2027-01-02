@@ -1,11 +1,11 @@
 import { Container, Sprite, Texture } from 'pixi.js';
 import { describe, expect, it } from 'vitest';
 import type { AtlasRegistry } from '../../engine/atlas';
-import { generateMap } from '../../world/mapgen';
+import { emptyMap, generateMap } from '../../world/mapgen';
 import atlasFile from '../../../public/assets/land_taiga.json';
-import { Biome, climateAtIndex } from '../../world/tiles';
+import { Biome, Terrain, climateAtIndex } from '../../world/tiles';
 import { isTree } from '../assetScale';
-import { ColdAir, MAX_HUTS, MAX_WISPS, coldPicture, mistAt } from './coldAir';
+import { ColdAir, MAX_HUTS, MAX_WISPS, coldPicture, coldTint, dimBy, mistAt } from './coldAir';
 import { coldBy, placeAt } from './places';
 
 const atlas = {
@@ -94,5 +94,19 @@ describe('what stands in the cold country', () => {
         if (!taiga && !coldBy(map, x, y, 4)) expect(own).toBeNull();
       }
     expect(cold).toBeGreaterThan(100);
+  });
+});
+
+describe('a leafy wood beside the cold country', () => {
+  it('stands in its dim light, the nearer the dimmer, and far off in its own', () => {
+    const map = emptyMap(5, 40, 20, Terrain.Forest);
+    for (let y = 0; y < map.h; y++)
+      for (let x = 0; x < map.w; x++)
+        map.biome[y * map.w + x] = x < 10 ? Biome.Taiga : Biome.Forest;
+    const light = (x: number) => dimBy(map, x, 10) >> 16;
+    for (let x = 11; x < 16; x++) expect(light(x + 1)).toBeGreaterThan(light(x));
+    expect(light(11)).toBeLessThan(200);
+    expect(dimBy(map, 30, 10)).toBe(0xffffff);
+    expect(coldTint(map, 11, 10, 'land_forest/bracken')).toBe(dimBy(map, 11, 10));
   });
 });

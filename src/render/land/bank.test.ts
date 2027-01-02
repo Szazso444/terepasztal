@@ -169,9 +169,9 @@ describe('the light of a one-level bank', () => {
     cold.biome!.fill(Biome.Taiga);
     const rises = buildRelief(cold, new Set()),
       moss = [80, 97, 75],
-      soft = (x: number, y: number) => {
+      soft = (x: number, y: number, snow = false) => {
         const out = noBank();
-        bankAt(cold, rises, (p, q) => reliefHeight(cold, rises, p, q), x, y, 0, out, 1);
+        bankAt(cold, rises, (p, q) => reliefHeight(cold, rises, p, q), x, y, 0, out, 1, snow);
         return out;
       },
       toneAt = (x: number, y: number) => {
@@ -220,12 +220,29 @@ describe('the light of a one-level bank', () => {
             low = 999;
           for (let d = -0.9; d <= 0.9; d += 0.05) {
             const c = [...snow];
-            lightSnow(c, soft(...side(9.5 + n / 20, d)), 1);
+            lightSnow(c, soft(...side(9.5 + n / 20, d), true), 1);
             high = Math.max(high, luma(c));
             low = Math.min(low, luma(c));
           }
           expect(high / low).toBeGreaterThan(1.14);
         }
+    });
+
+    it('has no line in the snow as sharp as in the moss', () => {
+      const jump = (snow: boolean) =>
+        mean(
+          SIDES.flatMap((side) =>
+            Array.from({ length: 50 }, (_, n) => {
+              let most = 0;
+              for (let d = -0.9; d < 0.9; d += 0.02) {
+                const [a, b] = [d, d + 0.02].map((q) => soft(...side(9.5 + n / 10, q), snow).tone);
+                most = Math.max(most, Math.abs(a - b));
+              }
+              return most;
+            }),
+          ),
+        );
+      expect(jump(true)).toBeLessThan(0.6 * jump(false));
     });
 
     it('is a broad shade and no line', () => {

@@ -110,6 +110,7 @@ describe('the cold country', () => {
         y = Math.floor(k / 160) * 0.41;
       if (darkAt(x, y)) dark++;
       if (pool(spot(x, y)) > 0) expect(darkAt(x, y), `${x} ${y}`).toBe(true);
+      if (darkAt(x, y)) expect(darkAt(x, y, true), `${x} ${y}`).toBe(true);
     }
     expect(dark / 20000).toBeGreaterThan(0.01);
     expect(dark / 20000).toBeLessThan(0.3);

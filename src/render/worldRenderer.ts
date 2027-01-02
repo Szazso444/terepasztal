@@ -61,7 +61,7 @@ import { clearedByPaving, scatterFor } from './scatter';
 import { ReefView } from './reefs';
 import { RiverBanks } from './riverBankView';
 import { palmAt } from './isle';
-import { ColdAir, coldPicture, drowned, hidesAt } from './land/coldAir';
+import { ColdAir, coldPicture, dimBy, drowned, hidesAt, overTint } from './land/coldAir';
 import { fieldTree } from './land/fieldTrees';
 import { MarshAir } from './land/marshAir';
 import { HIDE_REACH, lonely, placeNear } from './land/places';
@@ -365,6 +365,8 @@ function multiplyColour(a: number, b: number): number {
  * everything with height lives in one depth-sorted object layer so trains can pass behind trees.
  */
 /** The frames of a line on a beam (`onBeam`): they stand over the ground. */
+/** The own tint of what stands dimmer than the rest: a wood beside the cold country. */
+const DIMMED = new WeakMap<Sprite, number>();
 /** What grows tall in the land's own drifts and places: it fades before a train as a tree does. */
 const FADES = /^land_taiga\/(spruce|larch|deadtree)/;
 const STANDING_TRACK = /_maglev(_|$)/;
@@ -1673,7 +1675,9 @@ export class WorldRenderer {
       OFF_GROUND.add(s);
     if (drowned(this.map, x, y, p)) OFF_GROUND.add(s);
     s.cullable = true;
-    s.tint = this.propTint;
+    const dim = key.startsWith('land_forest/') ? dimBy(this.map, x + p.ox, y + p.oy) : 0xffffff;
+    if (dim !== 0xffffff) DIMMED.set(s, dim);
+    s.tint = overTint(dim, this.propTint);
     if (LOW_PROPS.has(p.kind)) LOW.add(s);
     this.lay(s, x, y);
     this.treeSway.add(
@@ -2462,7 +2466,7 @@ export class WorldRenderer {
     // the shade under the trees first: the painter lays it into the new season's ground
     this.undergrowth?.setSeason(season);
     this.landscape.setTint(ground, snow, season);
-    this.wildlife.meadow.season = season;
+    this.wildlife.setSeason(season);
     // a summit picture has the season baked in, so it is made again
     this.refreshSummits();
     this.propTint = props;
@@ -2494,8 +2498,10 @@ export class WorldRenderer {
         const s = this.groundSprites[i];
         if (s && this.map.terrain[i] !== Terrain.Water)
           s.tint = this.city.has(i) ? 0xffffff : this.groundTint;
-        for (const p of this.propSprites.get(i) ?? []) setOwnTint(p, this.propTint);
-        for (const p of this.scatterSprites.get(i) ?? []) setOwnTint(p.s, this.propTint);
+        for (const p of this.propSprites.get(i) ?? [])
+          setOwnTint(p, overTint(DIMMED.get(p) ?? 0xffffff, this.propTint));
+        for (const p of this.scatterSprites.get(i) ?? [])
+          setOwnTint(p.s, overTint(DIMMED.get(p.s) ?? 0xffffff, this.propTint));
       }
   }
 

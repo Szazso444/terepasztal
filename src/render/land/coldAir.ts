@@ -109,7 +109,23 @@ const GRANITE = 0xc3ccd8,
 export function coldTint(map: GameMap, x: number, y: number, id: string) {
   const tx = Math.max(0, Math.min(map.w - 1, Math.round(x))),
     ty = Math.max(0, Math.min(map.h - 1, Math.round(y)));
+  if (/^land_forest\//.test(id)) return dimBy(map, x, y);
   return WARM.test(id) && climateAtIndex(map, ty * map.w + tx) === Biome.Taiga ? GRANITE : 0xffffff;
+}
+/** Tiles from the cold country over which a wood beside it takes its dim light, and what that leaves of its leaves. */
+const DIM_FAR = 7,
+  DIM = [0.64, 0.7, 0.8];
+/** The tint of a tree or a shrub of the leafy woods at (x, y): dim and cool by the cold country, white far from it. */
+export function dimBy(map: GameMap, x: number, y: number) {
+  const tx = Math.round(x),
+    ty = Math.round(y);
+  let near = DIM_FAR;
+  for (let b = Math.max(0, ty - DIM_FAR); b <= Math.min(map.h - 1, ty + DIM_FAR); b++)
+    for (let a = Math.max(0, tx - DIM_FAR); a <= Math.min(map.w - 1, tx + DIM_FAR); a++)
+      if (climateAtIndex(map, b * map.w + a) === Biome.Taiga)
+        near = Math.min(near, Math.hypot(a - x, b - y));
+  const t = 1 - near / DIM_FAR;
+  return DIM.reduce((all, k) => (all << 8) | Math.round(255 * (1 - (1 - k) * t ** 0.7)), 0);
 }
 /** One tint over another. */
 export function overTint(a: number, b: number) {
