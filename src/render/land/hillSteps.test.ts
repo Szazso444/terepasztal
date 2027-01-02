@@ -182,6 +182,10 @@ describe('the steps of a mountain', () => {
       told,
       `spread ${spread.toFixed(1)}, ${stand.map((v) => v.toFixed(0)).join()}`,
     ).toBeGreaterThan(0.8);
+    // a quiet line is quiet and not gone
+    expect(stand.filter((v) => v > spread).length / stand.length, 'told at all').toBeGreaterThan(
+      0.95,
+    );
   }, 240_000);
 
   it('stand out by themselves too, and where they fall away from the camera', async () => {

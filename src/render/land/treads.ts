@@ -205,7 +205,7 @@ export class HillForm {
 
   /** How much level follows level here, 0 for a step by itself to 1. */
   get close() {
-    return unit((Math.hypot(this.gx, this.gy) - 0.8) / 0.45);
+    return unit((Math.hypot(this.gx, this.gy) - 0.86) / 0.24);
   }
 }
 
@@ -220,11 +220,11 @@ export interface SlopeLight {
   patch: number;
 }
 /** What the edge of a quiet line and of a brow add, and what the shade under them takes. */
-const LIP = [0.26, 0.37],
-  DEEP = [0.22, 0.46],
+const LIP = [0.33, 0.4],
+  DEEP = [0.3, 0.46],
   /** levels from brow to brow, and the light of the broad shoulders between them */
   SHOULDER = 4,
-  BROAD = 0.12;
+  BROAD = 0.15;
 /** How far (levels) the line of a level at world point (wx, wy) wanders off the hill. */
 export const waveAt = (wx: number, wy: number) =>
   (surfaceNoise(wx * 0.7, wy * 0.7, 655) - 0.5) * 0.12;
@@ -268,10 +268,10 @@ export function slopeLight(
     front = unit(0.7 - ((form.gx + form.gy) / Math.max(0.01, steep)) * 0.9),
     of = ([quiet, strong]: readonly number[]) => quiet + (strong - quiet) * brow,
     lit =
-      unit((t - 0.48) / 0.05) * (1 - unit((t - 0.58) / (0.2 + 0.18 * brow))) * (0.3 + 0.7 * front),
+      unit((t - 0.48) / 0.05) * (1 - unit((t - 0.58) / (0.13 + 0.27 * brow))) * (0.3 + 0.7 * front),
     under = 1 - unit((t - 0.45) / 0.05),
     // a quiet line has a hairline of shade, a brow a broad one that runs out over the tread
-    shade = under * unit((t - 0.3 + 0.34 * brow) / (0.16 + 0.2 * brow)) * front,
+    shade = under * unit((t - 0.33 + 0.37 * brow) / (0.13 + 0.25 * brow)) * front,
     // a shoulder is light on its top and dark below its brow
     broad = Math.sin(6.2832 * (shoulderAt(h - 0.5, wx, wy) + 0.02));
   out.shade = shade * (0.35 + 0.65 * brow);

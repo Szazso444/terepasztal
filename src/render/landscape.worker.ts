@@ -122,7 +122,7 @@ const CALM = [128, 134, 72],
   EARTH = [150, 126, 86],
   EARTH_STONE = [176, 168, 146];
 /** What a dry patch of the treads has more than a fresh one of red, green and blue. */
-const TREAD_PATCH = [0.15, 0.09, 0.07];
+const TREAD_PATCH = [0.13, 0.07, 0.06];
 /** What short grass by a summit is against the turf below it: straw. */
 const PALE_GRASS = [0.3, 0.17, 0.42];
 /** The level from which no turf grows on the banks of stony ground. */
