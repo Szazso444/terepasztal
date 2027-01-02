@@ -212,6 +212,22 @@ describe('the light of a one-level bank', () => {
       }
     });
 
+    it('tells it all along in the snow too, however the wind has heaped it', () => {
+      const snow = [206, 215, 226];
+      for (const side of SIDES)
+        for (let n = 0; n < 100; n++) {
+          let high = 0,
+            low = 999;
+          for (let d = -0.9; d <= 0.9; d += 0.05) {
+            const c = [...snow];
+            lightSnow(c, soft(...side(9.5 + n / 20, d)), 1);
+            high = Math.max(high, luma(c));
+            low = Math.min(low, luma(c));
+          }
+          expect(high / low).toBeGreaterThan(1.14);
+        }
+    });
+
     it('is a broad shade and no line', () => {
       for (const side of SIDES) {
         const wide = Array.from({ length: 50 }, (_, n) => {
